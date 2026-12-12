@@ -1,0 +1,44 @@
+# Данные, секреты и локальное состояние
+.env
+.env.*
+!.env.example
+data/
+secrets/
+*.db
+*.db-wal
+*.db-shm
+*.pem
+*.key
+*.ppk
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+id_ecdsa*
+
+# Сборка и зависимости
+bin/
+dist/
+web/dist/
+node_modules/
+web/node_modules/
+coverage/
+*.log
+
+# Временные файлы и редакторы
+tmp/
+*.tmp
+*.swp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Локальные артефакты mail2one
+*.pid
+*.sock
+# Локальные инструкции агенту, не часть проекта
+.dsh/
+AGENTS.md
+AGENTS.local.md
+CLAUDE.md

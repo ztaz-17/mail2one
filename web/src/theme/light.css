@@ -1,0 +1,44 @@
+/* Светлая палитра. Селектор :root даёт безопасный дефолт до того,
+   как тема применится из JavaScript: без вспышки тёмного текста на тёмном фоне. */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+
+  /* Поверхности */
+  --color-bg: #eef1f7;
+  --color-surface: #ffffff;
+  --color-surface-hover: #f3f6fb;
+  --color-surface-active: #e9eef8;
+  --color-surface-selected: #e7efff;
+  --color-border: #e3e8f1;
+  --color-border-strong: #c9d3e2;
+
+  /* Текст */
+  --color-text: #1a2231;
+  --color-text-muted: #5b6980;
+  --color-text-faint: #5f6b80;
+  --color-text-inverse: #ffffff;
+
+  /* Акцент и состояния */
+  --color-primary: #2b62d9;
+  --color-primary-hover: #2456cf;
+  --color-primary-soft: #e8efff;
+  --color-on-primary: #ffffff;
+  --color-link: #2456cf;
+  --color-success: #1c9a65;
+  --color-danger: #d63a4c;
+  --color-focus-ring: rgba(43, 98, 217, 0.4);
+  --color-star: #b87d00;
+  --color-unread-dot: #2b62d9;
+
+  /* Ящики: цвет метки ящика в дереве и аватаре письма */
+  --color-account-red: #ea4335;
+  --color-account-orange: #fc3f1d;
+  --color-account-corp: #1f8a70;
+
+  /* Тени */
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.06);
+  --shadow-md: 0 6px 18px rgba(16, 24, 40, 0.1);
+  --shadow-focus: 0 0 0 3px var(--color-focus-ring);
+}

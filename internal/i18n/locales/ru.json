@@ -1,0 +1,12 @@
+{
+  "app.name": "mail2one",
+  "app.tagline": "Личный почтовый хаб",
+  "common.cancel": "Отмена",
+  "common.save": "Сохранить",
+  "health.ok": "ок",
+  "mail.inbox": "Входящие",
+  "mail.sent": "Отправленные",
+  "mail.trash": "Корзина",
+  "mail.spam": "Спам",
+  "errors.not_found": "Не найдено"
+}

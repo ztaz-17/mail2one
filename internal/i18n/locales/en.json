@@ -1,0 +1,12 @@
+{
+  "app.name": "mail2one",
+  "app.tagline": "Personal mail hub",
+  "common.cancel": "Cancel",
+  "common.save": "Save",
+  "health.ok": "ok",
+  "mail.inbox": "Inbox",
+  "mail.sent": "Sent",
+  "mail.trash": "Trash",
+  "mail.spam": "Spam",
+  "errors.not_found": "Not found"
+}

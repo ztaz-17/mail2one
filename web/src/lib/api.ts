@@ -65,6 +65,7 @@ export interface Account {
   email: string
   name: string
   color: string
+  enabled: boolean
 }
 
 export interface Folder {
@@ -224,8 +225,10 @@ export const api = {
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
   addAccount: (payload: Record<string, unknown>) =>
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(payload) }),
-  updateAccount: (id: number, payload: { name: string; color: string }) =>
+  updateAccount: (id: number, payload: { name: string; color: string; enabled?: boolean }) =>
     request<Account>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  testAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}/test`, { method: 'POST' }),
+  syncAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}/sync`, { method: 'POST' }),
   deleteAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}`, { method: 'DELETE' }),
   folders: () => request<{ folders: Folder[] }>('/folders'),
   messages: (folderId: number, beforeId = 0, limit = 50) =>

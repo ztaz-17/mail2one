@@ -145,7 +145,7 @@ export function SettingsDialog({
 
   const changeAccountName = async (account: Account, name: string) => {
     try {
-      await api.updateAccount(account.id, { name, color: account.color })
+      await api.updateAccount(account.id, { name, color: account.color, enabled: account.enabled })
       onMessage(t('account.saved'))
       onAccountsChanged()
     } catch {
@@ -155,9 +155,36 @@ export function SettingsDialog({
 
   const changeAccountColor = async (account: Account, color: string) => {
     try {
-      await api.updateAccount(account.id, { name: account.name, color })
+      await api.updateAccount(account.id, { name: account.name, color, enabled: account.enabled })
       onMessage(t('account.saved'))
       onAccountsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const toggleAccountEnabled = async (account: Account, enabled: boolean) => {
+    try {
+      await api.updateAccount(account.id, { name: account.name, color: account.color, enabled })
+      onAccountsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const testAccount = async (account: Account) => {
+    try {
+      await api.testAccount(account.id)
+      onMessage(t('account.test_ok'))
+    } catch {
+      onMessage(t('account.test_failed'))
+    }
+  }
+
+  const syncAccount = async (account: Account) => {
+    try {
+      await api.syncAccount(account.id)
+      onMessage(t('account.sync_started'))
     } catch {
       onMessage(t('common.error'))
     }
@@ -423,7 +450,14 @@ export function SettingsDialog({
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
           <ul className="label-settings-list">
             {accounts.map((account) => (
-              <li className="label-settings-row" key={account.id}>
+              <li className={'label-settings-row account-row' + (account.enabled ? '' : ' is-disabled')} key={account.id}>
+                <input
+                  type="checkbox"
+                  checked={account.enabled}
+                  aria-label={t('account.enabled')}
+                  title={t('account.enabled')}
+                  onChange={(event) => void toggleAccountEnabled(account, event.target.checked)}
+                />
                 <span className="account-dot" style={{ background: account.color || 'var(--color-primary)' }} aria-hidden="true" />
                 <span className="label-settings-name">{account.email}</span>
                 <input
@@ -447,6 +481,24 @@ export function SettingsDialog({
                     <option key={color} value={color}>{t('color.' + ACCOUNT_COLOR_KEYS[color])}</option>
                   ))}
                 </select>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('account.test')}
+                  aria-label={t('account.test')}
+                  onClick={() => void testAccount(account)}
+                >
+                  <Icon name="check" size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('account.sync')}
+                  aria-label={t('account.sync')}
+                  onClick={() => void syncAccount(account)}
+                >
+                  <Icon name="refresh" size={15} />
+                </button>
                 <button
                   type="button"
                   className="icon-button"

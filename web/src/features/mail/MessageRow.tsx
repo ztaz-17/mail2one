@@ -58,6 +58,11 @@ export function MessageRow({
                 <Icon name="paperclip" size={13} />
               </span>
             ) : null}
+            {message.labels.slice(0, 2).map((item) => (
+              <span className={'row-label color-' + item.color} key={item.id} title={item.name}>
+                {item.name}
+              </span>
+            ))}
           </span>
           <span className="row-subject">{message.subject || t('list.no_subject')}</span>
           <span className="row-snippet">{message.snippet}</span>

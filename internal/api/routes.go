@@ -24,6 +24,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/accounts", s.authRequired(s.wrap(s.handleAccounts)))
 	mux.HandleFunc("POST /api/v1/accounts", s.authRequired(s.wrap(s.handleAddAccount)))
 	mux.HandleFunc("PATCH /api/v1/accounts/{id}", s.authRequired(s.wrap(s.handleUpdateAccount)))
+	mux.HandleFunc("POST /api/v1/accounts/{id}/test", s.authRequired(s.wrap(s.handleTestAccount)))
+	mux.HandleFunc("POST /api/v1/accounts/{id}/sync", s.authRequired(s.wrap(s.handleSyncAccount)))
 	mux.HandleFunc("DELETE /api/v1/accounts/{id}", s.authRequired(s.wrap(s.handleDeleteAccount)))
 	mux.HandleFunc("GET /api/v1/folders", s.authRequired(s.wrap(s.handleFolders)))
 	mux.HandleFunc("GET /api/v1/messages", s.authRequired(s.wrap(s.handleMessages)))

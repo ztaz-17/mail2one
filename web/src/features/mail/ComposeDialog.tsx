@@ -15,8 +15,9 @@ const MAX_TOTAL = 25 * 1024 * 1024
 /** Форма нового письма. На первом этапе получатель только свой адрес. */
 export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps) {
   const { t } = useI18n()
-  const [accountID, setAccountID] = useState(accounts[0]?.id ?? 0)
-  const account = accounts.find((item) => item.id === accountID) ?? accounts[0]
+  const available = accounts.filter((item) => item.enabled)
+  const [accountID, setAccountID] = useState((available[0] ?? accounts[0])?.id ?? 0)
+  const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
   const [to, setTo] = useState(account?.email ?? '')
   const [subject, setSubject] = useState('')
   const [text, setText] = useState('')
@@ -77,7 +78,7 @@ export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps)
               const next = accounts.find((item) => item.id === id)
               if (next && to === account?.email) setTo(next.email)
             }}>
-              {accounts.map((item) => (
+              {available.map((item) => (
                 <option key={item.id} value={item.id}>{item.email}</option>
               ))}
             </select>

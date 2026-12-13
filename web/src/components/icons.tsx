@@ -30,6 +30,7 @@ export type IconName =
   | 'x'
   | 'filter'
   | 'tag'
+  | 'check'
 
 interface IconProps {
   name: IconName
@@ -156,6 +157,7 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   x: <path d="m6 6 12 12M18 6 6 18" />,
   filter: <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />,
+  check: <path d="m5 12.5 4.5 4.5L19 7" />,
   tag: (
     <>
       <path d="M3 12V4h8l9 9-8 8-9-9Z" />

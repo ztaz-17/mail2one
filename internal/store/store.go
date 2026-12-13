@@ -26,7 +26,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "6"
+const schemaVersion = "7"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -217,7 +217,10 @@ func (s *Store) migrate() error {
 	if _, err := s.db.ExecContext(ctx, schema); err != nil {
 		return fmt.Errorf("store: миграция: %w", err)
 	}
-	if err := s.ensureAccountColor(ctx); err != nil {
+	if err := s.ensureAccountColumn(ctx, "color", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureAccountColumn(ctx, "enabled", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx,
@@ -228,8 +231,8 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// ensureAccountColor добавляет колонку цвета в старые базы.
-func (s *Store) ensureAccountColor(ctx context.Context) error {
+// ensureAccountColumn добавляет колонку в старые базы.
+func (s *Store) ensureAccountColumn(ctx context.Context, column, definition string) error {
 	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info(accounts)")
 	if err != nil {
 		return fmt.Errorf("store: колонки ящиков: %w", err)
@@ -248,7 +251,7 @@ func (s *Store) ensureAccountColor(ctx context.Context) error {
 			_ = rows.Close()
 			return fmt.Errorf("store: колонки ящиков: %w", err)
 		}
-		if name == "color" {
+		if name == column {
 			hasColor = true
 		}
 	}
@@ -257,8 +260,8 @@ func (s *Store) ensureAccountColor(ctx context.Context) error {
 		return nil
 	}
 	if _, err := s.db.ExecContext(ctx,
-		"ALTER TABLE accounts ADD COLUMN color TEXT NOT NULL DEFAULT ''"); err != nil {
-		return fmt.Errorf("store: добавление цвета ящика: %w", err)
+		"ALTER TABLE accounts ADD COLUMN "+column+" "+definition); err != nil {
+		return fmt.Errorf("store: добавление колонки ящика: %w", err)
 	}
 	return nil
 }

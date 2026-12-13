@@ -222,5 +222,11 @@
   "about.security": "Security",
   "about.security_text": "Secrets are encrypted, mail is deleted only through Trash, everything is journaled.",
   "actions.remove": "Remove",
-  "compose.from": "From"
+  "compose.from": "From",
+  "account.enabled": "Mailbox enabled",
+  "account.test": "Test connection",
+  "account.test_ok": "Connection works",
+  "account.test_failed": "Connection failed",
+  "account.sync": "Sync mailbox",
+  "account.sync_started": "Sync started"
 }

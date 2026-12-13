@@ -392,3 +392,20 @@
 .account-address {
   display: none;
 }
+
+.account-group.is-disabled {
+  opacity: 0.55;
+}
+
+.account-row.is-disabled {
+  opacity: 0.6;
+}
+
+.account-row {
+  gap: var(--spacing-xs);
+}
+
+.account-row input[type='checkbox'] {
+  flex-shrink: 0;
+  accent-color: var(--color-primary);
+}

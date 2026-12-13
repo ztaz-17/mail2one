@@ -47,6 +47,32 @@ func (s *Server) handleAddAccount(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
+// handleTestAccount проверяет вход в ящик.
+func (s *Server) handleTestAccount(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id ящика")
+	}
+	if err := s.core.TestAccount(r.Context(), id); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+// handleSyncAccount запускает синхронизацию ящика.
+func (s *Server) handleSyncAccount(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id ящика")
+	}
+	if err := s.core.SyncAccountNow(r.Context(), id); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
 // handleDeleteAccount отключает ящик от хаба, почту на сервере не трогает.
 func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) error {
 	id, err := parseInt64(r.PathValue("id"))
@@ -61,8 +87,9 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) err
 }
 
 type accountUpdateRequest struct {
-	Name  string `json:"name"`
-	Color string `json:"color"`
+	Name    string `json:"name"`
+	Color   string `json:"color"`
+	Enabled *bool  `json:"enabled"`
 }
 
 // handleUpdateAccount меняет название и цвет ящика.
@@ -75,7 +102,7 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) err
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	account, err := s.core.UpdateAccount(r.Context(), id, req.Name, req.Color)
+	account, err := s.core.UpdateAccount(r.Context(), id, req.Name, req.Color, req.Enabled)
 	if err != nil {
 		return err
 	}

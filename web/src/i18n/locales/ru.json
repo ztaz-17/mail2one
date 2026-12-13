@@ -222,5 +222,11 @@
   "about.security": "Безопасность",
   "about.security_text": "Секреты шифруются, письма удаляются только через Корзину, действия пишутся в журнал.",
   "actions.remove": "Убрать",
-  "compose.from": "От"
+  "compose.from": "От",
+  "account.enabled": "Ящик включён",
+  "account.test": "Проверить связь",
+  "account.test_ok": "Связь есть",
+  "account.test_failed": "Связь не работает",
+  "account.sync": "Синхронизировать ящик",
+  "account.sync_started": "Синхронизация запущена"
 }

@@ -82,6 +82,9 @@ func (s *Service) runSync(ctx context.Context) {
 		return
 	}
 	for _, account := range accounts {
+		if !account.Enabled {
+			continue
+		}
 		if ctx.Err() != nil {
 			return
 		}

@@ -166,7 +166,7 @@ export function Sidebar({
               .filter((folder) => folder.account_id === account.id)
               .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
             return (
-              <div className="account-group" key={account.id}>
+              <div className={'account-group' + (account.enabled ? '' : ' is-disabled')} key={account.id}>
                 <button
                   type="button"
                   className="account-header"

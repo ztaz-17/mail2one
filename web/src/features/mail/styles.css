@@ -796,3 +796,18 @@
 .row-side {
   padding-right: var(--spacing-3xl);
 }
+
+/* Чипы меток в строке списка */
+.row-label {
+  flex-shrink: 0;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--label-color, var(--color-primary)) 16%, transparent);
+  color: color-mix(in srgb, var(--label-color, var(--color-primary)) 75%, var(--color-text));
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}

@@ -759,3 +759,88 @@
   color: var(--color-text);
   outline: none;
 }
+
+/* Папки ящика */
+.folders-dialog {
+  width: min(560px, 100%);
+}
+
+.folder-create {
+  display: flex;
+  gap: var(--spacing-sm);
+}
+
+.folder-create input {
+  flex: 1;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.folder-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.folder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+}
+
+.folder-row:hover {
+  background: var(--color-surface-hover);
+}
+
+.folder-row-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+}
+
+.folder-row input {
+  flex: 1;
+  padding: 3px var(--spacing-xs);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-xs);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.folder-row-system {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-active);
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+}
+
+.folder-row-action {
+  min-height: 26px;
+  font-size: var(--font-size-xs);
+}
+
+.folder-row-count {
+  min-width: 24px;
+  text-align: right;
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}

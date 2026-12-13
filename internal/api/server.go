@@ -115,6 +115,12 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, core.ErrFolderNotEmpty):
+		writeError(w, http.StatusConflict, "folder.not_empty", "в папке есть письма")
+	case errors.Is(err, core.ErrFolderExists):
+		writeError(w, http.StatusConflict, "folder.exists", "папка уже есть")
+	case errors.Is(err, core.ErrInvalidFolder):
+		writeError(w, http.StatusBadRequest, "folder.invalid", err.Error())
 	case errors.Is(err, core.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account.exists", "ящик уже подключён")
 	case errors.Is(err, core.ErrAccountInvalid):

@@ -89,6 +89,38 @@ VALUES(?, ?, ?, ?, ?, 0)`, f.AccountID, f.Name, f.Delimiter, f.Role, f.UIDValidi
 	return id, err
 }
 
+// UpdateFolderName переименовывает папку локально.
+func (s *Store) UpdateFolderName(ctx context.Context, id int64, name string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE folders SET name = ? WHERE id = ?", name, id)
+		if err != nil {
+			return fmt.Errorf("store: переименование папки: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// DeleteFolderLocal удаляет папку и её письма из локальной копии.
+func (s *Store) DeleteFolderLocal(ctx context.Context, id int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM messages_fts WHERE CAST(message_id AS INTEGER) IN (SELECT id FROM messages WHERE folder_id = ?)`, id); err != nil {
+			return fmt.Errorf("store: индекс папки: %w", err)
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM folders WHERE id = ?", id)
+		if err != nil {
+			return fmt.Errorf("store: удаление папки: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // UpdateFolderState сохраняет позицию синхронизации и счётчики.
 func (s *Store) UpdateFolderState(ctx context.Context, id int64, lastUID uint32, total, unread int) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

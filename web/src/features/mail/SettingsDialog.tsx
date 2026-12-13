@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { Icon } from '../../components/icons'
+import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import type { ThemeMode } from '../../theme'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Label, Settings, VirtualFolder } from '../../lib/api'
+import type { Account, Folder, Label, Settings, VirtualFolder } from '../../lib/api'
 import { readDensity, readPageSize, saveDensity, savePageSize } from '../../lib/preferences'
 import type { Density } from '../../lib/preferences'
 
 interface SettingsDialogProps {
   accounts: Account[]
+  folders: Folder[]
   labels: Label[]
   virtualFolders: VirtualFolder[]
   onClose: () => void
@@ -41,6 +43,7 @@ function formatSize(bytes: number): string {
 /** Настройки хаба: смена мастер-пароля, данные ящика, хранилище, выход. */
 export function SettingsDialog({
   accounts,
+  folders,
   labels,
   virtualFolders,
   onClose,
@@ -79,6 +82,7 @@ export function SettingsDialog({
   const [accountName, setAccountName] = useState('')
   const [accountPassword, setAccountPassword] = useState('')
   const [accountColor, setAccountColor] = useState(ACCOUNT_COLORS[0])
+  const [foldersAccount, setFoldersAccount] = useState<Account | null>(null)
   const [imapHost, setImapHost] = useState('')
   const [imapPort, setImapPort] = useState('993')
   const [imapSecurity, setImapSecurity] = useState('ssl')
@@ -484,6 +488,15 @@ export function SettingsDialog({
                 <button
                   type="button"
                   className="icon-button"
+                  title={t('folders.title')}
+                  aria-label={t('folders.title')}
+                  onClick={() => setFoldersAccount(account)}
+                >
+                  <Icon name="folder" size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
                   title={t('account.test')}
                   aria-label={t('account.test')}
                   onClick={() => void testAccount(account)}
@@ -715,6 +728,16 @@ export function SettingsDialog({
         </section>
           </div>
         </div>
+
+        {foldersAccount ? (
+          <FoldersDialog
+            account={foldersAccount}
+            folders={folders}
+            onClose={() => setFoldersAccount(null)}
+            onMessage={onMessage}
+            onChanged={onAccountsChanged}
+          />
+        ) : null}
 
         <footer className="dialog-foot">
           <button type="button" className="ghost-button" onClick={() => void logout()}>

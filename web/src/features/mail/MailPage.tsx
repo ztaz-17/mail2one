@@ -635,6 +635,7 @@ export function MailPage() {
       {settingsOpen ? (
         <SettingsDialog
           accounts={accounts}
+          folders={folders}
           labels={labels}
           virtualFolders={virtualFolders}
           onClose={() => setSettingsOpen(false)}

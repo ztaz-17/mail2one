@@ -228,5 +228,20 @@
   "account.test_ok": "Connection works",
   "account.test_failed": "Connection failed",
   "account.sync": "Sync mailbox",
-  "account.sync_started": "Sync started"
+  "account.sync_started": "Sync started",
+  "folders.title": "Folders",
+  "folders.create": "Create folder",
+  "folders.name": "Folder name",
+  "folders.created": "Folder created",
+  "folders.renamed": "Folder renamed",
+  "folders.hint": "System folders cannot be renamed. Custom folders can be renamed or deleted; deleting a folder with messages asks for confirmation and makes a backup.",
+  "folders.system": "system",
+  "folders.rename": "Rename",
+  "folder.exists": "Folder with this name already exists",
+  "folders.delete": "Delete folder",
+  "folders.delete_confirm": "Delete folder",
+  "folders.delete_nonempty": "Folder has {count} messages, delete folder and messages?",
+  "folders.delete_second": "This permanently deletes messages on the server. Continue?",
+  "folders.deleted": "Folder deleted",
+  "folders.not_empty": "Folder is not empty"
 }

@@ -65,6 +65,39 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 	return &Session{client: client}, nil
 }
 
+// CreateFolder создаёт папку на сервере.
+func (s *Session) CreateFolder(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.client.Create(name, nil).Wait(); err != nil {
+		return fmt.Errorf("imap: создание папки %s: %w", name, err)
+	}
+	return nil
+}
+
+// RenameFolder переименовывает папку на сервере.
+func (s *Session) RenameFolder(ctx context.Context, oldName, newName string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.client.Rename(oldName, newName, nil).Wait(); err != nil {
+		return fmt.Errorf("imap: переименование папки %s: %w", oldName, err)
+	}
+	return nil
+}
+
+// DeleteFolder удаляет папку на сервере вместе с письмами внутри.
+func (s *Session) DeleteFolder(ctx context.Context, name string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.client.Delete(name).Wait(); err != nil {
+		return fmt.Errorf("imap: удаление папки %s: %w", name, err)
+	}
+	return nil
+}
+
 // ListFolders отдаёт папки ящика с ролями.
 func (s *Session) ListFolders(ctx context.Context) ([]contracts.FolderInfo, error) {
 	if err := ctx.Err(); err != nil {

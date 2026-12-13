@@ -231,6 +231,18 @@ export const api = {
   syncAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}/sync`, { method: 'POST' }),
   deleteAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}`, { method: 'DELETE' }),
   folders: () => request<{ folders: Folder[] }>('/folders'),
+  createFolder: (accountID: number, name: string) =>
+    request<{ ok: boolean }>('/folders', {
+      method: 'POST',
+      body: JSON.stringify({ account_id: accountID, name })
+    }),
+  renameFolder: (id: number, name: string) =>
+    request<{ ok: boolean }>(`/folders/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name })
+    }),
+  deleteFolder: (id: number, nonempty: boolean) =>
+    request<{ ok: boolean }>(`/folders/${id}${nonempty ? '?nonempty=1' : ''}`, { method: 'DELETE' }),
   messages: (folderId: number, beforeId = 0, limit = 50) =>
     request<{ messages: MessageSummary[] }>(
       `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`

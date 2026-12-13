@@ -1,0 +1,160 @@
+import { useState } from 'react'
+import { Icon } from '../../components/icons'
+import { useI18n } from '../../i18n'
+import { ApiError, api } from '../../lib/api'
+import type { Account, Folder } from '../../lib/api'
+
+interface FoldersDialogProps {
+  account: Account
+  folders: Folder[]
+  onClose: () => void
+  onMessage: (message: string) => void
+  onChanged: () => void
+}
+
+/** Папки ящика: создание и переименование. Удаление папок не делаем. */
+export function FoldersDialog({ account, folders, onClose, onMessage, onChanged }: FoldersDialogProps) {
+  const { t } = useI18n()
+  const [name, setName] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [editing, setEditing] = useState<number | null>(null)
+  const [editName, setEditName] = useState('')
+  const [error, setError] = useState('')
+
+  const ownFolders = folders
+    .filter((folder) => folder.account_id === account.id)
+    .sort((a, b) => a.name.localeCompare(b.name, 'ru'))
+
+  const create = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!name.trim() || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await api.createFolder(account.id, name.trim())
+      setName('')
+      onMessage(t('folders.created'))
+      onChanged()
+      window.setTimeout(onChanged, 2500)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'folder.exists') setError(t('folder.exists'))
+      else setError(t('common.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const remove = async (folder: Folder) => {
+    let confirmText = t('folders.delete_confirm') + ' ' + folder.name + '?'
+    if (folder.total > 0) {
+      confirmText = t('folders.delete_nonempty', { count: folder.total }) + ' ' + folder.name + '?'
+    }
+    if (!window.confirm(confirmText)) return
+    if (folder.total > 0 && !window.confirm(t('folders.delete_second'))) return
+    try {
+      await api.deleteFolder(folder.id, folder.total > 0)
+      onMessage(t('folders.deleted'))
+      onChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'folder.not_empty') setError(t('folders.not_empty'))
+      else setError(t('common.error'))
+    }
+  }
+
+  const rename = async (folder: Folder) => {
+    const value = editName.trim()
+    if (!value || value === folder.name) {
+      setEditing(null)
+      return
+    }
+    try {
+      await api.renameFolder(folder.id, value)
+      setEditing(null)
+      onMessage(t('folders.renamed'))
+      onChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'folder.exists') setError(t('folder.exists'))
+      else setError(t('common.error'))
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <div className="dialog folders-dialog">
+        <header className="dialog-head">
+          <h2>{t('folders.title')} · {account.email}</h2>
+          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+
+        <form className="folder-create" onSubmit={create}>
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder={t('folders.name')}
+            aria-label={t('folders.name')}
+          />
+          <button type="submit" className="primary-button" disabled={busy || !name.trim()}>
+            {t('folders.create')}
+          </button>
+        </form>
+        {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+
+        <ul className="folder-list">
+          {ownFolders.map((folder) => (
+            <li className="folder-row" key={folder.id}>
+              <Icon name={folder.role === 'inbox' ? 'inbox' : folder.role === 'trash' ? 'trash' : 'folder'} size={16} />
+              {editing === folder.id ? (
+                <input
+                  autoFocus
+                  value={editName}
+                  onChange={(event) => setEditName(event.target.value)}
+                  onBlur={() => void rename(folder)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') void rename(folder)
+                    if (event.key === 'Escape') setEditing(null)
+                  }}
+                />
+              ) : (
+                <span className="folder-row-name">{folder.name}</span>
+              )}
+              {folder.role ? (
+                <span className="folder-row-system">{t('folders.system')}</span>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="ghost-button folder-row-action"
+                    onClick={() => {
+                      setEditing(folder.id)
+                      setEditName(folder.name)
+                    }}
+                  >
+                    {t('folders.rename')}
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('folders.delete')}
+                    aria-label={t('folders.delete')}
+                    onClick={() => void remove(folder)}
+                  >
+                    <Icon name="trash" size={14} />
+                  </button>
+                </>
+              )}
+              <span className="folder-row-count">{folder.total}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="dialog-hint">{t('folders.hint')}</p>
+        <footer className="dialog-foot">
+          <button type="button" className="ghost-button" onClick={onClose}>{t('actions.close')}</button>
+        </footer>
+      </div>
+    </div>
+  )
+}

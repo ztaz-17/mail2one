@@ -40,6 +40,12 @@ type MailSession interface {
 	MoveMessage(ctx context.Context, folder, target string, uid uint32, messageID string) error
 	// DeleteMessage удаляет письмо навсегда.
 	DeleteMessage(ctx context.Context, folder string, uid uint32) error
+	// CreateFolder создаёт папку на сервере.
+	CreateFolder(ctx context.Context, name string) error
+	// RenameFolder переименовывает папку на сервере.
+	RenameFolder(ctx context.Context, oldName, newName string) error
+	// DeleteFolder удаляет папку на сервере.
+	DeleteFolder(ctx context.Context, name string) error
 	Close() error
 }
 

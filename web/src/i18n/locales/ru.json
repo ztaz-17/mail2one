@@ -228,5 +228,20 @@
   "account.test_ok": "Связь есть",
   "account.test_failed": "Связь не работает",
   "account.sync": "Синхронизировать ящик",
-  "account.sync_started": "Синхронизация запущена"
+  "account.sync_started": "Синхронизация запущена",
+  "folders.title": "Папки",
+  "folders.create": "Создать папку",
+  "folders.name": "Имя папки",
+  "folders.created": "Папка создана",
+  "folders.renamed": "Папка переименована",
+  "folders.hint": "Системные папки переименовать нельзя. Свои папки можно переименовать или удалить; удаление папки с письмами спросит подтверждение и сделает бэкап.",
+  "folders.system": "системная",
+  "folders.rename": "Переименовать",
+  "folder.exists": "Папка с таким именем уже есть",
+  "folders.delete": "Удалить папку",
+  "folders.delete_confirm": "Удалить папку",
+  "folders.delete_nonempty": "В папке {count} писем. Удалить папку вместе с письмами?",
+  "folders.delete_second": "Письма будут удалены на сервере безвозвратно. Продолжить?",
+  "folders.deleted": "Папка удалена",
+  "folders.not_empty": "В папке есть письма"
 }

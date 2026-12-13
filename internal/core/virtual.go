@@ -26,6 +26,7 @@ type VirtualFolderView struct {
 	TitleKey string       `json:"title_key,omitempty"`
 	Builtin  bool         `json:"builtin"`
 	Rules    VirtualRules `json:"rules"`
+	Count    int          `json:"count"`
 }
 
 const customPrefix = "custom:"
@@ -50,17 +51,26 @@ func builtinVirtuals() []VirtualFolderView {
 // VirtualFolders отдаёт встроенные и сохранённые запросы.
 func (s *Service) VirtualFolders(ctx context.Context) ([]VirtualFolderView, error) {
 	out := builtinVirtuals()
+	for i := range out {
+		if count, err := s.st.CountMessagesVirtual(ctx, out[i].Rules); err == nil {
+			out[i].Count = count
+		}
+	}
 	saved, err := s.st.ListVirtualFolders(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range saved {
-		out = append(out, VirtualFolderView{
+		view := VirtualFolderView{
 			ID:      customPrefix + strconv.FormatInt(item.ID, 10),
 			Name:    item.Name,
 			Builtin: false,
 			Rules:   item.Rules,
-		})
+		}
+		if count, err := s.st.CountMessagesVirtual(ctx, item.Rules); err == nil {
+			view.Count = count
+		}
+		out = append(out, view)
 	}
 	return out, nil
 }

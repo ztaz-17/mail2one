@@ -29,6 +29,7 @@ export type IconName =
   | 'download'
   | 'x'
   | 'filter'
+  | 'tag'
 
 interface IconProps {
   name: IconName
@@ -154,7 +155,13 @@ const SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   x: <path d="m6 6 12 12M18 6 6 18" />,
-  filter: <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />
+  filter: <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />,
+  tag: (
+    <>
+      <path d="M3 12V4h8l9 9-8 8-9-9Z" />
+      <circle cx="7.5" cy="8.5" r="1.2" />
+    </>
+  )
 }
 
 export function Icon({ name, size = 18, className, filled = false }: IconProps) {

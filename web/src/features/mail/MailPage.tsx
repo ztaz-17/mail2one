@@ -348,6 +348,47 @@ export function MailPage() {
     return folder.account_email ? `${folderLabel} · ${folder.account_email}` : folderLabel
   }, [selection, labels, virtualFolders, folders, searching, query, t])
 
+  const accountsMap = useMemo(
+    () => new Map(accounts.map((item) => [item.id, item])),
+    [accounts]
+  )
+  const updateMessageEverywhere = (updated: MessageSummary) => {
+    setMessages((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+    setSearchResults((current) =>
+      current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current
+    )
+  }
+  const quickToggleStar = async (message: MessageSummary) => {
+    try {
+      const flagged = !message.flagged
+      await api.setFlags(message.id, { flagged })
+      updateMessageEverywhere({ ...message, flagged })
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+  const quickToggleSeen = async (message: MessageSummary) => {
+    try {
+      const seen = !message.seen
+      await api.setFlags(message.id, { seen })
+      updateMessageEverywhere({ ...message, seen })
+      void loadFolders()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+  const quickDelete = async (message: MessageSummary) => {
+    try {
+      await api.deleteMessage(message.id, false)
+      showToast(t('actions.deleted'))
+      setMessages((current) => current.filter((item) => item.id !== message.id))
+      setSearchResults((current) => (current ? current.filter((item) => item.id !== message.id) : current))
+      void loadFolders()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const account = accounts[0]
 
   return (
@@ -376,6 +417,7 @@ export function MailPage() {
             setSearchResults(null)
             setSelection({ kind: 'virtual', id })
           }}
+          onCompose={() => setComposeOpen(true)}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
@@ -399,11 +441,15 @@ export function MailPage() {
           title={title}
           messages={displayedMessages}
           selectedId={selectedId}
+          accounts={accountsMap}
           loading={loadingList}
           hasMore={hasMore && !searching}
           emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
           onSelect={setSelectedId}
+          onToggleStar={(message) => void quickToggleStar(message)}
+          onToggleSeen={(message) => void quickToggleSeen(message)}
+          onDelete={(message) => void quickDelete(message)}
           onLoadMore={loadMore}
         />
         <ReadingPane

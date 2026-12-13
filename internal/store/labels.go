@@ -167,6 +167,16 @@ WHERE ml.message_id = ? ORDER BY l.name COLLATE NOCASE`, messageID)
 	return out, rows.Err()
 }
 
+// CountMessagesByLabel считает письма с меткой.
+func (s *Store) CountMessagesByLabel(ctx context.Context, labelID int64) (int, error) {
+	var count int
+	if err := s.read.QueryRowContext(ctx,
+		"SELECT COUNT(*) FROM message_labels WHERE label_id = ?", labelID).Scan(&count); err != nil {
+		return 0, fmt.Errorf("store: счётчик метки: %w", err)
+	}
+	return count, nil
+}
+
 // LabelsForMessages отдаёт метки для набора писем одним запросом.
 func (s *Store) LabelsForMessages(ctx context.Context, ids []int64) (map[int64][]Label, error) {
 	out := make(map[int64][]Label, len(ids))

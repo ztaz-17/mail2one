@@ -1,58 +1,98 @@
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
-import type { MessageSummary } from '../../lib/api'
-import { formatListDate } from '../../lib/format'
+import type { Account, MessageSummary } from '../../lib/api'
+import { formatRelativeDate } from '../../lib/format'
 
 interface MessageRowProps {
   message: MessageSummary
+  account: Account | undefined
   selected: boolean
   onSelect: (id: number) => void
+  onToggleStar: (message: MessageSummary) => void
+  onToggleSeen: (message: MessageSummary) => void
+  onDelete: (message: MessageSummary) => void
 }
 
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  return parts.slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
-}
-
-/** Строка письма: отправитель, тема, начало текста, метки и звёздочка. */
-export function MessageRow({ message, selected, onSelect }: MessageRowProps) {
+/** Строка в духе прототипа: полоски меток, отправитель, тема, ящик, время, быстрые действия. */
+export function MessageRow({
+  message,
+  account,
+  selected,
+  onSelect,
+  onToggleStar,
+  onToggleSeen,
+  onDelete
+}: MessageRowProps) {
   const { t, locale } = useI18n()
-  const fromName = message.from_name || message.from_addr || '—'
-  const time = formatListDate(message.date, locale)
+  const fromName = message.from_name || message.from_addr || t('list.no_subject')
+  const time = formatRelativeDate(message.date, locale)
   const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || t('list.no_subject')} — ${fromName}`
 
   return (
     <li className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '')}>
-      <button type="button" className="mail-row-main" aria-label={label} onClick={() => onSelect(message.id)}>
-        <span className="mail-avatar account-mail" aria-hidden="true">{initials(fromName)}</span>
-        <span className="mail-body">
-          <span className="mail-top">
-            <span className="unread-dot" aria-hidden="true" />
-            <span className="mail-from">{fromName}</span>
+      <span className="row-bars" aria-hidden="true">
+        {message.labels.map((item) => (
+          <span key={item.id} className={'row-bar color-' + item.color} title={item.name} />
+        ))}
+      </span>
+      <button type="button" className="row-main" aria-label={label} onClick={() => onSelect(message.id)}>
+        <span className="row-dot" aria-hidden="true" />
+        <span className="row-content">
+          <span className="row-line">
+            <span className="row-from">{fromName}</span>
+            {message.from_addr ? <span className="row-addr">&lt;{message.from_addr}&gt;</span> : null}
             {message.has_attach ? (
-              <span className="mail-attachment" title={t('read.attachments')}>
-                <Icon name="paperclip" size={14} />
+              <span className="row-attach" title={t('read.attachments')}>
+                <Icon name="paperclip" size={13} />
               </span>
             ) : null}
-            {message.labels.length > 0 ? (
-              <span className="mail-labels">
-                {message.labels.map((item) => (
-                  <span key={item.id} className={'label-dot color-' + item.color} title={item.name} />
-                ))}
-              </span>
-            ) : null}
-            {message.flagged ? (
-              <span className="mail-starred" title={t('actions.star')}>
-                <Icon name="star" size={13} filled />
-              </span>
-            ) : null}
-            <span className="mail-time">{time}</span>
           </span>
-          <span className="mail-subject">{message.subject || t('list.no_subject')}</span>
-          <span className="mail-snippet">{message.snippet}</span>
+          <span className="row-subject">{message.subject || t('list.no_subject')}</span>
+          <span className="row-snippet">{message.snippet}</span>
         </span>
       </button>
+      <span className="row-side">
+        <span className="row-account">{account?.email ?? ''}</span>
+        <span className="row-time">{time}</span>
+        <span className="row-actions">
+          <button
+            type="button"
+            className={'row-action' + (message.flagged ? ' is-on' : '')}
+            aria-label={message.flagged ? t('actions.unstar') : t('actions.star')}
+            title={message.flagged ? t('actions.unstar') : t('actions.star')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleStar(message)
+            }}
+          >
+            <Icon name="star" size={15} filled={message.flagged} />
+          </button>
+          <button
+            type="button"
+            className="row-action"
+            aria-label={message.seen ? t('actions.mark_unread') : t('actions.mark_read')}
+            title={message.seen ? t('actions.mark_unread') : t('actions.mark_read')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onToggleSeen(message)
+            }}
+          >
+            <Icon name={message.seen ? 'circle' : 'inbox'} size={15} />
+          </button>
+          <button
+            type="button"
+            className="row-action row-action-danger"
+            aria-label={t('actions.delete')}
+            title={t('actions.delete')}
+            onClick={(event) => {
+              event.stopPropagation()
+              onDelete(message)
+            }}
+          >
+            <Icon name="trash" size={15} />
+          </button>
+        </span>
+      </span>
     </li>
   )
 }

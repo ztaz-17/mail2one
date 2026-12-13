@@ -8,6 +8,12 @@ import { HtmlBody } from './HtmlBody'
 
 type Mode = 'html' | 'text' | 'headers'
 
+function initialsOf(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean)
+  if (parts.length === 0) return '?'
+  return parts.slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
+}
+
 function folderLabel(folder: Folder, t: (key: string) => string): string {
   const key = 'folder.' + folder.role
   const label = t(key)
@@ -73,7 +79,6 @@ export function ReadingPane({
   const moveTargets = folders.filter(
     (folder) => folder.id !== message.folder_id
   )
-  const from = message.from_name ? `${message.from_name} <${message.from_addr}>` : message.from_addr
 
   return (
     <section className="reading-pane">
@@ -82,36 +87,24 @@ export function ReadingPane({
       </button>
       <header className="reading-head">
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
-        <dl className="reading-meta">
-          <div>
-            <dt>From</dt>
-            <dd>{from}</dd>
-          </div>
-          {message.to ? (
-            <div>
-              <dt>To</dt>
-              <dd>{message.to}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>{formatFullDate(message.date, locale)}</dt>
-          </div>
-        </dl>
+        <div className="reading-sender">
+          <span className="reading-avatar" aria-hidden="true">
+            {initialsOf(message.from_name || message.from_addr)}
+          </span>
+          <span className="reading-sender-info">
+            <span className="reading-sender-line">
+              <strong>{message.from_name || message.from_addr}</strong>
+              {message.from_name && message.from_addr ? (
+                <span className="reading-sender-addr">&lt;{message.from_addr}&gt;</span>
+              ) : null}
+            </span>
+            <span className="reading-meta-line">
+              {formatFullDate(message.date, locale)}
+              {message.to ? ' · ' + t('compose.to') + ' ' + message.to : ''}
+            </span>
+          </span>
+        </div>
         <div className="reading-toolbar">
-          <div className="segmented" role="group" aria-label={t('read.mode.html')}>
-            {(['html', 'text', 'headers'] as Mode[]).map((item) => (
-              <button
-                key={item}
-                type="button"
-                className={'mode-button' + (mode === item ? ' is-active' : '')}
-                aria-pressed={mode === item}
-                onClick={() => setMode(item)}
-              >
-                {t('read.mode.' + item)}
-              </button>
-            ))}
-          </div>
-
           <button
             type="button"
             className={'icon-button' + (message.flagged ? ' is-starred' : '')}
@@ -133,9 +126,12 @@ export function ReadingPane({
           </button>
 
           <details className="label-picker" ref={pickerRef}>
-            <summary className="ghost-button label-picker-toggle">
-              <Icon name="folder" size={14} />
-              {t('labels.add')}
+            <summary
+              className="icon-button label-picker-toggle"
+              title={t('labels.add')}
+              aria-label={t('labels.add')}
+            >
+              <Icon name="tag" size={17} />
             </summary>
             <div className="label-picker-list">
               {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
@@ -166,9 +162,12 @@ export function ReadingPane({
           <span className="reading-toolbar-spacer" />
 
           <details className="label-picker">
-            <summary className="ghost-button label-picker-toggle">
-              <Icon name="folder" size={14} />
-              {t('actions.move_to')}
+            <summary
+              className="icon-button label-picker-toggle"
+              title={t('actions.move_to')}
+              aria-label={t('actions.move_to')}
+            >
+              <Icon name="folder" size={16} />
             </summary>
             <div className="label-picker-list">
               {moveTargets.map((folder) => (
@@ -187,12 +186,27 @@ export function ReadingPane({
 
           <button
             type="button"
-            className="ghost-button delete-button"
+            className="icon-button delete-button"
+            title={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
+            aria-label={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
             onClick={() => onDelete(message.folder_role === 'trash')}
           >
-            <Icon name="trash" size={14} />
-            {message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
+            <Icon name="trash" size={16} />
           </button>
+
+          <div className="segmented reading-modes" role="group" aria-label={t('read.mode.html')}>
+            {(['html', 'text', 'headers'] as Mode[]).map((item) => (
+              <button
+                key={item}
+                type="button"
+                className={'mode-button' + (mode === item ? ' is-active' : '')}
+                aria-pressed={mode === item}
+                onClick={() => setMode(item)}
+              >
+                {t('read.mode.' + item)}
+              </button>
+            ))}
+          </div>
         </div>
 
         {message.labels.length > 0 ? (

@@ -1,17 +1,21 @@
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
-import type { MessageSummary } from '../../lib/api'
+import type { Account, MessageSummary } from '../../lib/api'
 import { MessageRow } from './MessageRow'
 
 interface MessageListProps {
   title: string
   messages: MessageSummary[]
   selectedId: number | null
+  accounts: ReadonlyMap<number, Account>
   loading: boolean
   hasMore: boolean
   emptyTitle: string
   emptyHint: string
   onSelect: (id: number) => void
+  onToggleStar: (message: MessageSummary) => void
+  onToggleSeen: (message: MessageSummary) => void
+  onDelete: (message: MessageSummary) => void
   onLoadMore: () => void
 }
 
@@ -20,11 +24,15 @@ export function MessageList({
   title,
   messages,
   selectedId,
+  accounts,
   loading,
   hasMore,
   emptyTitle,
   emptyHint,
   onSelect,
+  onToggleStar,
+  onToggleSeen,
+  onDelete,
   onLoadMore
 }: MessageListProps) {
   const { t } = useI18n()
@@ -49,8 +57,12 @@ export function MessageList({
             <MessageRow
               key={message.id}
               message={message}
+              account={accounts.get(message.account_id)}
               selected={selectedId === message.id}
               onSelect={onSelect}
+              onToggleStar={onToggleStar}
+              onToggleSeen={onToggleSeen}
+              onDelete={onDelete}
             />
           ))}
         </ul>

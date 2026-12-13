@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
 import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
@@ -15,6 +16,7 @@ const FOLDER_ICONS: Record<string, IconName> = {
 }
 
 const ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
+const ACCOUNT_COLORS = 6
 
 const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }> = [
   { mode: 'light', icon: 'sun', labelKey: 'theme.light' },
@@ -33,6 +35,7 @@ interface SidebarProps {
   onSelectFolder: (folderId: number) => void
   onSelectLabel: (labelId: number) => void
   onSelectVirtual: (virtualId: string) => void
+  onCompose: () => void
   onOpenSettings: () => void
   onOpenJournal: () => void
   onOpenRules: () => void
@@ -53,7 +56,18 @@ function folderOrder(folder: Folder): number {
   return index === -1 ? ROLE_ORDER.length : index
 }
 
-/** Дерево настоящих ящиков и папок вместо демо-заглушек. */
+function accountCounts(folders: Folder[], accountID: number): { unread: number; total: number } {
+  let unread = 0
+  let total = 0
+  for (const folder of folders) {
+    if (folder.account_id !== accountID) continue
+    unread += folder.unread
+    total += folder.total
+  }
+  return { unread, total }
+}
+
+/** Дерево в духе прототипа: быстрые виды, метки, ящики с папками, действия снизу. */
 export function Sidebar({
   accounts,
   folders,
@@ -65,6 +79,7 @@ export function Sidebar({
   onSelectFolder,
   onSelectLabel,
   onSelectVirtual,
+  onCompose,
   onOpenSettings,
   onOpenJournal,
   onOpenRules,
@@ -72,6 +87,16 @@ export function Sidebar({
 }: SidebarProps) {
   const { t, locale, setLocale } = useI18n()
   const { mode, setMode } = useTheme()
+  const [expandedAccounts, setExpandedAccounts] = useState<ReadonlySet<number>>(new Set())
+
+  const toggleAccount = (accountID: number) => {
+    setExpandedAccounts((current) => {
+      const next = new Set(current)
+      if (next.has(accountID)) next.delete(accountID)
+      else next.add(accountID)
+      return next
+    })
+  }
 
   return (
     <aside className="app-sidebar" aria-label={t('nav.mailbox')}>
@@ -81,50 +106,17 @@ export function Sidebar({
         </span>
         <span className="brand-text">
           <span className="brand-title">{t('app.title')}</span>
-          <span className="brand-subtitle">{t('app.subtitle')}</span>
+          <span className="brand-subtitle">{accounts[0]?.email ?? t('app.subtitle')}</span>
         </span>
       </div>
 
-      <div className="app-sidebar-scroll">
-        <div className="nav-heading">{t('nav.mailbox')}</div>
-        {accounts.map((account) => {
-          const accountFolders = folders
-            .filter((folder) => folder.account_id === account.id)
-            .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
-          return (
-            <div className="account-group" key={account.id}>
-              <div className="account-header account-static">
-                <span className="account-meta">
-                  <span className="account-name">{account.email}</span>
-                </span>
-              </div>
-              <div className="account-folders">
-                {accountFolders.map((folder) => {
-                  const active = folder.id === activeFolderId
-                  return (
-                    <button
-                      key={folder.id}
-                      type="button"
-                      className={'nav-item folder-item' + (active ? ' is-active' : '')}
-                      aria-current={active ? 'page' : undefined}
-                      onClick={() => onSelectFolder(folder.id)}
-                      title={folder.name}
-                    >
-                      <span className="nav-icon">
-                        <Icon name={FOLDER_ICONS[folder.role] ?? 'folder'} size={15} />
-                      </span>
-                      <span className="nav-label">{folderLabel(folder, t)}</span>
-                      <span className="nav-count">{folder.unread > 0 ? folder.unread : ''}</span>
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
+      <button type="button" className="compose-button" onClick={onCompose}>
+        <Icon name="compose" size={17} />
+        {t('actions.compose')}
+      </button>
 
+      <div className="app-sidebar-scroll">
         <div className="nav-section">
-          <div className="nav-heading">{t('virtual.title')}</div>
           {virtualFolders.map((item) => {
             const active = activeVirtualId === item.id
             const label = item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id)
@@ -137,10 +129,9 @@ export function Sidebar({
                 onClick={() => onSelectVirtual(item.id)}
                 title={label}
               >
-                <span className="nav-icon">
-                  <Icon name="search" size={15} />
-                </span>
+                <span className="nav-icon"><Icon name="search" size={16} /></span>
                 <span className="nav-label">{label}</span>
+                {item.count > 0 ? <span className="nav-count">{item.count}</span> : null}
               </button>
             )
           })}
@@ -148,28 +139,84 @@ export function Sidebar({
 
         <div className="nav-section">
           <div className="nav-heading">{t('labels.title')}</div>
-          {labels.length === 0 ? (
-            <p className="sidebar-hint">{t('labels.empty')}</p>
-          ) : (
-            labels.map((label) => {
-              const active = activeLabelId === label.id
-              return (
+          {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
+          {labels.map((label) => {
+            const active = activeLabelId === label.id
+            return (
+              <button
+                key={label.id}
+                type="button"
+                className={'label-nav color-' + label.color + (active ? ' is-active' : '')}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelectLabel(label.id)}
+                title={label.keyword}
+              >
+                <span className="label-nav-name">{label.name}</span>
+                {label.count > 0 ? <span className="label-nav-count">{label.count}</span> : null}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="nav-section">
+          <div className="nav-heading">{t('nav.mailbox')}</div>
+          {accounts.map((account, index) => {
+            const open = expandedAccounts.has(account.id)
+            const { unread, total } = accountCounts(folders, account.id)
+            const accountFolders = folders
+              .filter((folder) => folder.account_id === account.id)
+              .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
+            return (
+              <div className="account-group" key={account.id}>
                 <button
-                  key={label.id}
                   type="button"
-                  className={'nav-item' + (active ? ' is-active' : '')}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={() => onSelectLabel(label.id)}
-                  title={label.keyword}
+                  className="account-header"
+                  aria-expanded={open}
+                  onClick={() => toggleAccount(account.id)}
                 >
-                  <span className="nav-icon">
-                    <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                  <span className={'account-dot account-color-' + (index % ACCOUNT_COLORS)} aria-hidden="true" />
+                  <span className="account-meta">
+                    <span className="account-name">{account.email}</span>
                   </span>
-                  <span className="nav-label">{label.name}</span>
+                  <span className="account-count">
+                    {unread > 0 ? <span className="account-count-unread">{unread}</span> : null}
+                    {unread > 0 ? <span className="account-count-sep">/</span> : null}
+                    <span>{total}</span>
+                  </span>
+                  <Icon
+                    name="chevron-right"
+                    size={14}
+                    className={'account-chevron' + (open ? ' is-open' : '')}
+                  />
                 </button>
-              )
-            })
-          )}
+                {open ? (
+                  <div className="account-folders">
+                    {accountFolders.map((folder) => {
+                      const active = folder.id === activeFolderId
+                      return (
+                        <button
+                          key={folder.id}
+                          type="button"
+                          className={'nav-item folder-item' + (active ? ' is-active' : '')}
+                          aria-current={active ? 'page' : undefined}
+                          onClick={() => onSelectFolder(folder.id)}
+                          title={folder.name}
+                        >
+                          <span className="nav-icon">
+                            <Icon name={FOLDER_ICONS[folder.role] ?? 'folder'} size={15} />
+                          </span>
+                          <span className="nav-label">{folderLabel(folder, t)}</span>
+                          <span className="nav-count">
+                            {folder.unread > 0 ? folder.unread : folder.total > 0 ? folder.total : ''}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            )
+          })}
         </div>
       </div>
 
@@ -178,13 +225,13 @@ export function Sidebar({
           <Icon name="settings" size={16} />
           <span>{t('actions.settings')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
-          <Icon name="journal" size={16} />
-          <span>{t('actions.journal')}</span>
-        </button>
         <button type="button" className="sidebar-action" onClick={onOpenRules} title={t('actions.rules')}>
           <Icon name="filter" size={16} />
           <span>{t('actions.rules')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
+          <Icon name="journal" size={16} />
+          <span>{t('actions.journal')}</span>
         </button>
         <button type="button" className="sidebar-action" onClick={onLogout} title={t('actions.logout')}>
           <Icon name="logout" size={16} />

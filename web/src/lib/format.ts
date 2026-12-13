@@ -29,6 +29,26 @@ export function formatListDate(iso: string, locale: string, now: Date = new Date
   }).format(date)
 }
 
+/** Относительное время для списка: сегодня «5 ч назад», вчера «вчера», дальше дата. */
+export function formatRelativeDate(iso: string, locale: string, now: Date = new Date()): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  const tag = intlLocale(locale)
+  const diff = now.getTime() - date.getTime()
+  if (date.toDateString() === now.toDateString()) {
+    const hours = Math.floor(diff / 3_600_000)
+    if (hours >= 1) return new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }).format(-hours, 'hour')
+    const minutes = Math.max(1, Math.floor(diff / 60_000))
+    return new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }).format(-minutes, 'minute')
+  }
+  const yesterday = new Date(now)
+  yesterday.setDate(now.getDate() - 1)
+  if (date.toDateString() === yesterday.toDateString()) {
+    return new Intl.RelativeTimeFormat(tag, { numeric: 'auto' }).format(-1, 'day')
+  }
+  return formatListDate(iso, locale, now)
+}
+
 /** Полная дата и время письма для панели чтения. */
 export function formatFullDate(iso: string, locale: string): string {
   const date = new Date(iso)

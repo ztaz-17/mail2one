@@ -308,16 +308,17 @@
   height: 9px;
   flex-shrink: 0;
   border-radius: 50%;
+  background: var(--label-color, var(--color-primary));
 }
 
-.color-blue { background: #2b62d9; }
-.color-green { background: #1c9a65; }
-.color-orange { background: #d97706; }
-.color-red { background: #d63a4c; }
-.color-purple { background: #7b61ff; }
-.color-teal { background: #0d9488; }
-.color-yellow { background: #b7791f; }
-.color-pink { background: #db2777; }
+.color-blue { --label-color: #1a73e8; }
+.color-green { --label-color: #188038; }
+.color-orange { --label-color: #d97706; }
+.color-red { --label-color: #d93025; }
+.color-purple { --label-color: #7b61ff; }
+.color-teal { --label-color: #0d9488; }
+.color-yellow { --label-color: #a35500; }
+.color-pink { --label-color: #db2777; }
 
 .mail-labels {
   display: flex;
@@ -357,4 +358,214 @@
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+
+/* Строки списка в духе прототипа прототипа/ */
+.mail-list-pane .mail-list {
+  padding: 0;
+}
+
+.mail-row {
+  border-radius: 0;
+  border-bottom: 1px solid var(--color-border);
+  min-height: var(--mail-row-height);
+}
+
+.mail-row:hover {
+  background: var(--color-surface-hover);
+}
+
+.mail-row.is-selected {
+  background: var(--color-surface-selected);
+}
+
+.row-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 4px;
+  flex-shrink: 0;
+  padding: 10px 0;
+}
+
+.row-bar {
+  flex: 1;
+  min-height: 6px;
+  border-radius: 2px;
+  background: var(--label-color, var(--color-primary));
+}
+
+.row-main {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm);
+  flex: 1;
+  min-width: 0;
+  padding: 10px var(--spacing-sm) 10px var(--spacing-2xs);
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.row-dot {
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--color-unread-dot);
+  opacity: 0;
+  flex-shrink: 0;
+}
+
+.mail-row.is-unread .row-dot {
+  opacity: 1;
+}
+
+.row-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+
+.row-line {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.row-from {
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-row.is-unread .row-from,
+.mail-row.is-unread .row-subject {
+  font-weight: var(--font-weight-bold);
+}
+
+.row-addr {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.row-attach {
+  display: grid;
+  place-items: center;
+  color: var(--color-text-faint);
+  flex-shrink: 0;
+}
+
+.row-subject {
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-snippet {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--spacing-2xs);
+  width: 168px;
+  flex-shrink: 0;
+  padding: 10px var(--spacing-sm) 10px 0;
+}
+
+.row-account {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-faint);
+}
+
+.row-time {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.row-actions {
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity var(--transition-fast) var(--easing-standard);
+}
+
+.mail-row:hover .row-actions,
+.mail-row.is-selected .row-actions {
+  opacity: 1;
+}
+
+.row-action {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-faint);
+  cursor: pointer;
+}
+
+.row-action:hover {
+  background: var(--color-surface-active);
+  color: var(--color-text);
+}
+
+.row-action.is-on {
+  color: var(--color-star);
+}
+
+.row-action-danger:hover {
+  color: var(--color-danger);
+}
+
+@media (max-width: 980px) {
+  .row-side {
+    width: 96px;
+  }
+
+  .row-account,
+  .row-snippet {
+    display: none;
+  }
+
+  .row-actions {
+    opacity: 1;
+  }
+}
+
+/* На десктопе «Написать» живёт в сайдбаре, в топбаре нужна только мобильная версия. */
+@media (min-width: 921px) {
+  .compose-topbar {
+    display: none;
+  }
 }

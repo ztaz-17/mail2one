@@ -105,9 +105,19 @@ func (s *Store) DeleteVirtualFolder(ctx context.Context, id int64) error {
 	})
 }
 
-// ListMessagesVirtual выполняет запрос по локальной копии.
-func (s *Store) ListMessagesVirtual(ctx context.Context, rules VirtualRules, beforeID int64, limit int) ([]Message, error) {
-	query := messageListSelect + " WHERE 1 = 1"
+// CountMessagesVirtual считает письма под условия запроса.
+func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (int, error) {
+	where, args := virtualWhere(rules)
+	query := "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id" + where
+	var count int
+	if err := s.read.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
+		return 0, fmt.Errorf("store: счётчик запроса: %w", err)
+	}
+	return count, nil
+}
+
+func virtualWhere(rules VirtualRules) (string, []any) {
+	query := " WHERE 1 = 1"
 	args := []any{}
 	switch rules.Scope {
 	case "inbox":
@@ -142,6 +152,13 @@ func (s *Store) ListMessagesVirtual(ctx context.Context, rules VirtualRules, bef
 		query += " AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_addr LIKE ? OR m.snippet LIKE ?)"
 		args = append(args, like, like, like, like)
 	}
+	return query, args
+}
+
+// ListMessagesVirtual выполняет запрос по локальной копии.
+func (s *Store) ListMessagesVirtual(ctx context.Context, rules VirtualRules, beforeID int64, limit int) ([]Message, error) {
+	where, args := virtualWhere(rules)
+	query := messageListSelect + where
 	if beforeID > 0 {
 		query += " AND m.id < ?"
 		args = append(args, beforeID)

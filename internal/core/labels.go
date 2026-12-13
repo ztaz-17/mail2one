@@ -23,6 +23,7 @@ type LabelView struct {
 	Keyword string `json:"keyword"`
 	Name    string `json:"name"`
 	Color   string `json:"color"`
+	Count   int    `json:"count"`
 }
 
 func toLabelView(l store.Label) LabelView {
@@ -46,7 +47,11 @@ func (s *Service) Labels(ctx context.Context) ([]LabelView, error) {
 	}
 	out := make([]LabelView, 0, len(list))
 	for _, l := range list {
-		out = append(out, toLabelView(l))
+		view := toLabelView(l)
+		if count, err := s.st.CountMessagesByLabel(ctx, l.ID); err == nil {
+			view.Count = count
+		}
+		out = append(out, view)
 	}
 	return out, nil
 }

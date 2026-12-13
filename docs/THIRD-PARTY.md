@@ -39,6 +39,7 @@
 | Vite | 6.3.5 | MIT | сборка |
 | esbuild | 0.25.x | MIT | сборка Vite |
 | TypeScript | 5.7.3 | Apache-2.0 | типы |
+| Nunito Sans | 2024 | OFL-1.1 | шрифт интерфейса, файлы в web/src/theme/fonts |
 | Node.js | 24 | MIT-подобная | dev-сервер и статика |
 
 DOMPurify, Nunito Sans и Tauri пока не используются: клиентского санитайзера

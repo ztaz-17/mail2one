@@ -81,6 +81,7 @@ export interface Label {
   keyword: string
   name: string
   color: string
+  count: number
 }
 
 export interface MessageSummary {
@@ -192,6 +193,7 @@ export interface VirtualFolder {
   title_key?: string
   builtin: boolean
   rules: VirtualRules
+  count: number
 }
 
 export interface JournalEntry {

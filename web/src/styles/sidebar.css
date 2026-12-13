@@ -294,3 +294,107 @@
     transform: translateX(0);
   }
 }
+
+/* Сайдбар в духе прототипа прототипа/ */
+.app-sidebar .compose-button {
+  height: 36px;
+  margin: var(--spacing-xs) var(--spacing-md) var(--spacing-md);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
+}
+
+.app-sidebar .compose-button:disabled {
+  opacity: 1;
+}
+
+.nav-section .nav-item {
+  height: 36px;
+  font-size: var(--font-size-md);
+}
+
+.nav-heading {
+  padding: 0 var(--spacing-sm);
+  margin: var(--spacing-xs) 0 var(--spacing-2xs);
+}
+
+/* Метки: мягкая плашка цвета метки */
+.label-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  height: 30px;
+  padding: 0 var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--label-color, var(--color-primary)) 14%, transparent);
+  color: color-mix(in srgb, var(--label-color, var(--color-primary)) 70%, var(--color-text));
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.label-nav:hover {
+  background: color-mix(in srgb, var(--label-color, var(--color-primary)) 22%, transparent);
+}
+
+.label-nav.is-active {
+  background: color-mix(in srgb, var(--label-color, var(--color-primary)) 30%, transparent);
+  color: var(--color-text);
+}
+
+.label-nav-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+}
+
+.label-nav-count {
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+/* Ящики */
+.account-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.account-color-0 { background: #188038; }
+.account-color-1 { background: #d93025; }
+.account-color-2 { background: #1a73e8; }
+.account-color-3 { background: #a142f4; }
+.account-color-4 { background: #e8710a; }
+.account-color-5 { background: #0d9488; }
+
+.account-count {
+  display: inline-flex;
+  gap: 2px;
+  flex-shrink: 0;
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-count-unread {
+  color: var(--color-text-muted);
+  font-weight: var(--font-weight-semibold);
+}
+
+.account-count-sep {
+  color: var(--color-text-faint);
+}
+
+.account-name {
+  font-weight: var(--font-weight-medium);
+}
+
+.account-address {
+  display: none;
+}

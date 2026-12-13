@@ -220,5 +220,7 @@
   "about.version": "Version",
   "about.stack": "Built with",
   "about.security": "Security",
-  "about.security_text": "Secrets are encrypted, mail is deleted only through Trash, everything is journaled."
+  "about.security_text": "Secrets are encrypted, mail is deleted only through Trash, everything is journaled.",
+  "actions.remove": "Remove",
+  "compose.from": "From"
 }

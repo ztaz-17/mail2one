@@ -143,6 +143,16 @@ export function SettingsDialog({
     }
   }
 
+  const changeAccountName = async (account: Account, name: string) => {
+    try {
+      await api.updateAccount(account.id, { name, color: account.color })
+      onMessage(t('account.saved'))
+      onAccountsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
   const changeAccountColor = async (account: Account, color: string) => {
     try {
       await api.updateAccount(account.id, { name: account.name, color })
@@ -416,7 +426,18 @@ export function SettingsDialog({
               <li className="label-settings-row" key={account.id}>
                 <span className="account-dot" style={{ background: account.color || 'var(--color-primary)' }} aria-hidden="true" />
                 <span className="label-settings-name">{account.email}</span>
-                <span className="label-settings-key">{account.name}</span>
+                <input
+                  className="account-name-input"
+                  defaultValue={account.name}
+                  aria-label={t('account.name')}
+                  onBlur={(event) => {
+                    const value = event.target.value.trim()
+                    if (value !== account.name) void changeAccountName(account, value)
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
+                  }}
+                />
                 <select
                   value={account.color || ACCOUNT_COLORS[0]}
                   aria-label={t('account.color')}

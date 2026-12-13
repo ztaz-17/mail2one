@@ -540,7 +540,6 @@ export function MailPage() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const account = accounts[0]
 
   return (
     <AppShell
@@ -623,9 +622,9 @@ export function MailPage() {
         />
       </div>
 
-      {composeOpen && account ? (
+      {composeOpen && accounts.length > 0 ? (
         <ComposeDialog
-          account={account}
+          accounts={accounts}
           onClose={() => setComposeOpen(false)}
           onSent={() => {
             setComposeOpen(false)

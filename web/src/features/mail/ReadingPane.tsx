@@ -8,6 +8,12 @@ import { HtmlBody } from './HtmlBody'
 
 type Mode = 'html' | 'text' | 'headers'
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return bytes + ' B'
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB'
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
@@ -236,28 +242,6 @@ export function ReadingPane({
         ) : null}
       </header>
 
-      {message.attachments.length > 0 ? (
-        <div className="reading-attachments">
-          <span className="reading-attachments-title">{t('read.attachments')}</span>
-          <ul>
-            {message.attachments.map((attachment) => (
-              <li key={attachment.index}>
-                <a
-                  className="attachment-link"
-                  href={absoluteURL(attachment.url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <Icon name="paperclip" size={14} />
-                  <span>{attachment.filename || attachment.content_type}</span>
-                  <Icon name="download" size={14} />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-
       <div className="reading-body">
         {mode === 'html' ? (
           message.html ? (
@@ -280,6 +264,36 @@ export function ReadingPane({
           </table>
         ) : null}
       </div>
+
+      {message.attachments.length > 0 ? (
+        <div className="reading-attachments">
+          <span className="reading-attachments-title">
+            <Icon name="paperclip" size={14} />
+            {t('read.attachments')}
+          </span>
+          <div className="attachment-grid">
+            {message.attachments.map((attachment) => (
+              <a
+                key={attachment.index}
+                className="attachment-card"
+                href={absoluteURL(attachment.url)}
+                target="_blank"
+                rel="noopener noreferrer"
+                download={attachment.filename || undefined}
+              >
+                <span className="attachment-card-icon" aria-hidden="true">
+                  <Icon name="file" size={17} />
+                </span>
+                <span className="attachment-card-info">
+                  <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+                  <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+                </span>
+                <Icon name="download" size={15} className="attachment-card-dl" />
+              </a>
+            ))}
+          </div>
+        </div>
+      ) : null}
     </section>
   )
 }

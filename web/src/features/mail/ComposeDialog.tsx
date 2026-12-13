@@ -5,7 +5,7 @@ import { ApiError, api } from '../../lib/api'
 import type { Account } from '../../lib/api'
 
 interface ComposeDialogProps {
-  account: Account
+  accounts: Account[]
   onClose: () => void
   onSent: () => void
 }
@@ -13,9 +13,11 @@ interface ComposeDialogProps {
 const MAX_TOTAL = 25 * 1024 * 1024
 
 /** Форма нового письма. На первом этапе получатель только свой адрес. */
-export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) {
+export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps) {
   const { t } = useI18n()
-  const [to, setTo] = useState(account.email)
+  const [accountID, setAccountID] = useState(accounts[0]?.id ?? 0)
+  const account = accounts.find((item) => item.id === accountID) ?? accounts[0]
+  const [to, setTo] = useState(account?.email ?? '')
   const [subject, setSubject] = useState('')
   const [text, setText] = useState('')
   const [files, setFiles] = useState<File[]>([])
@@ -34,7 +36,7 @@ export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) 
     setBusy(true)
     setError('')
     const form = new FormData()
-    form.append('account_id', String(account.id))
+    form.append('account_id', String(accountID))
     form.append('to', to)
     form.append('subject', subject)
     form.append('text', text)
@@ -56,7 +58,7 @@ export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) 
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+    <div className="dialog-backdrop compose-backdrop" role="presentation" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose()
     }}>
       <form className="dialog compose-dialog" onSubmit={send}>
@@ -66,6 +68,21 @@ export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) 
             <Icon name="x" size={18} />
           </button>
         </header>
+        {accounts.length > 1 ? (
+          <label className="field">
+            <span>{t('compose.from')}</span>
+            <select value={accountID} onChange={(event) => {
+              const id = Number(event.target.value)
+              setAccountID(id)
+              const next = accounts.find((item) => item.id === id)
+              if (next && to === account?.email) setTo(next.email)
+            }}>
+              {accounts.map((item) => (
+                <option key={item.id} value={item.id}>{item.email}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className="field">
           <span>{t('compose.to')}</span>
           <input type="email" value={to} onChange={(event) => setTo(event.target.value)} required />
@@ -92,8 +109,26 @@ export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) 
               hidden
               onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
             />
-            <span className="file-list">{files.map((file) => file.name).join(', ')}</span>
           </div>
+          {files.length > 0 ? (
+            <ul className="compose-files">
+              {files.map((file, index) => (
+                <li className="compose-file" key={file.name + index}>
+                  <Icon name="file" size={13} />
+                  <span className="compose-file-name">{file.name}</span>
+                  <span className="compose-file-size">{file.size > 1024 * 1024 ? (file.size / (1024 * 1024)).toFixed(1) + ' MB' : Math.max(1, Math.round(file.size / 1024)) + ' KB'}</span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t('actions.remove')}
+                    onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </div>
         {error ? <p className="dialog-error" role="alert">{error}</p> : null}
         <footer className="dialog-foot">

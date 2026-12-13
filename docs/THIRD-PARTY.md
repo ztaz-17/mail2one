@@ -1,29 +1,53 @@
 # Третьи стороны: зависимости и лицензии
 
-Скелет использует только стандартную библиотеку Go, внешних зависимостей нет.
-Таблица - план на первые модули и чек-лист на установку. Пока пакет не подключён,
-статус "проверить при установке" значит: версию, лицензию и транзитивные
-зависимости проверяем в момент добавления, а не потом.
+Первый этап использует несколько внешних пакетов. Лицензии проверены по файлам
+в модулях: MIT, BSD-2/3, ISC и Apache-2.0, всё проходит
+[LICENSE-POLICY.md](LICENSE-POLICY.md). Прямые зависимости зафиксированы в
+`go.mod`, транзитивные в `go.sum`; версии не плавают.
+
+## Прямые зависимости
 
 | Компонент | Версия | Лицензия | Зачем | Статус |
 |---|---|---|---|---|
-| Go stdlib | 1.27 | BSD-3-Clause | основа бэкенда | в скелете |
-| modernc.org/sqlite | - | BSD-3-Clause | драйвер SQLite без cgo | проверить при установке |
-| github.com/emersion/go-imap | v2 | MIT | IMAP-клиент | проверить при установке |
-| github.com/emersion/go-message | - | MIT | разбор MIME и писем | проверить при установке |
-| github.com/emersion/go-sasl | - | MIT | SASL-аутентификация | проверить при установке |
-| golang.org/x/crypto | - | BSD-3-Clause | TLS, пароли, утилиты | проверить при установке |
-| github.com/zalando/go-keyring | - | MIT | системное хранилище секретов (Windows, macOS, Linux) | кандидат, не подключён |
-| github.com/99designs/keyring | - | MIT | альтернатива с файловым фолбэком и KWallet/pass | кандидат, не подключён |
-| React | 19 | MIT | фронтенд | проверить при установке |
-| React DOM | 19 | MIT | рендер в браузере | проверить при установке |
-| Vite | - | MIT | сборка фронтенда | проверить при установке |
-| esbuild | - | MIT | минификация и dev-сервер | проверить при установке |
-| TypeScript | - | Apache-2.0 | типы фронтенда | проверить при установке |
-| DOMPurify | - | Apache-2.0 или MPL-2.0 | клиентский санитайзер HTML | выбрать лицензию при установке |
-| Nunito Sans | - | OFL-1.1 | шрифт интерфейса | проверить при установке |
-| Tauri | 2 | MIT или Apache-2.0 | десктоп-оболочка, если выберем | проверить при установке |
+| Go stdlib | 1.27 | BSD-3-Clause | основа бэкенда | подключён |
+| modernc.org/sqlite | v1.64.0 | BSD-3-Clause | драйвер SQLite без cgo | подключён |
+| github.com/emersion/go-imap/v2 | v2.0.0-beta.10 | MIT | IMAP-клиент | подключён |
+| github.com/emersion/go-message | v0.18.2 | MIT | разбор MIME и писем | подключён |
+| golang.org/x/net | v0.65.0 | BSD-3-Clause | разбор и очистка HTML писем | подключён |
 
-Правила учёта: [LICENSE-POLICY.md](LICENSE-POLICY.md). Каждое добавление
-зависимости обновляет эту таблицу и SBOM. Транзитивные лицензии проверяются
-тем же инструментом, что и прямые: MIT у пакета не гарантирует MIT у его дерева.
+## Транзитивные зависимости
+
+| Компонент | Версия | Лицензия | Откуда |
+|---|---|---|---|
+| github.com/emersion/go-sasl | 2024-10-20 | MIT | go-imap |
+| golang.org/x/text | v0.45.0 | BSD-3-Clause | го-message, x/net |
+| golang.org/x/sys | v0.51.0 | BSD-3-Clause | modernc.org/libc |
+| modernc.org/libc, memory, mathutil | v1.80.1, v1.12.1, v1.7.1 | BSD-3-Clause | modernc.org/sqlite |
+| github.com/dustin/go-humanize | v1.1.0 | MIT | modernc.org/sqlite |
+| github.com/google/uuid | v1.6.0 | BSD-3-Clause | modernc.org/sqlite |
+| github.com/mattn/go-isatty | v0.0.24 | MIT | modernc.org/sqlite |
+| github.com/ncruces/go-strftime | v1.1.0 | ISC | modernc.org/sqlite |
+| github.com/remyoudompheng/bigfft | 2023-01-29 | BSD-3-Clause | modernc.org/sqlite |
+
+## Фронтенд
+
+| Компонент | Версия | Лицензия | Зачем |
+|---|---|---|---|
+| React | 18.3.1 | MIT | интерфейс |
+| React DOM | 18.3.1 | MIT | рендер |
+| react-router-dom | 6.28.0 | MIT | маршруты |
+| Vite | 6.3.5 | MIT | сборка |
+| esbuild | 0.25.x | MIT | сборка Vite |
+| TypeScript | 5.7.3 | Apache-2.0 | типы |
+| Node.js | 24 | MIT-подобная | dev-сервер и статика |
+
+DOMPurify, Nunito Sans и Tauri пока не используются: клиентского санитайзера
+нет, шрифт системный, десктоп-оболочка не начата.
+
+## Правила учёта
+
+- Каждая новая зависимость сразу попадает в эту таблицу с лицензией.
+- Перед релизом собирается SBOM (`syft dir:. -o cyclonedx-json`).
+- `go-licenses check ./...` и проверка npm-лицензий должны быть зелёными.
+- Запрещённые лицензии: GPL, AGPL, SSPL, BUSL, Commons Clause, NonCommercial,
+  LGPL без отдельного разбора.

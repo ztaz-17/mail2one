@@ -1,0 +1,323 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// Folder папка ящика.
+type Folder struct {
+	ID          int64
+	AccountID   int64
+	Name        string
+	Delimiter   string
+	Role        string
+	UIDValidity uint32
+	LastUID     uint32
+	Total       int
+	Unread      int
+	SyncedAt    time.Time
+}
+
+// Message письмо для списка и чтения. Тело хранится отдельно.
+type Message struct {
+	ID         int64
+	AccountID  int64
+	FolderID   int64
+	UID        uint32
+	MessageID  string
+	Subject    string
+	FromName   string
+	FromAddr   string
+	ToAddrs    string
+	Date       time.Time
+	InternalAt time.Time
+	Size       int64
+	Seen       bool
+	Flagged    bool
+	Answered   bool
+	Draft      bool
+	HasAttach  bool
+	Snippet    string
+	HasBody    bool
+}
+
+// UpsertFolder создаёт или обновляет папку. При смене UIDVALIDITY письма
+// папки сбрасываются: сервер их перенумеровал, старые UID больше не значат.
+func (s *Store) UpsertFolder(ctx context.Context, f Folder) (int64, error) {
+	var id int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		var oldValidity uint32
+		err := tx.QueryRowContext(ctx,
+			"SELECT id, uid_validity FROM folders WHERE account_id = ? AND name = ?",
+			f.AccountID, f.Name).Scan(&id, &oldValidity)
+		if errors.Is(err, sql.ErrNoRows) {
+			res, ierr := tx.ExecContext(ctx, `
+INSERT INTO folders(account_id, name, delimiter, role, uid_validity, last_uid)
+VALUES(?, ?, ?, ?, ?, 0)`, f.AccountID, f.Name, f.Delimiter, f.Role, f.UIDValidity)
+			if ierr != nil {
+				return fmt.Errorf("store: папка: %w", ierr)
+			}
+			id, ierr = res.LastInsertId()
+			return ierr
+		}
+		if err != nil {
+			return fmt.Errorf("store: папка: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE folders SET delimiter = ?, role = ?, uid_validity = ? WHERE id = ?",
+			f.Delimiter, f.Role, f.UIDValidity, id); err != nil {
+			return fmt.Errorf("store: папка: %w", err)
+		}
+		if oldValidity != 0 && f.UIDValidity != 0 && oldValidity != f.UIDValidity {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE folder_id = ?", id); err != nil {
+				return fmt.Errorf("store: сброс папки: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE folders SET last_uid = 0 WHERE id = ?", id); err != nil {
+				return fmt.Errorf("store: сброс uid: %w", err)
+			}
+		}
+		return nil
+	})
+	return id, err
+}
+
+// UpdateFolderState сохраняет позицию синхронизации и счётчики.
+func (s *Store) UpdateFolderState(ctx context.Context, id int64, lastUID uint32, total, unread int) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+UPDATE folders SET last_uid = ?, total_cnt = ?, unread_cnt = ?, synced_at = ? WHERE id = ?`,
+			lastUID, total, unread, time.Now().Unix(), id)
+		if err != nil {
+			return fmt.Errorf("store: состояние папки: %w", err)
+		}
+		return nil
+	})
+}
+
+// ListFolders отдаёт папки ящика.
+func (s *Store) ListFolders(ctx context.Context, accountID int64) ([]Folder, error) {
+	rows, err := s.read.QueryContext(ctx, `
+SELECT id, account_id, name, delimiter, role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
+FROM folders WHERE account_id = ? ORDER BY id`, accountID)
+	if err != nil {
+		return nil, fmt.Errorf("store: список папок: %w", err)
+	}
+	defer rows.Close()
+	var out []Folder
+	for rows.Next() {
+		var f Folder
+		var synced int64
+		if err := rows.Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role, &f.UIDValidity,
+			&f.LastUID, &f.Total, &f.Unread, &synced); err != nil {
+			return nil, fmt.Errorf("store: чтение папки: %w", err)
+		}
+		if synced > 0 {
+			f.SyncedAt = time.Unix(synced, 0)
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// GetFolder отдаёт папку по id.
+func (s *Store) GetFolder(ctx context.Context, id int64) (Folder, error) {
+	var f Folder
+	var synced int64
+	err := s.read.QueryRowContext(ctx, `
+SELECT id, account_id, name, delimiter, role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
+FROM folders WHERE id = ?`, id).Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role,
+		&f.UIDValidity, &f.LastUID, &f.Total, &f.Unread, &synced)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Folder{}, ErrNotFound
+	}
+	if err != nil {
+		return Folder{}, fmt.Errorf("store: папка %d: %w", id, err)
+	}
+	if synced > 0 {
+		f.SyncedAt = time.Unix(synced, 0)
+	}
+	return f, nil
+}
+
+// UpsertMessage создаёт или обновляет письмо по (папка, UID) и возвращает id.
+// Тело и сниппет не трогает: они обновляются отдельно через SetBody.
+func (s *Store) UpsertMessage(ctx context.Context, m Message) (int64, error) {
+	var id int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		err := tx.QueryRowContext(ctx,
+			"SELECT id FROM messages WHERE folder_id = ? AND uid = ?", m.FolderID, m.UID).Scan(&id)
+		if errors.Is(err, sql.ErrNoRows) {
+			res, ierr := tx.ExecContext(ctx, `
+INSERT INTO messages(account_id, folder_id, uid, message_id, subject, from_name, from_addr, to_addrs,
+	msg_date, internal_date, size, seen, flagged, answered, draft)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				m.AccountID, m.FolderID, m.UID, m.MessageID, m.Subject, m.FromName, m.FromAddr, m.ToAddrs,
+				m.Date.Unix(), m.InternalAt.Unix(), m.Size, boolInt(m.Seen), boolInt(m.Flagged),
+				boolInt(m.Answered), boolInt(m.Draft))
+			if ierr != nil {
+				return fmt.Errorf("store: письмо: %w", ierr)
+			}
+			id, ierr = res.LastInsertId()
+			return ierr
+		}
+		if err != nil {
+			return fmt.Errorf("store: письмо: %w", err)
+		}
+		_, err = tx.ExecContext(ctx, `
+UPDATE messages SET message_id = ?, subject = ?, from_name = ?, from_addr = ?, to_addrs = ?,
+	msg_date = ?, internal_date = ?, size = ?, seen = ?, flagged = ?, answered = ?, draft = ?
+WHERE id = ?`,
+			m.MessageID, m.Subject, m.FromName, m.FromAddr, m.ToAddrs, m.Date.Unix(), m.InternalAt.Unix(),
+			m.Size, boolInt(m.Seen), boolInt(m.Flagged), boolInt(m.Answered), boolInt(m.Draft), id)
+		if err != nil {
+			return fmt.Errorf("store: письмо: %w", err)
+		}
+		return nil
+	})
+	return id, err
+}
+
+// SetBody сохраняет сырое письмо и обновляет сниппет и признак вложения.
+func (s *Store) SetBody(ctx context.Context, messageID int64, raw []byte, snippet string, hasAttach bool) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+INSERT INTO bodies(message_id, raw) VALUES(?, ?) ON CONFLICT(message_id) DO UPDATE SET raw = excluded.raw`,
+			messageID, raw); err != nil {
+			return fmt.Errorf("store: тело письма: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE messages SET snippet = ?, has_attach = ? WHERE id = ?",
+			snippet, boolInt(hasAttach), messageID); err != nil {
+			return fmt.Errorf("store: сниппет: %w", err)
+		}
+		return nil
+	})
+}
+
+// ListMessages отдаёт страницу писем папки, новые сверху.
+// beforeID = 0 начинает с первой страницы.
+func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limit int) ([]Message, error) {
+	query := `
+SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
+	m.to_addrs, m.msg_date, m.internal_date, m.size, m.seen, m.flagged, m.answered, m.draft,
+	m.has_attach, m.snippet, b.message_id IS NOT NULL
+FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
+WHERE m.folder_id = ?`
+	args := []any{folderID}
+	if beforeID > 0 {
+		query += " AND m.id < ?"
+		args = append(args, beforeID)
+	}
+	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
+	args = append(args, limit)
+	rows, err := s.read.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("store: список писем: %w", err)
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		var date, internal int64
+		if err := rows.Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID, &m.Subject,
+			&m.FromName, &m.FromAddr, &m.ToAddrs, &date, &internal, &m.Size, &m.Seen, &m.Flagged,
+			&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody); err != nil {
+			return nil, fmt.Errorf("store: чтение письма: %w", err)
+		}
+		if date > 0 {
+			m.Date = time.Unix(date, 0)
+		}
+		if internal > 0 {
+			m.InternalAt = time.Unix(internal, 0)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// GetMessage отдаёт письмо по id.
+func (s *Store) GetMessage(ctx context.Context, id int64) (Message, error) {
+	var m Message
+	var date, internal int64
+	err := s.read.QueryRowContext(ctx, `
+SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
+	m.to_addrs, m.msg_date, m.internal_date, m.size, m.seen, m.flagged, m.answered, m.draft,
+	m.has_attach, m.snippet, b.message_id IS NOT NULL
+FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
+WHERE m.id = ?`, id).Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID, &m.Subject,
+		&m.FromName, &m.FromAddr, &m.ToAddrs, &date, &internal, &m.Size, &m.Seen, &m.Flagged,
+		&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody)
+	if errors.Is(err, sql.ErrNoRows) {
+		return Message{}, ErrNotFound
+	}
+	if err != nil {
+		return Message{}, fmt.Errorf("store: письмо %d: %w", id, err)
+	}
+	if date > 0 {
+		m.Date = time.Unix(date, 0)
+	}
+	if internal > 0 {
+		m.InternalAt = time.Unix(internal, 0)
+	}
+	return m, nil
+}
+
+// GetBody отдаёт сырое письмо.
+func (s *Store) GetBody(ctx context.Context, messageID int64) ([]byte, error) {
+	var raw []byte
+	err := s.read.QueryRowContext(ctx, "SELECT raw FROM bodies WHERE message_id = ?", messageID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("store: тело письма %d: %w", messageID, err)
+	}
+	return raw, nil
+}
+
+// ListMissingBodies отдаёт письма папки без сохранённого тела.
+func (s *Store) ListMissingBodies(ctx context.Context, folderID int64, limit int) ([]Message, error) {
+	rows, err := s.read.QueryContext(ctx, `
+SELECT m.id, m.uid FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
+WHERE m.folder_id = ? AND b.message_id IS NULL ORDER BY m.uid LIMIT ?`, folderID, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: письма без тела: %w", err)
+	}
+	defer rows.Close()
+	var out []Message
+	for rows.Next() {
+		var m Message
+		if err := rows.Scan(&m.ID, &m.UID); err != nil {
+			return nil, fmt.Errorf("store: письмо без тела: %w", err)
+		}
+		m.FolderID = folderID
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// RecalcFolderCounts пересчитывает общее число и непрочитанные по письмам.
+func (s *Store) RecalcFolderCounts(ctx context.Context, folderID int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+UPDATE folders SET
+	total_cnt = (SELECT COUNT(*) FROM messages WHERE folder_id = ?),
+	unread_cnt = (SELECT COUNT(*) FROM messages WHERE folder_id = ? AND seen = 0)
+WHERE id = ?`, folderID, folderID, folderID)
+		if err != nil {
+			return fmt.Errorf("store: счётчики папки: %w", err)
+		}
+		return nil
+	})
+}
+
+func boolInt(v bool) int {
+	if v {
+		return 1
+	}
+	return 0
+}

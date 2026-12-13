@@ -1,30 +1,178 @@
-// Тонкий HTTP-клиент. Пока только health и version, дальше здесь появятся
-// команды и события, но без прямой работы с базой.
-const API_BASE = import.meta.env.BASE_URL + 'api/v1'
+// Тонкий HTTP-клиент mail2one. Прямых запросов к API вне этого файла нет.
 
-export interface Health {
-  status: string
-  mode: string
+const BASE = import.meta.env.BASE_URL // "/mail2one/"
+const API_ROOT = BASE + 'api/v1'
+
+export class ApiError extends Error {
+  code: string
+  status: number
+
+  constructor(code: string, status: number, detail?: string) {
+    super(detail || code)
+    this.code = code
+    this.status = status
+  }
 }
 
-export interface Version {
-  name: string
-  version: string
-  go: string
+let csrfToken = ''
+
+/** Токен CSRF приходит при входе и уходит в заголовке изменяющих запросов. */
+export function setCSRFToken(token: string): void {
+  csrfToken = token
 }
 
-async function getJSON<T>(path: string): Promise<T> {
-  const response = await fetch(API_BASE + path, {
+async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+  if (init.body && !(init.body instanceof FormData)) {
+    headers.set('Content-Type', 'application/json')
+  }
+  if (csrfToken && init.method && init.method !== 'GET' && init.method !== 'HEAD') {
+    headers.set('X-CSRF-Token', csrfToken)
+  }
+  const response = await fetch(API_ROOT + path, {
     credentials: 'same-origin',
-    headers: { Accept: 'application/json' }
+    ...init,
+    headers
   })
   if (!response.ok) {
-    throw new Error('HTTP ' + response.status)
+    let code = 'common.internal'
+    let detail = ''
+    try {
+      const body = (await response.json()) as { error?: string; detail?: string }
+      if (body.error) code = body.error
+      if (body.detail) detail = body.detail
+    } catch {
+      // тело не JSON, оставляем общий код
+    }
+    throw new ApiError(code, response.status, detail)
   }
+  if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }
 
+export interface SessionInfo {
+  authenticated: boolean
+  has_password: boolean
+  locked: boolean
+  csrf?: string
+  base_path: string
+  sync_every: string
+}
+
+export interface Account {
+  id: number
+  email: string
+  name: string
+}
+
+export interface Folder {
+  id: number
+  account_id: number
+  account_email: string
+  name: string
+  role: string
+  total: number
+  unread: number
+}
+
+export interface MessageSummary {
+  id: number
+  account_id: number
+  folder_id: number
+  uid: number
+  subject: string
+  from_name: string
+  from_addr: string
+  to: string
+  date: string
+  seen: boolean
+  flagged: boolean
+  has_attach: boolean
+  snippet: string
+}
+
+export interface Attachment {
+  index: number
+  filename: string
+  content_type: string
+  size: number
+  inline: boolean
+  url: string
+}
+
+export interface MailHeader {
+  name: string
+  value: string
+}
+
+export interface MessageFull extends MessageSummary {
+  text: string
+  html: string
+  headers: MailHeader[]
+  attachments: Attachment[]
+  images_allowed: boolean
+  folder_role: string
+}
+
+export interface SyncStatus {
+  running: boolean
+  last_at: string
+  last_error: string
+  progress: string
+}
+
+export interface Settings {
+  has_password: boolean
+  locked: boolean
+  sync_every: string
+  backup_dir: string
+  backup_keep: number
+  base_path: string
+  db_size: number
+}
+
+export interface JournalEntry {
+  id: number
+  at: string
+  kind: string
+  account_id: number
+  message: string
+  detail: string
+}
+
 export const api = {
-  health: () => getJSON<Health>('/health'),
-  version: () => getJSON<Version>('/version')
+  session: () => request<SessionInfo>('/session'),
+  login: (password: string) =>
+    request<{ authenticated: boolean; csrf: string }>('/login', {
+      method: 'POST',
+      body: JSON.stringify({ password })
+    }),
+  logout: () => request<{ ok: boolean }>('/logout', { method: 'POST' }),
+  sessionAfterLogout: () => request<SessionInfo>('/session'),
+  changePassword: (current: string, next: string) =>
+    request<{ authenticated: boolean; csrf: string; has_password: boolean }>('/password', {
+      method: 'POST',
+      body: JSON.stringify({ current, next })
+    }),
+  settings: () => request<Settings>('/settings'),
+  accounts: () => request<{ accounts: Account[] }>('/accounts'),
+  folders: () => request<{ folders: Folder[] }>('/folders'),
+  messages: (folderId: number, beforeId = 0, limit = 50) =>
+    request<{ messages: MessageSummary[] }>(
+      `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`
+    ),
+  message: (id: number) => request<MessageFull>(`/messages/${id}`),
+  sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
+  syncStatus: () => request<SyncStatus>('/sync/status'),
+  journal: (limit = 100, kind = '') =>
+    request<{ entries: JournalEntry[] }>(`/journal?limit=${limit}&kind=${encodeURIComponent(kind)}`),
+  send: (form: FormData) =>
+    request<{ ok: boolean }>('/send', { method: 'POST', body: form })
+}
+
+/** Абсолютный адрес скачивания вложения или картинки. */
+export function absoluteURL(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path
+  return path.startsWith('/') ? path : BASE + path
 }

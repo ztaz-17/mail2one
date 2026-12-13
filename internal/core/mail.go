@@ -1,0 +1,230 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"time"
+
+	"mail2one/internal/messages"
+	"mail2one/internal/security"
+	"mail2one/internal/store"
+)
+
+// FolderView папка для дерева интерфейса.
+type FolderView struct {
+	ID           int64  `json:"id"`
+	AccountID    int64  `json:"account_id"`
+	AccountEmail string `json:"account_email"`
+	Name         string `json:"name"`
+	Role         string `json:"role"`
+	Total        int    `json:"total"`
+	Unread       int    `json:"unread"`
+}
+
+// MessageView письмо для списка.
+type MessageView struct {
+	ID        int64     `json:"id"`
+	AccountID int64     `json:"account_id"`
+	FolderID  int64     `json:"folder_id"`
+	UID       uint32    `json:"uid"`
+	Subject   string    `json:"subject"`
+	FromName  string    `json:"from_name"`
+	FromAddr  string    `json:"from_addr"`
+	To        string    `json:"to"`
+	Date      time.Time `json:"date"`
+	Seen      bool      `json:"seen"`
+	Flagged   bool      `json:"flagged"`
+	HasAttach bool      `json:"has_attach"`
+	Snippet   string    `json:"snippet"`
+}
+
+// HeaderView заголовок письма.
+type HeaderView struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// AttachmentView вложение для интерфейса.
+type AttachmentView struct {
+	Index       int    `json:"index"`
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	Size        int64  `json:"size"`
+	Inline      bool   `json:"inline"`
+	URL         string `json:"url"`
+}
+
+// MessageFull письмо целиком для панели чтения.
+type MessageFull struct {
+	MessageView
+	Text          string           `json:"text"`
+	HTML          string           `json:"html"`
+	Headers       []HeaderView     `json:"headers"`
+	Attachments   []AttachmentView `json:"attachments"`
+	ImagesAllowed bool             `json:"images_allowed"`
+	FolderRole    string           `json:"folder_role"`
+}
+
+// Folders отдаёт все папки всех ящиков.
+func (s *Service) Folders(ctx context.Context) ([]FolderView, error) {
+	accounts, err := s.st.ListAccounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []FolderView{}
+	for _, a := range accounts {
+		folders, err := s.st.ListFolders(ctx, a.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range folders {
+			out = append(out, FolderView{
+				ID: f.ID, AccountID: f.AccountID, AccountEmail: a.Email, Name: f.Name,
+				Role: f.Role, Total: f.Total, Unread: f.Unread,
+			})
+		}
+	}
+	return out, nil
+}
+
+// Messages отдаёт страницу писем папки.
+func (s *Service) Messages(ctx context.Context, folderID, beforeID int64, limit int) ([]MessageView, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if _, err := s.st.GetFolder(ctx, folderID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	list, err := s.st.ListMessages(ctx, folderID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]MessageView, 0, len(list))
+	for _, m := range list {
+		out = append(out, toMessageView(m))
+	}
+	return out, nil
+}
+
+func toMessageView(m store.Message) MessageView {
+	return MessageView{
+		ID: m.ID, AccountID: m.AccountID, FolderID: m.FolderID, UID: m.UID,
+		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, To: m.ToAddrs,
+		Date: m.Date, Seen: m.Seen, Flagged: m.Flagged, HasAttach: m.HasAttach, Snippet: m.Snippet,
+	}
+}
+
+// Message отдаёт письмо целиком с очищенным HTML.
+func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
+	m, err := s.st.GetMessage(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return MessageFull{}, ErrNotFound
+		}
+		return MessageFull{}, err
+	}
+	folder, err := s.st.GetFolder(ctx, m.FolderID)
+	if err != nil {
+		return MessageFull{}, err
+	}
+	raw, err := s.st.GetBody(ctx, id)
+	if err != nil {
+		return MessageFull{}, fmt.Errorf("core: тело письма %d: %w", id, err)
+	}
+	parsed, err := messages.Parse(raw)
+	if err != nil {
+		return MessageFull{}, err
+	}
+	// Внешние картинки не грузятся в Корзине и Спаме (ADR-009).
+	imagesAllowed := folder.Role != "trash" && folder.Role != "junk"
+
+	htmlBody := ""
+	if parsed.HTML != "" {
+		htmlBody, err = security.SanitizeHTML(parsed.HTML, security.SanitizeOptions{
+			AllowRemoteImages: imagesAllowed,
+			RewriteCID: func(cid string) string {
+				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePath, id, url.PathEscape(cid))
+			},
+		})
+		if err != nil {
+			s.log.Error("санитайзер письма", "message_id", id, "error", err)
+			htmlBody = ""
+		}
+	}
+
+	headers := make([]HeaderView, 0, len(parsed.Headers))
+	for _, h := range parsed.Headers {
+		headers = append(headers, HeaderView{Name: h.Name, Value: h.Value})
+	}
+	attachments := make([]AttachmentView, 0, len(parsed.Attachments))
+	for _, a := range parsed.Attachments {
+		attachments = append(attachments, AttachmentView{
+			Index: a.Index, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size,
+			Inline: a.Inline,
+			URL:    fmt.Sprintf("%s/api/v1/messages/%d/attachments/%d", s.cfg.BasePath, id, a.Index),
+		})
+	}
+
+	full := MessageFull{
+		MessageView:   toMessageView(m),
+		Text:          parsed.BodyForText(),
+		HTML:          htmlBody,
+		Headers:       headers,
+		Attachments:   attachments,
+		ImagesAllowed: imagesAllowed,
+		FolderRole:    folder.Role,
+	}
+	return full, nil
+}
+
+// Attachment отдаёт вложение письма по индексу.
+func (s *Service) Attachment(ctx context.Context, messageID int64, index int) (messages.Attachment, error) {
+	raw, err := s.st.GetBody(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return messages.Attachment{}, ErrNotFound
+		}
+		return messages.Attachment{}, err
+	}
+	parsed, err := messages.Parse(raw)
+	if err != nil {
+		return messages.Attachment{}, err
+	}
+	for _, a := range parsed.Attachments {
+		if a.Index == index {
+			return a, nil
+		}
+	}
+	return messages.Attachment{}, ErrNotFound
+}
+
+// CIDAttachment отдаёт встроенную картинку по Content-ID.
+func (s *Service) CIDAttachment(ctx context.Context, messageID int64, cid string) (messages.Attachment, error) {
+	raw, err := s.st.GetBody(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return messages.Attachment{}, ErrNotFound
+		}
+		return messages.Attachment{}, err
+	}
+	parsed, err := messages.Parse(raw)
+	if err != nil {
+		return messages.Attachment{}, err
+	}
+	idx, ok := parsed.CID[strings.Trim(cid, "<>")]
+	if !ok {
+		return messages.Attachment{}, ErrNotFound
+	}
+	for _, a := range parsed.Attachments {
+		if a.Index == idx {
+			return a, nil
+		}
+	}
+	return messages.Attachment{}, ErrNotFound
+}

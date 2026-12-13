@@ -1,0 +1,279 @@
+/* Экран почты: рабочая область, список, панель чтения. */
+
+/* Экран почты, панель чтения, формы и служебные состояния. */
+
+/* Загрузка приложения */
+.app-loading {
+  min-height: 100dvh;
+  background: var(--color-bg);
+}
+
+/* Строка списка писем */
+.mail-row {
+  position: relative;
+  display: flex;
+  border-radius: var(--radius-md);
+  transition: background var(--transition-fast) var(--easing-standard);
+}
+
+.mail-row:hover {
+  background: var(--color-surface-hover);
+}
+
+.mail-row.is-selected {
+  background: var(--color-surface-selected);
+}
+
+.mail-row-main {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr);
+  gap: var(--spacing-md);
+  align-items: start;
+  width: 100%;
+  padding: var(--spacing-md) var(--spacing-md) var(--spacing-md) var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.mail-avatar {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  color: var(--color-text-inverse);
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.02em;
+  user-select: none;
+}
+
+.mail-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mail-top {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.unread-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--color-unread-dot);
+  opacity: 0;
+}
+
+.mail-row.is-unread .unread-dot {
+  opacity: 1;
+}
+
+.mail-from {
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-row.is-unread .mail-from,
+.mail-row.is-unread .mail-subject {
+  font-weight: var(--font-weight-semibold);
+}
+
+.mail-attachment {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  color: var(--color-text-faint);
+}
+
+.mail-time {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--font-size-xs);
+  color: var(--color-text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mail-subject {
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-snippet {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  flex: 1;
+  padding: var(--spacing-2xl) var(--spacing-xl);
+  text-align: center;
+}
+
+.mail-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: 50%;
+  background: var(--color-surface);
+  color: var(--color-text-faint);
+}
+
+.mail-empty-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-text);
+}
+
+.mail-empty-hint {
+  max-width: 360px;
+  margin: 0;
+  color: var(--color-text-muted);
+}
+
+/* Рабочая область: список слева, письмо справа */
+.mail-workspace {
+  display: grid;
+  grid-template-columns: minmax(320px, 400px) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mail-list-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+
+.mail-list-pane .mail-list {
+  flex: 1;
+  min-height: 0;
+  padding: 0 var(--spacing-sm) var(--spacing-md);
+  overflow-y: auto;
+}
+
+.mail-list-more {
+  display: flex;
+  justify-content: center;
+  padding: var(--spacing-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.account-mail {
+  background: var(--color-primary);
+}
+
+.account-static {
+  cursor: default;
+}
+
+/* Действия в сайдбаре */
+.sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--spacing-sm) var(--spacing-sm) 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.sidebar-action {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  height: 32px;
+  padding: 0 var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  text-align: left;
+}
+
+.sidebar-action:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+/* Топбар */
+.sync-state {
+  flex-shrink: 0;
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+}
+
+.sync-state.is-busy {
+  color: var(--color-primary);
+}
+
+.sync-state.is-error {
+  color: var(--color-danger);
+}
+
+.topbar-button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+}
+
+.topbar-button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.spin {
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+.compose-topbar {
+  width: auto;
+  height: 34px;
+  margin: 0;
+  padding: 0 var(--spacing-md);
+  font-size: var(--font-size-sm);
+}

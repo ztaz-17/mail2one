@@ -63,12 +63,31 @@ func moduleOf(pkg string) string {
 	return mod
 }
 
-// allowed разрешает contracts, platform и свои подпакеты.
+// allowed разрешает общие слои, свои подпакеты и явные исключения по слоям.
+//
+// contracts и platform — общие для всех. store, messages и security — нижние
+// библиотечные слои: их видит ядро. api стоит над ядром и видит его и security.
+// Всё остальное — только свои подпакеты. Матрица описана в docs/MODULES.md.
 func allowed(imp, mod string) bool {
 	for _, shared := range []string{internalPrefix + "contracts", internalPrefix + "platform"} {
 		if imp == shared || strings.HasPrefix(imp, shared+"/") {
 			return true
 		}
 	}
-	return imp == internalPrefix+mod || strings.HasPrefix(imp, internalPrefix+mod+"/")
+	if imp == internalPrefix+mod || strings.HasPrefix(imp, internalPrefix+mod+"/") {
+		return true
+	}
+	for _, lower := range extraLayers[mod] {
+		full := internalPrefix + lower
+		if imp == full || strings.HasPrefix(imp, full+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// extraLayers исключения из плоского запрета, по одному на слой.
+var extraLayers = map[string][]string{
+	"core": {"store", "messages", "security"},
+	"api":  {"core", "security"},
 }

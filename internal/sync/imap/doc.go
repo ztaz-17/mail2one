@@ -1,16 +1,5 @@
-// Package imap клиент IMAP: соединение, папки, флаги, keywords, IDLE.
+// Package imap клиент IMAP: соединение, папки, заголовки и тела писем.
 //
-// Читает с сервера и отдаёт результат ядру командами. Сам в базу не пишет.
+// Читает с сервера и отдаёт результат ядру. Изменяющих команд не посылает:
+// тела забираются через BODY.PEEK[], флаги на сервере не меняются.
 package imap
-
-import "context"
-
-// Client граница IMAP-клиента.
-type Client interface {
-	// Connect открывает соединение и проходит аутентификацию.
-	Connect(ctx context.Context) error
-	// Close закрывает соединение.
-	Close() error
-	// Capabilities отдаёт возможности сервера.
-	Capabilities(ctx context.Context) ([]string, error)
-}

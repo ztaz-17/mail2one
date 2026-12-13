@@ -32,7 +32,9 @@ mail2one/
       logging/
       secrets/
   tools/checkdeps/       линтер границ модулей
-  web/                   React-фронт (theme, styles, components, features)
+  tools/wmimport/        перенос ящика из прототипа прототипа (одноразовая утилита)
+  web/                   React-фронт: theme, styles, components, features, scripts
+  deploy/                systemd-юниты и порядок развёртывания
   docs/                  эта документация
   scripts/dev.sh         сборка и запуск на Ubuntu
   Makefile               build, test, vet, deps, run, tidy
@@ -67,14 +69,21 @@ internal/<module>/
 - стандартная библиотека;
 - `mail2one/internal/contracts`;
 - `mail2one/internal/platform` и его подпакеты;
-- свои подпакеты (`sync` видит `sync/imap`).
+- свои подпакеты (`sync` видит `sync/imap`);
+- нижние библиотечные слои по матрице: `core` видит `store`, `messages`,
+  `security`; `api` видит `core` и `security`. Это не «всё со всем»: слои
+  односторонние, циклов нет, сетевые модули (`sync/imap`, `sync/smtp`) не
+  импортируют никого, кроме contracts и platform.
 
 Запрещено:
 
-- любой другой `internal/*` модуль;
+- импорт вне матрицы: например, `api` не должен тянуть `sync` или `store`,
+  `store` не должен знать про `core`;
 - внутренние пакеты чужого модуля;
 - `cmd/*` и `web/*`;
 - циклические зависимости и общий `internal/common`.
+
+Матрица зашита в `tools/checkdeps` и проверяется `make deps`.
 
 Композиционный корень `cmd/mail2one` - единственное место, где модули
 соединяются. Если `api` нужен `messages`, `api` объявляет интерфейс чтения у себя,
@@ -85,21 +94,24 @@ internal/<module>/
 
 ## 4. Владение данными
 
-| Модуль | Таблицы | Запись |
-|---|---|---|
-| `core` | `outbox`, `jobs`, `core_state` | только core |
-| `accounts` | `accounts`, `account_settings` | только core |
-| `messages` | `messages`, `message_bodies`, `attachments` | только core |
-| `sync` | `sync_state`, `sync_folders` | только core |
-| `rules` | `rules`, `rule_runs` | только core |
-| `search` | `search_index` (FTS5) | только core |
-| `journal` | `journal_entries` | только core |
-| `plugins` | `plugin_state` | только core |
-| `security` | `sessions` | только core |
-| `notify`, `api`, `i18n`, `platform`, `contracts` | своих таблиц нет | - |
+Первый этап реально использует такие таблицы:
 
-Модуль владеет схемой и чтением, но не пишет: пишет ядро по команде. Это
-позволяет восстановить состояние из outbox и не размазывать транзакции по коду.
+| Таблица | Что хранит |
+|---|---|
+| `meta` | версия схемы, проверочный блок мастер-пароля |
+| `accounts` | ящики, настройки IMAP/SMTP, зашифрованные секреты |
+| `folders` | папки, роли, UIDVALIDITY, счётчики |
+| `messages` | заголовки и состояние писем для списка |
+| `bodies` | сырые письма для чтения и вложений |
+| `sessions` | хеши токенов сессий и CSRF-токены |
+| `journal` | журнал событий |
+
+Владелец схемы — `store`, пишет только `core` через методы store. `api` читает
+модели через ядро, `sync/imap` и `sync/smtp` вообще не знают про базу.
+
+Таблицы `outbox`, `jobs`, `rules`, `search_index` появятся вместе с событиями,
+правилами и поиском; пока их нет, `notify`, `rules`, `search` остаются
+границами в `doc.go`.
 
 ## 5. Размер файлов
 

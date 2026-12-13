@@ -21,6 +21,13 @@ export type IconName =
   | 'menu'
   | 'paperclip'
   | 'chevron-right'
+  | 'chevron-down'
+  | 'refresh'
+  | 'settings'
+  | 'journal'
+  | 'logout'
+  | 'download'
+  | 'x'
 
 interface IconProps {
   name: IconName
@@ -110,7 +117,42 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   paperclip: <path d="m9 12.5 5.7-5.7a3 3 0 0 1 4.2 4.2l-7 7a5 5 0 0 1-7.1-7.1l6.4-6.4" />,
-  'chevron-right': <path d="m9 5 7 7-7 7" />
+  'chevron-right': <path d="m9 5 7 7-7 7" />,
+  'chevron-down': <path d="m5 9 7 7 7-7" />,
+  refresh: (
+    <>
+      <path d="M20 12a8 8 0 1 1-2.3-5.6" />
+      <path d="M20 4v5h-5" />
+    </>
+  ),
+  settings: (
+    <>
+      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+      <circle cx="15" cy="7" r="2.3" />
+      <circle cx="8" cy="17" r="2.3" />
+    </>
+  ),
+  journal: (
+    <>
+      <path d="M5 4h14v16H5z" />
+      <path d="M9 8h6M9 12h6M9 16h3" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4" />
+      <path d="M15 8l4 4-4 4" />
+      <path d="M19 12H9" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v10" />
+      <path d="m8 10 4 4 4-4" />
+      <path d="M5 19h14" />
+    </>
+  ),
+  x: <path d="m6 6 12 12M18 6 6 18" />
 }
 
 export function Icon({ name, size = 18, className, filled = false }: IconProps) {

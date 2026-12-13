@@ -1,0 +1,108 @@
+import { useRef, useState } from 'react'
+import { Icon } from '../../components/icons'
+import { useI18n } from '../../i18n'
+import { ApiError, api } from '../../lib/api'
+import type { Account } from '../../lib/api'
+
+interface ComposeDialogProps {
+  account: Account
+  onClose: () => void
+  onSent: () => void
+}
+
+const MAX_TOTAL = 25 * 1024 * 1024
+
+/** Форма нового письма. На первом этапе получатель только свой адрес. */
+export function ComposeDialog({ account, onClose, onSent }: ComposeDialogProps) {
+  const { t } = useI18n()
+  const [to, setTo] = useState(account.email)
+  const [subject, setSubject] = useState('')
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    const total = files.reduce((sum, file) => sum + file.size, 0)
+    if (total > MAX_TOTAL) {
+      setError(t('compose.too_large'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    const form = new FormData()
+    form.append('account_id', String(account.id))
+    form.append('to', to)
+    form.append('subject', subject)
+    form.append('text', text)
+    for (const file of files) form.append('files', file)
+    try {
+      await api.send(form)
+      onSent()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'send.only_self') {
+        setError(t('compose.self_only'))
+      } else if (err instanceof ApiError) {
+        setError(t('compose.failed', { error: err.message }))
+      } else {
+        setError(t('common.error'))
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <form className="dialog compose-dialog" onSubmit={send}>
+        <header className="dialog-head">
+          <h2>{t('compose.title')}</h2>
+          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+        <label className="field">
+          <span>{t('compose.to')}</span>
+          <input type="email" value={to} onChange={(event) => setTo(event.target.value)} required />
+        </label>
+        <label className="field">
+          <span>{t('compose.subject')}</span>
+          <input value={subject} onChange={(event) => setSubject(event.target.value)} />
+        </label>
+        <label className="field field-text">
+          <span>{t('compose.body')}</span>
+          <textarea rows={10} value={text} onChange={(event) => setText(event.target.value)} />
+        </label>
+        <div className="field">
+          <span>{t('compose.files')}</span>
+          <div className="file-row">
+            <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
+              <Icon name="paperclip" size={15} />
+              {t('compose.files')}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
+            />
+            <span className="file-list">{files.map((file) => file.name).join(', ')}</span>
+          </div>
+        </div>
+        {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+        <footer className="dialog-foot">
+          <button type="button" className="ghost-button" onClick={onClose}>{t('actions.cancel')}</button>
+          <button type="submit" className="primary-button" disabled={busy || !to}>
+            {busy ? t('common.loading') : t('actions.send')}
+          </button>
+        </footer>
+      </form>
+    </div>
+  )
+}

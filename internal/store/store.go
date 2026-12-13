@@ -1,0 +1,288 @@
+// Package store хранилище SQLite и миграции схемы.
+//
+// SQLite держит одного писателя. Писать разрешено только ядру и только
+// короткими транзакциями. Остальные модули читают через отдельный пул
+// соединений только для чтения.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+// Store доступ к базе: одно соединение на запись и пул на чтение.
+type Store struct {
+	db      *sql.DB
+	read    *sql.DB
+	writeMu sync.Mutex
+}
+
+const schemaVersion = "1"
+
+const schema = `
+CREATE TABLE IF NOT EXISTS meta (
+	key TEXT PRIMARY KEY,
+	value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS accounts (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	email TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL DEFAULT '',
+	imap_host TEXT NOT NULL,
+	imap_port INTEGER NOT NULL,
+	imap_security TEXT NOT NULL DEFAULT 'ssl',
+	imap_user TEXT NOT NULL,
+	imap_secret TEXT NOT NULL DEFAULT '',
+	smtp_host TEXT NOT NULL,
+	smtp_port INTEGER NOT NULL,
+	smtp_security TEXT NOT NULL DEFAULT 'ssl',
+	smtp_user TEXT NOT NULL,
+	smtp_secret TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS folders (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+	name TEXT NOT NULL,
+	delimiter TEXT NOT NULL DEFAULT '',
+	role TEXT NOT NULL DEFAULT '',
+	uid_validity INTEGER NOT NULL DEFAULT 0,
+	last_uid INTEGER NOT NULL DEFAULT 0,
+	total_cnt INTEGER NOT NULL DEFAULT 0,
+	unread_cnt INTEGER NOT NULL DEFAULT 0,
+	synced_at INTEGER,
+	UNIQUE(account_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS messages (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	account_id INTEGER NOT NULL,
+	folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+	uid INTEGER NOT NULL,
+	message_id TEXT NOT NULL DEFAULT '',
+	subject TEXT NOT NULL DEFAULT '',
+	from_name TEXT NOT NULL DEFAULT '',
+	from_addr TEXT NOT NULL DEFAULT '',
+	to_addrs TEXT NOT NULL DEFAULT '',
+	msg_date INTEGER NOT NULL DEFAULT 0,
+	internal_date INTEGER NOT NULL DEFAULT 0,
+	size INTEGER NOT NULL DEFAULT 0,
+	seen INTEGER NOT NULL DEFAULT 0,
+	flagged INTEGER NOT NULL DEFAULT 0,
+	answered INTEGER NOT NULL DEFAULT 0,
+	draft INTEGER NOT NULL DEFAULT 0,
+	has_attach INTEGER NOT NULL DEFAULT 0,
+	snippet TEXT NOT NULL DEFAULT '',
+	UNIQUE(folder_id, uid)
+);
+
+CREATE INDEX IF NOT EXISTS messages_list_idx ON messages(folder_id, msg_date DESC, id DESC);
+CREATE INDEX IF NOT EXISTS messages_uid_idx ON messages(folder_id, uid);
+
+CREATE TABLE IF NOT EXISTS bodies (
+	message_id INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+	raw BLOB NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+	id TEXT PRIMARY KEY,
+	csrf TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS journal (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	at INTEGER NOT NULL,
+	kind TEXT NOT NULL,
+	account_id INTEGER NOT NULL DEFAULT 0,
+	message TEXT NOT NULL,
+	detail TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS journal_at_idx ON journal(at DESC, id DESC);
+`
+
+// Open открывает базу, включает WAL и применяет миграции.
+func Open(dataDir string) (*Store, error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("store: каталог данных: %w", err)
+	}
+	path := filepath.Join(dataDir, "mail2one.db")
+	dsn := "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)" +
+		"&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("store: открытие: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("store: ping: %w", err)
+	}
+	readDSN := "file:" + path + "?mode=ro&_pragma=busy_timeout(5000)"
+	read, err := sql.Open("sqlite", readDSN)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("store: открытие на чтение: %w", err)
+	}
+	read.SetMaxOpenConns(8)
+
+	s := &Store{db: db, read: read}
+	if err := s.migrate(); err != nil {
+		_ = s.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+// Close закрывает оба пула.
+func (s *Store) Close() error {
+	err1 := s.db.Close()
+	err2 := s.read.Close()
+	if err1 != nil {
+		return err1
+	}
+	return err2
+}
+
+func (s *Store) migrate() error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if _, err := s.db.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("store: миграция: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO meta(key, value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+		schemaVersion); err != nil {
+		return fmt.Errorf("store: версия схемы: %w", err)
+	}
+	return nil
+}
+
+// withWrite выполняет функцию в транзакции одного писателя.
+func (s *Store) withWrite(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("store: транзакция: %w", err)
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("store: commit: %w", err)
+	}
+	return nil
+}
+
+// GetMeta читает значение из служебной таблицы.
+func (s *Store) GetMeta(ctx context.Context, key string) (string, bool, error) {
+	var value string
+	err := s.read.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = ?", key).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("store: meta %s: %w", key, err)
+	}
+	return value, true, nil
+}
+
+// SetMeta пишет значение в служебную таблицу.
+func (s *Store) SetMeta(ctx context.Context, key, value string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+			key, value)
+		if err != nil {
+			return fmt.Errorf("store: запись meta %s: %w", key, err)
+		}
+		return nil
+	})
+}
+
+// BackupTo делает снимок базы в отдельный файл через VACUUM INTO.
+func (s *Store) BackupTo(ctx context.Context, path string) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	quoted := strings.ReplaceAll(path, "'", "''")
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO '"+quoted+"'"); err != nil {
+		return fmt.Errorf("store: бэкап: %w", err)
+	}
+	return nil
+}
+
+// DeleteMeta удаляет ключ служебной таблицы.
+func (s *Store) DeleteMeta(ctx context.Context, key string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM meta WHERE key = ?", key); err != nil {
+			return fmt.Errorf("store: удаление meta %s: %w", key, err)
+		}
+		return nil
+	})
+}
+
+// CreateSession сохраняет сессию по хешу токена.
+func (s *Store) CreateSession(ctx context.Context, id, csrf string, expires time.Time) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"INSERT INTO sessions(id, csrf, created_at, expires_at) VALUES(?, ?, ?, ?)",
+			id, csrf, time.Now().Unix(), expires.Unix())
+		if err != nil {
+			return fmt.Errorf("store: сессия: %w", err)
+		}
+		return nil
+	})
+}
+
+// GetSession читает сессию по хешу токена.
+func (s *Store) GetSession(ctx context.Context, id string) (csrf string, expires time.Time, ok bool, err error) {
+	var exp int64
+	err = s.read.QueryRowContext(ctx, "SELECT csrf, expires_at FROM sessions WHERE id = ?", id).Scan(&csrf, &exp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", time.Time{}, false, nil
+	}
+	if err != nil {
+		return "", time.Time{}, false, fmt.Errorf("store: сессия: %w", err)
+	}
+	return csrf, time.Unix(exp, 0), true, nil
+}
+
+// DeleteSession удаляет одну сессию.
+func (s *Store) DeleteSession(ctx context.Context, id string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE id = ?", id)
+		return err
+	})
+}
+
+// DeleteAllSessions удаляет все сессии, например при смене пароля.
+func (s *Store) DeleteAllSessions(ctx context.Context) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions")
+		return err
+	})
+}
+
+// DeleteExpiredSessions чистит просроченные сессии.
+func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
+		return err
+	})
+}

@@ -1,0 +1,236 @@
+package core
+
+import (
+	"context"
+	"strings"
+	"time"
+
+	"mail2one/internal/contracts"
+	"mail2one/internal/messages"
+	"mail2one/internal/store"
+)
+
+// StartBackground запускает начальную синхронизацию, периодический досмотр
+// и суточный бэкап. Останавливается по отмене контекста.
+func (s *Service) StartBackground(ctx context.Context) {
+	go func() {
+		s.runSync(ctx)
+		if _, err := s.Backup(ctx); err != nil {
+			s.log.Error("первый бэкап", "error", err)
+		}
+		syncTick := time.NewTicker(s.cfg.SyncEvery)
+		defer syncTick.Stop()
+		backupTick := time.NewTicker(24 * time.Hour)
+		defer backupTick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-syncTick.C:
+				s.runSync(ctx)
+			case <-backupTick.C:
+				if _, err := s.Backup(ctx); err != nil {
+					s.log.Error("бэкап", "error", err)
+				}
+			}
+		}
+	}()
+}
+
+// TriggerSync запускает синхронизацию в фоне и сразу возвращает управление.
+func (s *Service) TriggerSync() {
+	go s.runSync(context.Background())
+}
+
+// SyncStatus отдаёт состояние последнего прохода.
+func (s *Service) SyncStatus() SyncStatus {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	return s.syncState
+}
+
+func (s *Service) setSyncState(fn func(*SyncStatus)) {
+	s.syncMu.Lock()
+	defer s.syncMu.Unlock()
+	fn(&s.syncState)
+}
+
+func (s *Service) runSync(ctx context.Context) {
+	if s.Locked() {
+		return
+	}
+	s.syncMu.Lock()
+	if s.syncState.Running {
+		s.syncMu.Unlock()
+		return
+	}
+	s.syncState.Running = true
+	s.syncState.LastError = ""
+	s.syncState.Progress = "подготовка"
+	s.syncMu.Unlock()
+	defer func() {
+		s.syncMu.Lock()
+		s.syncState.Running = false
+		s.syncState.LastAt = time.Now()
+		s.syncMu.Unlock()
+	}()
+
+	accounts, err := s.st.ListAccounts(ctx)
+	if err != nil {
+		s.setSyncState(func(st *SyncStatus) { st.LastError = err.Error() })
+		return
+	}
+	for _, account := range accounts {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := s.syncAccount(ctx, account); err != nil {
+			s.log.Error("синхронизация ящика", "account", account.Email, "error", err)
+			_ = s.addJournal(ctx, journalSyncKind, account.ID,
+				"Ошибка синхронизации "+account.Email, err.Error())
+			s.setSyncState(func(st *SyncStatus) {
+				st.LastError = account.Email + ": " + err.Error()
+			})
+		} else {
+			_ = s.addJournal(ctx, journalSyncKind, account.ID,
+				"Синхронизация завершена: "+account.Email, "все папки прочитаны")
+		}
+	}
+	s.trimJournal(ctx)
+}
+
+func (s *Service) syncAccount(ctx context.Context, account store.Account) error {
+	cfg, err := s.accountConfig(ctx, account)
+	if err != nil {
+		return err
+	}
+	session, err := s.dialer.Open(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer session.Close()
+
+	folders, err := session.ListFolders(ctx)
+	if err != nil {
+		return err
+	}
+	for _, fi := range folders {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		s.setSyncState(func(st *SyncStatus) {
+			st.Progress = account.Email + ": " + fi.Name
+		})
+		if err := s.syncFolder(ctx, session, account, fi); err != nil {
+			_ = s.addJournal(ctx, journalSyncKind, account.ID,
+				"Ошибка папки "+fi.Name, err.Error())
+			s.log.Error("синхронизация папки", "folder", fi.Name, "error", err)
+		}
+	}
+	return nil
+}
+
+func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo) error {
+	info, envelopes, err := session.FetchEnvelopes(ctx, fi.Name)
+	if err != nil {
+		return err
+	}
+	if fi.Delimiter == 0 {
+		fi.Delimiter = info.Delimiter
+	}
+	folderID, err := s.st.UpsertFolder(ctx, store.Folder{
+		AccountID:   account.ID,
+		Name:        fi.Name,
+		Delimiter:   string(fi.Delimiter),
+		Role:        fi.Role,
+		UIDValidity: info.UIDValidity,
+	})
+	if err != nil {
+		return err
+	}
+
+	unread := 0
+	maxUID := uint32(0)
+	for _, e := range envelopes {
+		seen := hasFlag(e.Flags, "\\Seen")
+		if !seen {
+			unread++
+		}
+		if e.UID > maxUID {
+			maxUID = e.UID
+		}
+		if _, err := s.st.UpsertMessage(ctx, store.Message{
+			AccountID:  account.ID,
+			FolderID:   folderID,
+			UID:        e.UID,
+			MessageID:  e.MessageID,
+			Subject:    e.Subject,
+			FromName:   e.FromName,
+			FromAddr:   e.FromAddr,
+			ToAddrs:    strings.Join(e.To, ", "),
+			Date:       e.Date,
+			InternalAt: e.InternalAt,
+			Size:       e.Size,
+			Seen:       seen,
+			Flagged:    hasFlag(e.Flags, "\\Flagged"),
+			Answered:   hasFlag(e.Flags, "\\Answered"),
+			Draft:      hasFlag(e.Flags, "\\Draft"),
+		}); err != nil {
+			return err
+		}
+	}
+
+	// Догружаем тела писем, которых ещё нет в локальной копии.
+	for {
+		missing, err := s.st.ListMissingBodies(ctx, folderID, 20)
+		if err != nil {
+			return err
+		}
+		if len(missing) == 0 {
+			break
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		uids := make([]uint32, 0, len(missing))
+		byUID := make(map[uint32]store.Message, len(missing))
+		for _, m := range missing {
+			uids = append(uids, m.UID)
+			byUID[m.UID] = m
+		}
+		raws, err := session.FetchRaw(ctx, fi.Name, uids)
+		if err != nil {
+			return err
+		}
+		for _, raw := range raws {
+			msg, ok := byUID[raw.UID]
+			if !ok {
+				continue
+			}
+			snippet, hasAttach, perr := messages.ParseForIndex(raw.Raw)
+			if perr != nil {
+				s.log.Warn("разбор письма для списка", "uid", raw.UID, "error", perr)
+			}
+			if err := s.st.SetBody(ctx, msg.ID, raw.Raw, snippet, hasAttach); err != nil {
+				return err
+			}
+		}
+	}
+
+	if err := s.st.RecalcFolderCounts(ctx, folderID); err != nil {
+		return err
+	}
+	if err := s.st.UpdateFolderState(ctx, folderID, maxUID, len(envelopes), unread); err != nil {
+		return err
+	}
+	return nil
+}
+
+func hasFlag(flags []string, want string) bool {
+	for _, f := range flags {
+		if strings.EqualFold(f, want) {
+			return true
+		}
+	}
+	return false
+}

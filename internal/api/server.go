@@ -4,12 +4,14 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
 	"net/http"
 	"time"
 
+	"mail2one/internal/core"
 	"mail2one/internal/platform/config"
 )
 
@@ -17,21 +19,22 @@ import (
 type Server struct {
 	cfg    config.Config
 	logger *slog.Logger
+	core   *core.Service
 	http   *http.Server
 }
 
 // New собирает сервер и маршруты.
-func New(cfg config.Config, logger *slog.Logger) *Server {
-	s := &Server{cfg: cfg, logger: logger}
+func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
+	s := &Server{cfg: cfg, logger: logger, core: svc}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.http = &http.Server{
 		Addr:              cfg.Addr,
-		Handler:           apiHeaders(mux),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		Handler:           s.securityHeaders(mux),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       120 * time.Second,
 	}
 	return s
 }
@@ -59,10 +62,81 @@ func (s *Server) Run(ctx context.Context) error {
 		}
 		return err
 	case <-ctx.Done():
-		// Даём текущим запросам договорить.
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		s.logger.Info("останавливаю HTTP")
 		return s.http.Shutdown(shutdownCtx)
 	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// apiErrorResponse формат ошибки: код для перевода и текст для логов.
+type apiErrorResponse struct {
+	Error  string `json:"error"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func writeError(w http.ResponseWriter, status int, code, detail string) {
+	writeJSON(w, status, apiErrorResponse{Error: code, Detail: detail})
+}
+
+// handlerFunc обработчик, умеющий возвращать ошибку.
+type handlerFunc func(w http.ResponseWriter, r *http.Request) error
+
+// wrap превращает ошибку обработчика в HTTP-ответ.
+func (s *Server) wrap(fn handlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if err := fn(w, r); err != nil {
+			s.fail(w, err)
+		}
+	}
+}
+
+func (s *Server) fail(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, core.ErrLocked):
+		writeError(w, http.StatusUnauthorized, "auth.locked", err.Error())
+	case errors.Is(err, core.ErrWrongPassword):
+		writeError(w, http.StatusUnauthorized, "auth.invalid", "неверный пароль")
+	case errors.Is(err, core.ErrNoPassword):
+		writeError(w, http.StatusBadRequest, "auth.no_password", "пароль не задан")
+	case errors.Is(err, core.ErrHasPassword):
+		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
+	case errors.Is(err, core.ErrNotFound):
+		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
+	case errors.Is(err, core.ErrOnlySelf):
+		writeError(w, http.StatusBadRequest, "send.only_self", err.Error())
+	default:
+		var invalid *invalidRequest
+		if errors.As(err, &invalid) {
+			writeError(w, http.StatusBadRequest, "request.invalid", invalid.Error())
+			return
+		}
+		s.logger.Error("API", "error", err)
+		writeError(w, http.StatusInternalServerError, "common.internal", "внутренняя ошибка")
+	}
+}
+
+// invalidRequest ошибка разбора входных данных.
+type invalidRequest struct{ msg string }
+
+func (e *invalidRequest) Error() string { return e.msg }
+
+func badRequest(msg string) error { return &invalidRequest{msg: msg} }
+
+// securityHeaders выставляет базовые заголовки безопасности для API.
+func (s *Server) securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Cache-Control", "no-store")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		h.Set("Content-Security-Policy", "default-src 'none'")
+		next.ServeHTTP(w, r)
+	})
 }

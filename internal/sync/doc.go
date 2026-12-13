@@ -1,19 +1,6 @@
-// Package sync координирует синхронизацию: планирует проходы и ставит задачи.
+// Package sync планирование проходов синхронизации.
 //
-// Сам протокол живёт в подпакетах imap и smtp. Модуль не пишет состояние ядра:
-// результат прохода превращается в команды.
+// Пока оркестрация проходов живёт в ядре, а протоколы в подпакетах imap и
+// smtp. Отдельный планировщик появится, когда понадобится вынести синк в
+// свой процесс (docs/ARCHITECTURE.md).
 package sync
-
-import "context"
-
-// Job единица фоновой работы.
-type Job struct {
-	AccountID string
-	Folder    string
-	Kind      string
-}
-
-// Scheduler выдаёт следующую задачу синхронизации.
-type Scheduler interface {
-	Next(ctx context.Context) (Job, error)
-}

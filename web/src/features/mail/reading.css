@@ -1,0 +1,225 @@
+/* Панель чтения и адаптив под узкий экран. */
+
+/* Панель чтения */
+.reading-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  background: var(--color-surface);
+}
+
+.reading-back {
+  display: none;
+  margin: var(--spacing-md) var(--spacing-lg) 0;
+  align-self: flex-start;
+  border: none;
+  background: none;
+  color: var(--color-primary);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.reading-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  flex: 1;
+  padding: var(--spacing-2xl);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.reading-head {
+  padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.reading-subject {
+  font-size: var(--font-size-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--letter-spacing-tight);
+  overflow-wrap: anywhere;
+}
+
+.reading-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-xl);
+  margin: var(--spacing-sm) 0 var(--spacing-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.reading-meta div {
+  display: flex;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.reading-meta dt {
+  color: var(--color-text-faint);
+}
+
+.reading-meta dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.reading-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  flex-wrap: wrap;
+}
+
+.mode-button {
+  height: 26px;
+  padding: 0 var(--spacing-md);
+  border: none;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.mode-button:hover {
+  color: var(--color-text);
+}
+
+.mode-button.is-active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-medium);
+}
+
+.reading-note {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.reading-attachments {
+  padding: var(--spacing-sm) var(--spacing-xl) 0;
+}
+
+.reading-attachments-title {
+  display: block;
+  margin-bottom: var(--spacing-xs);
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: var(--letter-spacing-wide);
+}
+
+.reading-attachments ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+}
+
+.attachment-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  max-width: 320px;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: var(--font-size-sm);
+  text-decoration: none;
+}
+
+.attachment-link span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-body {
+  flex: 1;
+  padding: var(--spacing-md) 0 var(--spacing-2xl);
+}
+
+.mail-html {
+  display: block;
+  padding: 0 var(--spacing-xl);
+}
+
+.mail-text {
+  margin: 0;
+  padding: 0 var(--spacing-xl);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-md);
+  color: var(--color-text);
+}
+
+.headers-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+}
+
+.headers-table th,
+.headers-table td {
+  padding: var(--spacing-xs) var(--spacing-xl);
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.headers-table th {
+  width: 180px;
+  color: var(--color-text-faint);
+  font-weight: var(--font-weight-normal);
+}
+
+/* Узкий экран: список и письмо по очереди */
+@media (max-width: 980px) {
+  .mail-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mail-list-pane {
+    border-right: none;
+  }
+
+  .reading-pane {
+    display: none;
+  }
+
+  .mail-workspace.has-selection .mail-list-pane {
+    display: none;
+  }
+
+  .mail-workspace.has-selection .reading-pane {
+    display: flex;
+  }
+
+  .reading-back {
+    display: block;
+  }
+
+  .reading-head {
+    padding: var(--spacing-md);
+  }
+
+  .mail-html,
+  .mail-text,
+  .headers-table th,
+  .headers-table td {
+    padding-left: var(--spacing-md);
+    padding-right: var(--spacing-md);
+  }
+
+  .sync-state {
+    display: none;
+  }
+}

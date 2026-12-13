@@ -1,0 +1,150 @@
+package api
+
+import (
+	"fmt"
+	"mime"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+)
+
+// handleAccounts отдаёт список ящиков.
+func (s *Server) handleAccounts(w http.ResponseWriter, r *http.Request) error {
+	accounts, err := s.core.Accounts(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"accounts": accounts})
+	return nil
+}
+
+// handleFolders отдаёт папки всех ящиков.
+func (s *Server) handleFolders(w http.ResponseWriter, r *http.Request) error {
+	folders, err := s.core.Folders(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"folders": folders})
+	return nil
+}
+
+// handleMessages отдаёт страницу писем папки.
+func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) error {
+	folderID, err := parseInt64(r.URL.Query().Get("folder_id"))
+	if err != nil {
+		return badRequest("неверный folder_id")
+	}
+	beforeID, _ := parseInt64(r.URL.Query().Get("before_id"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.core.Messages(r.Context(), folderID, beforeID, limit)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"messages": list})
+	return nil
+}
+
+// handleMessage отдаёт письмо целиком.
+func (s *Server) handleMessage(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	msg, err := s.core.Message(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, msg)
+	return nil
+}
+
+// handleAttachment отдаёт вложение письма.
+func (s *Server) handleAttachment(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	index, err := strconv.Atoi(r.PathValue("index"))
+	if err != nil {
+		return badRequest("неверный номер вложения")
+	}
+	att, err := s.core.Attachment(r.Context(), id, index)
+	if err != nil {
+		return err
+	}
+	name := att.Filename
+	if name == "" {
+		name = "attachment"
+	}
+	ctype := att.ContentType
+	if ctype == "" {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": name}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, max-age=600")
+	w.Header().Set("Content-Length", strconv.FormatInt(att.Size, 10))
+	_, _ = w.Write(att.Data)
+	return nil
+}
+
+// handleCID отдаёт встроенную картинку письма.
+func (s *Server) handleCID(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	cid, err := url.PathUnescape(r.PathValue("cid"))
+	if err != nil {
+		return badRequest("неверный Content-ID")
+	}
+	att, err := s.core.CIDAttachment(r.Context(), id, cid)
+	if err != nil {
+		return err
+	}
+	ctype := att.ContentType
+	if !strings.HasPrefix(ctype, "image/") {
+		ctype = "application/octet-stream"
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Disposition", "inline")
+	w.Header().Set("Cache-Control", "private, max-age=3600")
+	w.Header().Set("Content-Length", strconv.FormatInt(att.Size, 10))
+	_, _ = w.Write(att.Data)
+	return nil
+}
+
+// handleSync запускает синхронизацию в фоне.
+func (s *Server) handleSync(w http.ResponseWriter, _ *http.Request) error {
+	s.core.TriggerSync()
+	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
+	return nil
+}
+
+// handleSyncStatus отдаёт состояние синхронизации.
+func (s *Server) handleSyncStatus(w http.ResponseWriter, _ *http.Request) error {
+	writeJSON(w, http.StatusOK, s.core.SyncStatus())
+	return nil
+}
+
+// handleJournal отдаёт журнал событий.
+func (s *Server) handleJournal(w http.ResponseWriter, r *http.Request) error {
+	kind := r.URL.Query().Get("kind")
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	list, err := s.core.Journal(r.Context(), kind, limit)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": list})
+	return nil
+}
+
+func parseInt64(s string) (int64, error) {
+	if s == "" {
+		return 0, fmt.Errorf("пусто")
+	}
+	return strconv.ParseInt(s, 10, 64)
+}

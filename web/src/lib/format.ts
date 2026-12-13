@@ -29,6 +29,19 @@ export function formatListDate(iso: string, locale: string, now: Date = new Date
   }).format(date)
 }
 
+/** Полная дата и время письма для панели чтения. */
+export function formatFullDate(iso: string, locale: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return new Intl.DateTimeFormat(intlLocale(locale), {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  }).format(date)
+}
+
 /** Инициалы для аватара: до двух первых букв имени отправителя. */
 export function initials(name: string): string {
   const words = name

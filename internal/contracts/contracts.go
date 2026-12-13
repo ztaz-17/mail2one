@@ -1,5 +1,5 @@
 // Package contracts содержит типы, которые пересекают границы модулей.
-// Здесь нет логики: только команды, события и их JSON-представление.
+// Здесь нет логики: только команды, события, DTO и их JSON-представление.
 package contracts
 
 import (
@@ -50,4 +50,54 @@ type Event struct {
 	Seq       int64           `json:"seq"`
 	At        time.Time       `json:"at"`
 	Payload   json.RawMessage `json:"payload,omitempty"`
+}
+
+// ServerConfig параметры одного сервера (IMAP или SMTP).
+type ServerConfig struct {
+	Host     string
+	Port     int
+	Security string // ssl или starttls
+	User     string
+	Secret   string // живёт только в памяти, на диск попадает в зашифрованном виде
+}
+
+// AccountConfig ящик, готовый к подключению. Секреты расшифрованы ядром.
+type AccountConfig struct {
+	ID    int64
+	Email string
+	Name  string
+	IMAP  ServerConfig
+	SMTP  ServerConfig
+}
+
+// FolderInfo описание папки из IMAP LIST/SELECT.
+type FolderInfo struct {
+	Name        string
+	Delimiter   rune
+	Role        string // inbox, sent, drafts, trash, junk, archive или пусто
+	UIDValidity uint32
+	NumMessages uint32
+	NumUnseen   uint32
+	ReadOnly    bool
+}
+
+// Envelope заголовки письма для списка.
+type Envelope struct {
+	UID        uint32
+	Flags      []string
+	MessageID  string
+	Subject    string
+	FromName   string
+	FromAddr   string
+	To         []string
+	Date       time.Time
+	InternalAt time.Time
+	Size       int64
+	HasAttach  bool
+}
+
+// RawMessage сырое письмо целиком.
+type RawMessage struct {
+	UID uint32
+	Raw []byte
 }

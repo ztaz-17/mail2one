@@ -1,0 +1,117 @@
+// Package core ядро хаба и единственный писатель состояния.
+//
+// Ядро принимает команды из api и sync, проверяет их, пишет изменения
+// в store и складывает записи в журнал. Сеть ядро само не трогает:
+// IMAP и SMTP подставляются интерфейсами из композиционного корня.
+package core
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync"
+	"time"
+
+	"mail2one/internal/contracts"
+	"mail2one/internal/platform/config"
+	"mail2one/internal/platform/secrets"
+	"mail2one/internal/store"
+)
+
+// Ошибки ядра.
+var (
+	ErrLocked        = errors.New("core: хаб заблокирован, нужен пароль")
+	ErrWrongPassword = errors.New("core: неверный пароль")
+	ErrNoPassword    = errors.New("core: пароль не задан")
+	ErrHasPassword   = errors.New("core: пароль уже задан")
+	ErrNotFound      = errors.New("core: не найдено")
+	ErrNotReady      = errors.New("core: ещё не готово")
+)
+
+// MailSession сессия почтового сервера, которую подставляет композиция.
+type MailSession interface {
+	ListFolders(ctx context.Context) ([]contracts.FolderInfo, error)
+	// FetchEnvelopes открывает папку и отдаёт её состояние вместе с заголовками писем.
+	FetchEnvelopes(ctx context.Context, folder string) (contracts.FolderInfo, []contracts.Envelope, error)
+	FetchRaw(ctx context.Context, folder string, uids []uint32) ([]contracts.RawMessage, error)
+	Close() error
+}
+
+// Dialer открывает сессию IMAP.
+type Dialer interface {
+	Open(ctx context.Context, account contracts.AccountConfig) (MailSession, error)
+}
+
+// Sender отправляет готовое письмо через SMTP.
+type Sender interface {
+	Send(ctx context.Context, server contracts.ServerConfig, from string, to []string, raw []byte) error
+}
+
+// SessionInfo выданная сессия веб-интерфейса.
+type SessionInfo struct {
+	Token     string
+	CSRF      string
+	ExpiresAt time.Time
+}
+
+// SyncStatus состояние фоновой синхронизации.
+type SyncStatus struct {
+	Running   bool      `json:"running"`
+	LastAt    time.Time `json:"last_at"`
+	LastError string    `json:"last_error"`
+	Progress  string    `json:"progress"`
+}
+
+// Service ядро хаба.
+type Service struct {
+	st     *store.Store
+	cfg    config.Config
+	log    *slog.Logger
+	dialer Dialer
+	sender Sender
+
+	keyMu sync.RWMutex
+	key   []byte // nil значит хаб заблокирован паролем
+
+	syncMu    sync.Mutex
+	syncState SyncStatus
+}
+
+// New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
+func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
+	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender}
+	_, hasPassword, err := st.GetMeta(context.Background(), metaAuthCheck)
+	if err != nil {
+		log.Error("чтение настройки пароля", "error", err)
+		return s
+	}
+	if !hasPassword {
+		// Без пароля ключ выводится из пустой строки: "mail2one_".
+		s.key = secrets.DeriveKey("")
+	}
+	return s
+}
+
+// Box возвращает шифр текущего ключа.
+func (s *Service) Box() (*secrets.Box, error) {
+	s.keyMu.RLock()
+	key := append([]byte(nil), s.key...)
+	s.keyMu.RUnlock()
+	if len(key) == 0 {
+		return nil, ErrLocked
+	}
+	return secrets.NewBox(key)
+}
+
+// Locked сообщает, нужен ли пароль для доступа.
+func (s *Service) Locked() bool {
+	s.keyMu.RLock()
+	defer s.keyMu.RUnlock()
+	return len(s.key) == 0
+}
+
+// HasPassword сообщает, задан ли мастер-пароль.
+func (s *Service) HasPassword(ctx context.Context) (bool, error) {
+	_, ok, err := s.st.GetMeta(ctx, metaAuthCheck)
+	return ok, err
+}

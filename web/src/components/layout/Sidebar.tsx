@@ -1,33 +1,20 @@
-import { useState } from 'react'
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
-import type {
-  MailAccount,
-  MailCounts,
-  MailFolder,
-  Selection,
-  ViewId
-} from '../../features/mail/types'
-import { FOLDER_LABELS, VIEW_LABELS } from '../../features/mail/labels'
+import type { Account, Folder } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import type { ThemeMode } from '../../theme'
 
-const VIEWS: Array<{ id: ViewId; icon: IconName }> = [
-  { id: 'all', icon: 'inbox' },
-  { id: 'unread', icon: 'circle' },
-  { id: 'starred', icon: 'star' },
-  { id: 'drafts', icon: 'file' },
-  { id: 'sent', icon: 'send' }
-]
-
-const FOLDER_ICONS: Record<MailFolder['role'], IconName> = {
+const FOLDER_ICONS: Record<string, IconName> = {
   inbox: 'inbox',
   sent: 'send',
   drafts: 'file',
   trash: 'trash',
-  junk: 'alert'
+  junk: 'alert',
+  archive: 'folder'
 }
+
+const ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
 
 const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }> = [
   { mode: 'light', icon: 'sun', labelKey: 'theme.light' },
@@ -36,31 +23,41 @@ const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }
 ]
 
 interface SidebarProps {
-  accounts: MailAccount[]
-  folders: MailFolder[]
-  counts: MailCounts
-  selection: Selection
-  onSelectView: (view: ViewId) => void
-  onSelectFolder: (folderId: string) => void
+  accounts: Account[]
+  folders: Folder[]
+  activeFolderId: number | null
+  onSelectFolder: (folderId: number) => void
+  onOpenSettings: () => void
+  onOpenJournal: () => void
+  onLogout: () => void
 }
 
-/** Дерево ящиков и быстрые виды. Кнопка «Написать» пока выключена: композера нет. */
-export function Sidebar({ accounts, folders, counts, selection, onSelectView, onSelectFolder }: SidebarProps) {
+function folderLabel(folder: Folder, t: (key: string) => string): string {
+  if (folder.role && folder.role !== 'other') {
+    const key = 'folder.' + folder.role
+    const label = t(key)
+    if (label !== key) return label
+  }
+  return folder.name
+}
+
+function folderOrder(folder: Folder): number {
+  const index = ROLE_ORDER.indexOf(folder.role)
+  return index === -1 ? ROLE_ORDER.length : index
+}
+
+/** Дерево настоящих ящиков и папок вместо демо-заглушек. */
+export function Sidebar({
+  accounts,
+  folders,
+  activeFolderId,
+  onSelectFolder,
+  onOpenSettings,
+  onOpenJournal,
+  onLogout
+}: SidebarProps) {
   const { t, locale, setLocale } = useI18n()
   const { mode, setMode } = useTheme()
-  const [collapsedAccounts, setCollapsedAccounts] = useState<ReadonlySet<string>>(new Set())
-
-  const activeView = selection.kind === 'view' ? selection.view : null
-  const activeFolder = selection.kind === 'folder' ? selection.folderId : null
-
-  const toggleAccount = (accountId: string) => {
-    setCollapsedAccounts((current) => {
-      const next = new Set(current)
-      if (next.has(accountId)) next.delete(accountId)
-      else next.add(accountId)
-      return next
-    })
-  }
 
   return (
     <aside className="app-sidebar" aria-label={t('nav.mailbox')}>
@@ -74,84 +71,58 @@ export function Sidebar({ accounts, folders, counts, selection, onSelectView, on
         </span>
       </div>
 
-      <button type="button" className="compose-button" disabled title={t('compose.disabled_hint')}>
-        <Icon name="compose" size={17} />
-        {t('compose.action')}
-      </button>
-
       <div className="app-sidebar-scroll">
-        <nav className="nav-section" aria-label={t('nav.views.label')}>
-          <span className="nav-heading">{t('nav.views.label')}</span>
-          {VIEWS.map((view) => {
-            const active = activeView === view.id
-            return (
-              <button
-                key={view.id}
-                type="button"
-                className={'nav-item' + (active ? ' is-active' : '')}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => onSelectView(view.id)}
-              >
-                <span className="nav-icon">
-                  <Icon name={view.icon} size={17} />
+        <div className="nav-heading">{t('nav.mailbox')}</div>
+        {accounts.map((account) => {
+          const accountFolders = folders
+            .filter((folder) => folder.account_id === account.id)
+            .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
+          return (
+            <div className="account-group" key={account.id}>
+              <div className="account-header account-static">
+                <span className="account-meta">
+                  <span className="account-name">{account.email}</span>
                 </span>
-                <span className="nav-label">{t(VIEW_LABELS[view.id])}</span>
-                <span className="nav-count">{counts[view.id] > 0 ? counts[view.id] : ''}</span>
-              </button>
-            )
-          })}
-        </nav>
-
-        <section className="nav-section" aria-label={t('nav.mailbox')}>
-          <span className="nav-heading">{t('nav.mailbox')}</span>
-          {accounts.map((account) => {
-            const open = !collapsedAccounts.has(account.id)
-            const accountFolders = folders.filter((folder) => folder.accountId === account.id)
-            return (
-              <div className="account-group" key={account.id}>
-                <button
-                  type="button"
-                  className="account-header"
-                  aria-expanded={open}
-                  onClick={() => toggleAccount(account.id)}
-                >
-                  <span className={'account-dot ' + account.colorClass} aria-hidden="true" />
-                  <span className="account-meta">
-                    <span className="account-name">{account.name}</span>
-                    <span className="account-address">{account.address}</span>
-                  </span>
-                  <Icon
-                    name="chevron-right"
-                    size={14}
-                    className={'account-chevron' + (open ? ' is-open' : '')}
-                  />
-                </button>
-                {open ? (
-                  <div className="account-folders">
-                    {accountFolders.map((folder) => {
-                      const active = activeFolder === folder.id
-                      return (
-                        <button
-                          key={folder.id}
-                          type="button"
-                          className={'nav-item folder-item' + (active ? ' is-active' : '')}
-                          aria-current={active ? 'page' : undefined}
-                          onClick={() => onSelectFolder(folder.id)}
-                        >
-                          <span className="nav-icon">
-                            <Icon name={FOLDER_ICONS[folder.role]} size={15} />
-                          </span>
-                          <span className="nav-label">{t(FOLDER_LABELS[folder.role])}</span>
-                          <span className="nav-count">{folder.unread > 0 ? folder.unread : ''}</span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                ) : null}
               </div>
-            )
-          })}
-        </section>
+              <div className="account-folders">
+                {accountFolders.map((folder) => {
+                  const active = folder.id === activeFolderId
+                  return (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      className={'nav-item folder-item' + (active ? ' is-active' : '')}
+                      aria-current={active ? 'page' : undefined}
+                      onClick={() => onSelectFolder(folder.id)}
+                      title={folder.name}
+                    >
+                      <span className="nav-icon">
+                        <Icon name={FOLDER_ICONS[folder.role] ?? 'folder'} size={15} />
+                      </span>
+                      <span className="nav-label">{folderLabel(folder, t)}</span>
+                      <span className="nav-count">{folder.unread > 0 ? folder.unread : ''}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="sidebar-actions">
+        <button type="button" className="sidebar-action" onClick={onOpenSettings} title={t('actions.settings')}>
+          <Icon name="settings" size={16} />
+          <span>{t('actions.settings')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
+          <Icon name="journal" size={16} />
+          <span>{t('actions.journal')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={onLogout} title={t('actions.logout')}>
+          <Icon name="logout" size={16} />
+          <span>{t('actions.logout')}</span>
+        </button>
       </div>
 
       <div className="sidebar-footer">
@@ -176,7 +147,6 @@ export function Sidebar({ accounts, folders, counts, selection, onSelectView, on
             className={'lang-button' + (locale === 'en' ? ' is-active' : '')}
             aria-pressed={locale === 'en'}
             aria-label={t('lang.en')}
-            title={t('lang.en')}
             onClick={() => setLocale('en')}
           >
             EN
@@ -186,7 +156,6 @@ export function Sidebar({ accounts, folders, counts, selection, onSelectView, on
             className={'lang-button' + (locale === 'ru' ? ' is-active' : '')}
             aria-pressed={locale === 'ru'}
             aria-label={t('lang.ru')}
-            title={t('lang.ru')}
             onClick={() => setLocale('ru')}
           >
             RU

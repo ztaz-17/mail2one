@@ -99,5 +99,13 @@
   "actions.mark_unread": "Mark as unread",
   "actions.star": "Star",
   "actions.unstar": "Unstar",
-  "journal.kind.action": "Actions"
+  "journal.kind.action": "Actions",
+  "actions.move_to": "Move to folder",
+  "actions.delete": "Delete",
+  "actions.delete_forever": "Delete forever",
+  "actions.moved": "Message moved",
+  "actions.deleted": "Message moved to Trash",
+  "actions.deleted_forever": "Message deleted",
+  "confirm.delete": "Move this message to Trash?",
+  "confirm.delete_forever": "Delete this message forever? This cannot be undone."
 }

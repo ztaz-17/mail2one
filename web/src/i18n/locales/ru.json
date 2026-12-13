@@ -99,5 +99,13 @@
   "actions.mark_unread": "Пометить непрочитанным",
   "actions.star": "В избранное",
   "actions.unstar": "Убрать из избранного",
-  "journal.kind.action": "Действия"
+  "journal.kind.action": "Действия",
+  "actions.move_to": "В папку",
+  "actions.delete": "Удалить",
+  "actions.delete_forever": "Удалить навсегда",
+  "actions.moved": "Письмо перемещено",
+  "actions.deleted": "Письмо в Корзине",
+  "actions.deleted_forever": "Письмо удалено",
+  "confirm.delete": "Переместить письмо в Корзину?",
+  "confirm.delete_forever": "Удалить письмо навсегда? Отменить будет нельзя."
 }

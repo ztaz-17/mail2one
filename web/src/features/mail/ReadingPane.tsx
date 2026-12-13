@@ -2,20 +2,29 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { absoluteURL } from '../../lib/api'
-import type { Label, MessageFull } from '../../lib/api'
+import type { Folder, Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 
 type Mode = 'html' | 'text' | 'headers'
 
+function folderLabel(folder: Folder, t: (key: string) => string): string {
+  const key = 'folder.' + folder.role
+  const label = t(key)
+  return label === key ? folder.name : label
+}
+
 interface ReadingPaneProps {
   message: MessageFull | null
   loading: boolean
   labels: Label[]
+  folders: Folder[]
   onBack: () => void
   onToggleSeen: (seen: boolean) => void
   onToggleFlagged: (flagged: boolean) => void
   onSetLabels: (add: number[], remove: number[]) => void
+  onMove: (folderId: number) => void
+  onDelete: (permanent: boolean) => void
 }
 
 /** Панель чтения: тема, отправитель, режимы, метки, вложения. */
@@ -23,10 +32,13 @@ export function ReadingPane({
   message,
   loading,
   labels,
+  folders,
   onBack,
   onToggleSeen,
   onToggleFlagged,
-  onSetLabels
+  onSetLabels,
+  onMove,
+  onDelete
 }: ReadingPaneProps) {
   const { t, locale } = useI18n()
   const [mode, setMode] = useState<Mode>('html')
@@ -58,6 +70,9 @@ export function ReadingPane({
   }
 
   const attached = new Set(message.labels.map((label) => label.id))
+  const moveTargets = folders.filter(
+    (folder) => folder.id !== message.folder_id
+  )
   const from = message.from_name ? `${message.from_name} <${message.from_addr}>` : message.from_addr
 
   return (
@@ -147,6 +162,37 @@ export function ReadingPane({
           </details>
 
           {!message.images_allowed ? <span className="reading-note">{t('read.images_blocked')}</span> : null}
+
+          <span className="reading-toolbar-spacer" />
+
+          <details className="label-picker">
+            <summary className="ghost-button label-picker-toggle">
+              <Icon name="folder" size={14} />
+              {t('actions.move_to')}
+            </summary>
+            <div className="label-picker-list">
+              {moveTargets.map((folder) => (
+                <button
+                  key={folder.id}
+                  type="button"
+                  className="label-picker-item"
+                  onClick={() => onMove(folder.id)}
+                >
+                  <Icon name="folder" size={14} />
+                  <span>{folderLabel(folder, t)}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+
+          <button
+            type="button"
+            className="ghost-button delete-button"
+            onClick={() => onDelete(message.folder_role === 'trash')}
+          >
+            <Icon name="trash" size={14} />
+            {message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
+          </button>
         </div>
 
         {message.labels.length > 0 ? (

@@ -236,6 +236,40 @@ export function MailPage() {
     }
   }
 
+  const moveMessage = async (folderId: number) => {
+    if (!full) return
+    try {
+      await api.moveMessage(full.id, folderId)
+      showToast(t('actions.moved'))
+      setSelectedId(null)
+      setFull(null)
+      setBusy(true)
+      setSync((previous) => ({ ...previous, running: true }))
+      await loadFolders()
+      if (selection) await loadPage(selection, 0)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const deleteMessage = async (permanent: boolean) => {
+    if (!full) return
+    const question = permanent ? t('confirm.delete_forever') : t('confirm.delete')
+    if (!window.confirm(question)) return
+    try {
+      await api.deleteMessage(full.id, permanent)
+      showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
+      setSelectedId(null)
+      setFull(null)
+      setBusy(true)
+      setSync((previous) => ({ ...previous, running: true }))
+      await loadFolders()
+      if (selection) await loadPage(selection, 0)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const visibleMessages = useMemo(() => {
     const needle = query.trim().toLowerCase()
     if (!needle) return messages
@@ -305,10 +339,13 @@ export function MailPage() {
           message={full}
           loading={fullLoading}
           labels={labels}
+          folders={folders.filter((folder) => folder.account_id === full?.account_id)}
           onBack={() => setSelectedId(null)}
           onToggleSeen={(seen) => void toggleSeen(seen)}
           onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
           onSetLabels={(add, remove) => void applyLabels(add, remove)}
+          onMove={(folderId) => void moveMessage(folderId)}
+          onDelete={(permanent) => void deleteMessage(permanent)}
         />
       </div>
 

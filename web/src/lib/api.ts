@@ -189,6 +189,13 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(flags)
     }),
+  moveMessage: (id: number, folderId: number) =>
+    request<{ ok: boolean }>(`/messages/${id}/move`, {
+      method: 'POST',
+      body: JSON.stringify({ folder_id: folderId })
+    }),
+  deleteMessage: (id: number, permanent: boolean) =>
+    request<{ ok: boolean }>(`/messages/${id}?permanent=${permanent ? '1' : '0'}`, { method: 'DELETE' }),
   setMessageLabels: (id: number, add: number[], remove: number[]) =>
     request<{ ok: boolean }>(`/messages/${id}/labels`, {
       method: 'POST',

@@ -343,3 +343,13 @@ func boolInt(v bool) int {
 	}
 	return 0
 }
+
+// DeleteMessage удаляет письмо из локальной копии. Тело уходит каскадом.
+func (s *Store) DeleteMessage(ctx context.Context, id int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", id); err != nil {
+			return fmt.Errorf("store: удаление письма: %w", err)
+		}
+		return nil
+	})
+}

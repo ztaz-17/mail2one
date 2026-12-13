@@ -280,6 +280,153 @@ func toFlags(values []string) []libimap.Flag {
 	return out
 }
 
+// MoveMessage переносит письмо в другую папку. Если сервер умеет MOVE,
+// используется он; иначе COPY, проверка копии по Message-ID, пометка \Deleted
+// и EXPUNGE только после проверки, что в папке нет чужих помеченных писем.
+func (s *Session) MoveMessage(ctx context.Context, folder, target string, uid uint32, messageID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.selectWritable(folder); err != nil {
+		return err
+	}
+	set := libimap.UIDSetNum(libimap.UID(uid))
+	if s.client.Caps().Has(libimap.CapMove) {
+		if _, err := s.client.Move(set, target).Wait(); err != nil {
+			return fmt.Errorf("imap: перемещение: %w", err)
+		}
+		return nil
+	}
+	if err := s.guardExpunge(folder, uid); err != nil {
+		return err
+	}
+	if _, err := s.client.Copy(set, target).Wait(); err != nil {
+		return fmt.Errorf("imap: копирование в %s: %w", target, err)
+	}
+	if messageID != "" {
+		found, err := s.findInFolder(ctx, target, messageID)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return fmt.Errorf("%w: копия письма не найдена в папке %s", contracts.ErrConflict, target)
+		}
+	}
+	if err := s.selectWritable(folder); err != nil {
+		return err
+	}
+	if err := s.deleteByUID(ctx, uid); err != nil {
+		return err
+	}
+	return nil
+}
+
+// DeleteMessage удаляет письмо навсегда: \Deleted и EXPUNGE с защитой.
+func (s *Session) DeleteMessage(ctx context.Context, folder string, uid uint32) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := s.selectWritable(folder); err != nil {
+		return err
+	}
+	if err := s.guardExpunge(folder, uid); err != nil {
+		return err
+	}
+	return s.deleteByUID(ctx, uid)
+}
+
+func (s *Session) selectWritable(folder string) error {
+	if s.selected == folder && s.selectedRW {
+		return nil
+	}
+	if _, err := s.client.Select(folder, nil).Wait(); err != nil {
+		return fmt.Errorf("imap: открытие папки %s для записи: %w", folder, err)
+	}
+	s.selected = folder
+	s.selectedRW = true
+	return nil
+}
+
+// guardExpunge запрещает EXPUNGE, если в папке есть чужие письма с \Deleted:
+// иначе одна операция удалит то, что пометил другой клиент.
+func (s *Session) guardExpunge(folder string, uid uint32) error {
+	res, err := s.client.UIDSearch(
+		&libimap.SearchCriteria{Flag: []libimap.Flag{libimap.FlagDeleted}},
+		&libimap.SearchOptions{ReturnAll: true},
+	).Wait()
+	if err != nil {
+		return fmt.Errorf("imap: поиск помеченных на удаление: %w", err)
+	}
+	uids, ok := res.All.(libimap.UIDSet)
+	if !ok {
+		return nil
+	}
+	nums, ok := uids.Nums()
+	if !ok {
+		return nil
+	}
+	for _, item := range nums {
+		if uint32(item) != uid {
+			return fmt.Errorf("%w: в папке %s есть письма, помеченные на удаление другим клиентом", contracts.ErrConflict, folder)
+		}
+	}
+	return nil
+}
+
+func (s *Session) deleteByUID(ctx context.Context, uid uint32) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	set := libimap.UIDSetNum(libimap.UID(uid))
+	store := &libimap.StoreFlags{
+		Op:     libimap.StoreFlagsAdd,
+		Flags:  []libimap.Flag{libimap.FlagDeleted},
+		Silent: true,
+	}
+	if err := s.client.Store(set, store, nil).Close(); err != nil {
+		return fmt.Errorf("imap: пометка на удаление: %w", err)
+	}
+	if s.client.Caps().Has(libimap.CapUIDPlus) {
+		if err := s.client.UIDExpunge(set).Close(); err != nil {
+			return fmt.Errorf("imap: удаление: %w", err)
+		}
+		return nil
+	}
+	if err := s.client.Expunge().Close(); err != nil {
+		return fmt.Errorf("imap: удаление: %w", err)
+	}
+	return nil
+}
+
+// findInFolder проверяет, что письмо с таким Message-ID есть в папке.
+func (s *Session) findInFolder(ctx context.Context, folder, messageID string) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if _, err := s.client.Select(folder, &libimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return false, fmt.Errorf("imap: открытие папки %s: %w", folder, err)
+	}
+	s.selected = folder
+	s.selectedRW = false
+	for _, value := range []string{messageID, "<" + messageID + ">"} {
+		res, err := s.client.UIDSearch(
+			&libimap.SearchCriteria{Header: []libimap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: value}}},
+			&libimap.SearchOptions{ReturnAll: true},
+		).Wait()
+		if err != nil {
+			return false, fmt.Errorf("imap: поиск копии: %w", err)
+		}
+		uids, ok := res.All.(libimap.UIDSet)
+		if !ok {
+			continue
+		}
+		if nums, ok := uids.Nums(); ok && len(nums) > 0 {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
 // Close вежливо закрывает соединение.
 func (s *Session) Close() error {
 	if s.client == nil {

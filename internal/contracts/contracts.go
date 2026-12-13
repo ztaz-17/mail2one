@@ -4,8 +4,12 @@ package contracts
 
 import (
 	"encoding/json"
+	"errors"
 	"time"
 )
+
+// ErrConflict операция не выполнена из-за конфликта на сервере.
+var ErrConflict = errors.New("contracts: конфликт")
 
 // CommandType вид команды, меняющей состояние.
 type CommandType string

@@ -36,6 +36,10 @@ type MailSession interface {
 	FetchRaw(ctx context.Context, folder string, uids []uint32) ([]contracts.RawMessage, error)
 	// SetFlags добавляет и снимает пометки или keywords у одного письма.
 	SetFlags(ctx context.Context, folder string, uid uint32, add, remove []string) error
+	// MoveMessage переносит письмо в другую папку.
+	MoveMessage(ctx context.Context, folder, target string, uid uint32, messageID string) error
+	// DeleteMessage удаляет письмо навсегда.
+	DeleteMessage(ctx context.Context, folder string, uid uint32) error
 	Close() error
 }
 

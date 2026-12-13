@@ -302,3 +302,16 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.reading-toolbar-spacer {
+  flex: 1;
+}
+
+.delete-button {
+  color: var(--color-danger);
+  border-color: var(--color-border);
+}
+
+.delete-button:hover {
+  background: var(--color-danger-soft);
+}

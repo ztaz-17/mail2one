@@ -628,7 +628,8 @@
 .settings-content[data-active='accounts'] [data-section='accounts'],
 .settings-content[data-active='labels'] [data-section='labels'],
 .settings-content[data-active='virtual'] [data-section='virtual'],
-.settings-content[data-active='storage'] [data-section='storage'] {
+.settings-content[data-active='storage'] [data-section='storage'],
+.settings-content[data-active='about'] [data-section='about'] {
   display: block;
 }
 

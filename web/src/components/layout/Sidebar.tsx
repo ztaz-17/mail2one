@@ -16,7 +16,6 @@ const FOLDER_ICONS: Record<string, IconName> = {
 }
 
 const ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
-const ACCOUNT_COLORS = 6
 
 const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }> = [
   { mode: 'light', icon: 'sun', labelKey: 'theme.light' },
@@ -160,7 +159,7 @@ export function Sidebar({
 
         <div className="nav-section">
           <div className="nav-heading">{t('nav.mailbox')}</div>
-          {accounts.map((account, index) => {
+          {accounts.map((account) => {
             const open = expandedAccounts.has(account.id)
             const { unread, total } = accountCounts(folders, account.id)
             const accountFolders = folders
@@ -174,7 +173,11 @@ export function Sidebar({
                   aria-expanded={open}
                   onClick={() => toggleAccount(account.id)}
                 >
-                  <span className={'account-dot account-color-' + (index % ACCOUNT_COLORS)} aria-hidden="true" />
+                  <span
+                    className="account-dot"
+                    style={{ background: account.color || 'var(--color-primary)' }}
+                    aria-hidden="true"
+                  />
                   <span className="account-meta">
                     <span className="account-name">{account.email}</span>
                   </span>

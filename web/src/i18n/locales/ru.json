@@ -208,5 +208,17 @@
   "color.purple": "Фиолетовый",
   "color.teal": "Бирюзовый",
   "color.yellow": "Жёлтый",
-  "color.pink": "Розовый"
+  "color.pink": "Розовый",
+  "settings.theme": "Тема",
+  "settings.page_size": "Писем на страницу",
+  "settings.language": "Язык",
+  "account.color": "Цвет",
+  "account.saved": "Сохранено",
+  "settings.about": "О программе",
+  "settings.hotkeys": "Горячие клавиши",
+  "about.text": "mail2one это локальный почтовый хаб: один интерфейс для своих ящиков, данные лежат на своём сервере.",
+  "about.version": "Версия",
+  "about.stack": "Сделано на",
+  "about.security": "Безопасность",
+  "about.security_text": "Секреты шифруются, письма удаляются только через Корзину, действия пишутся в журнал."
 }

@@ -15,14 +15,13 @@ import type {
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
+import { readPageSize } from '../../lib/preferences'
 import { ReadingPane } from './ReadingPane'
 import { ComposeDialog } from './ComposeDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
 import './styles.css'
-
-const PAGE_SIZE = 50
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
@@ -49,6 +48,7 @@ export function MailPage() {
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
+  const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
@@ -90,18 +90,18 @@ export function MailPage() {
     try {
       let result
       if (target.kind === 'folder') {
-        result = await api.messages(target.id, beforeId, PAGE_SIZE)
+        result = await api.messages(target.id, beforeId, pageSize)
       } else if (target.kind === 'label') {
-        result = await api.labelMessages(target.id, beforeId, PAGE_SIZE)
+        result = await api.labelMessages(target.id, beforeId, pageSize)
       } else {
-        result = await api.virtualMessages(target.id, beforeId, PAGE_SIZE)
+        result = await api.virtualMessages(target.id, beforeId, pageSize)
       }
       setMessages((previous) => (beforeId > 0 ? [...previous, ...result.messages] : result.messages))
-      setHasMore(result.messages.length === PAGE_SIZE)
+      setHasMore(result.messages.length === pageSize)
     } finally {
       setLoadingList(false)
     }
-  }, [])
+  }, [pageSize])
 
   useEffect(() => {
     let alive = true
@@ -643,6 +643,10 @@ export function MailPage() {
           onLabelsChanged={() => void loadLabels()}
           onVirtualChanged={() => void loadVirtual()}
           onAccountsChanged={() => void loadFolders()}
+          onPageSizeChanged={(size) => {
+            setPageSize(size)
+            if (selection) void loadPage(selection, 0)
+          }}
         />
       ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}

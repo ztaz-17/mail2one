@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useAuth } from '../../app/AuthProvider'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
+import type { ThemeMode } from '../../theme'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Label, Settings, VirtualFolder } from '../../lib/api'
-import { readDensity, saveDensity } from '../../lib/preferences'
+import { readDensity, readPageSize, saveDensity, savePageSize } from '../../lib/preferences'
 import type { Density } from '../../lib/preferences'
 
 interface SettingsDialogProps {
@@ -16,9 +18,19 @@ interface SettingsDialogProps {
   onLabelsChanged: () => void
   onVirtualChanged: () => void
   onAccountsChanged: () => void
+  onPageSizeChanged: (size: number) => void
 }
 
 const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
+const ACCOUNT_COLORS = ['#1a73e8', '#188038', '#d93025', '#a142f4', '#e8710a', '#0d9488']
+const ACCOUNT_COLOR_KEYS: Record<string, string> = {
+  '#1a73e8': 'blue',
+  '#188038': 'green',
+  '#d93025': 'red',
+  '#a142f4': 'purple',
+  '#e8710a': 'orange',
+  '#0d9488': 'teal'
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
@@ -35,9 +47,11 @@ export function SettingsDialog({
   onMessage,
   onLabelsChanged,
   onVirtualChanged,
-  onAccountsChanged
+  onAccountsChanged,
+  onPageSizeChanged
 }: SettingsDialogProps) {
-  const { t } = useI18n()
+  const { t, locale, setLocale } = useI18n()
+  const { mode: themeMode, setMode: setThemeMode } = useTheme()
   const { logout } = useAuth()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [current, setCurrent] = useState('')
@@ -58,11 +72,13 @@ export function SettingsDialog({
   const [virtualBusy, setVirtualBusy] = useState(false)
   const [density, setDensity] = useState<Density>(readDensity)
   const [section, setSection] = useState('appearance')
+  const [pageSize, setPageSize] = useState(readPageSize)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
   const [accountName, setAccountName] = useState('')
   const [accountPassword, setAccountPassword] = useState('')
+  const [accountColor, setAccountColor] = useState(ACCOUNT_COLORS[0])
   const [imapHost, setImapHost] = useState('')
   const [imapPort, setImapPort] = useState('993')
   const [imapSecurity, setImapSecurity] = useState('ssl')
@@ -75,6 +91,12 @@ export function SettingsDialog({
     saveDensity(value)
   }
 
+  const changePageSize = (value: number) => {
+    setPageSize(value)
+    savePageSize(value)
+    onPageSizeChanged(value)
+  }
+
   const addAccount = async (event: React.FormEvent) => {
     event.preventDefault()
     if (accountBusy) return
@@ -83,6 +105,7 @@ export function SettingsDialog({
       await api.addAccount({
         email: accountEmail.trim(),
         name: accountName.trim(),
+        color: accountColor,
         imap: {
           host: imapHost.trim(),
           port: Number(imapPort) || 993,
@@ -102,6 +125,7 @@ export function SettingsDialog({
       setAccountEmail('')
       setAccountName('')
       setAccountPassword('')
+      setAccountColor(ACCOUNT_COLORS[0])
       setImapHost('')
       setSmtpHost('')
       onMessage(t('account.added'))
@@ -116,6 +140,16 @@ export function SettingsDialog({
       }
     } finally {
       setAccountBusy(false)
+    }
+  }
+
+  const changeAccountColor = async (account: Account, color: string) => {
+    try {
+      await api.updateAccount(account.id, { name: account.name, color })
+      onMessage(t('account.saved'))
+      onAccountsChanged()
+    } catch {
+      onMessage(t('common.error'))
     }
   }
 
@@ -279,7 +313,8 @@ export function SettingsDialog({
               ['accounts', 'settings.account'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
-              ['storage', 'settings.storage']
+              ['storage', 'settings.storage'],
+              ['about', 'settings.about']
             ] as const).map(([id, labelKey]) => (
               <button
                 key={id}
@@ -296,6 +331,18 @@ export function SettingsDialog({
         <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
           <div className="settings-row">
+            <span className="settings-label">{t('settings.theme')}</span>
+            <select
+              value={themeMode}
+              aria-label={t('settings.theme')}
+              onChange={(event) => setThemeMode(event.target.value as ThemeMode)}
+            >
+              <option value="light">{t('theme.light')}</option>
+              <option value="dark">{t('theme.dark')}</option>
+              <option value="system">{t('theme.system')}</option>
+            </select>
+          </div>
+          <div className="settings-row">
             <span className="settings-label">{t('settings.density')}</span>
             <select
               value={density}
@@ -305,6 +352,33 @@ export function SettingsDialog({
               <option value="normal">{t('density.normal')}</option>
               <option value="compact">{t('density.compact')}</option>
               <option value="spacious">{t('density.spacious')}</option>
+            </select>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('settings.page_size')}</span>
+            <select
+              value={pageSize}
+              aria-label={t('settings.page_size')}
+              onChange={(event) => changePageSize(Number(event.target.value))}
+            >
+              {[25, 50, 100, 200].map((size) => (
+                <option key={size} value={size}>{size}</option>
+              ))}
+            </select>
+          </div>
+          <div className="settings-row settings-hotkeys">
+            <span className="settings-label">{t('settings.hotkeys')}</span>
+            <span className="settings-value">j / k, u, s, Del, Esc, /</span>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('settings.language')}</span>
+            <select
+              value={locale}
+              aria-label={t('settings.language')}
+              onChange={(event) => setLocale(event.target.value === 'en' ? 'en' : 'ru')}
+            >
+              <option value="ru">Русский</option>
+              <option value="en">English</option>
             </select>
           </div>
         </section>
@@ -340,8 +414,18 @@ export function SettingsDialog({
           <ul className="label-settings-list">
             {accounts.map((account) => (
               <li className="label-settings-row" key={account.id}>
+                <span className="account-dot" style={{ background: account.color || 'var(--color-primary)' }} aria-hidden="true" />
                 <span className="label-settings-name">{account.email}</span>
                 <span className="label-settings-key">{account.name}</span>
+                <select
+                  value={account.color || ACCOUNT_COLORS[0]}
+                  aria-label={t('account.color')}
+                  onChange={(event) => void changeAccountColor(account, event.target.value)}
+                >
+                  {ACCOUNT_COLORS.map((color) => (
+                    <option key={color} value={color}>{t('color.' + ACCOUNT_COLOR_KEYS[color])}</option>
+                  ))}
+                </select>
                 <button
                   type="button"
                   className="icon-button"
@@ -359,6 +443,14 @@ export function SettingsDialog({
               <input placeholder={t('account.email')} value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} required />
               <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
               <input type="password" placeholder={t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} required />
+              <div className="account-form-row">
+                <span className="settings-label">{t('account.color')}</span>
+                <select value={accountColor} aria-label={t('account.color')} onChange={(event) => setAccountColor(event.target.value)}>
+                  {ACCOUNT_COLORS.map((color) => (
+                    <option key={color} value={color}>{t('color.' + ACCOUNT_COLOR_KEYS[color])}</option>
+                  ))}
+                </select>
+              </div>
               <div className="account-form-row">
                 <span className="settings-label">{t('account.imap')}</span>
                 <input placeholder={t('account.host')} value={imapHost} onChange={(event) => setImapHost(event.target.value)} required />
@@ -531,6 +623,23 @@ export function SettingsDialog({
             </div>
           </section>
         ) : null}
+
+        <section className="dialog-section" data-section="about">
+          <h3>{t('settings.about')}</h3>
+          <p className="dialog-hint">{t('about.text')}</p>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.version')}</span>
+            <span className="settings-value">0.2.0</span>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.stack')}</span>
+            <span className="settings-value">Go, SQLite, React</span>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.security')}</span>
+            <span className="settings-value">{t('about.security_text')}</span>
+          </div>
+        </section>
           </div>
         </div>
 

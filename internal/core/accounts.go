@@ -15,14 +15,32 @@ type AccountView struct {
 	ID    int64  `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	Color string `json:"color"`
 }
 
 // AccountInput данные для заведения ящика.
 type AccountInput struct {
 	Email string
 	Name  string
+	Color string
 	IMAP  contracts.ServerConfig
 	SMTP  contracts.ServerConfig
+}
+
+var accountPalette = []string{
+	"#1a73e8", "#188038", "#d93025", "#a142f4", "#e8710a", "#0d9488",
+}
+
+func validAccountColor(color string) bool {
+	if len(color) != 7 || color[0] != '#' {
+		return false
+	}
+	for _, char := range color[1:] {
+		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
+			return false
+		}
+	}
+	return true
 }
 
 // SetupAccount заводит первый ящик. Вызывается только в режиме setup,
@@ -57,6 +75,7 @@ func (s *Service) SetupAccount(ctx context.Context, masterPassword string, in Ac
 	id, err := s.st.InsertAccount(ctx, store.Account{
 		Email:        in.Email,
 		Name:         in.Name,
+		Color:        accountPalette[0],
 		IMAPHost:     in.IMAP.Host,
 		IMAPPort:     in.IMAP.Port,
 		IMAPSecurity: in.IMAP.Security,
@@ -112,6 +131,10 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 	}
 	_ = session.Close()
 
+	color := in.Color
+	if !validAccountColor(color) {
+		color = accountPalette[len(accounts)%len(accountPalette)]
+	}
 	box, err := s.Box()
 	if err != nil {
 		return AccountView{}, err
@@ -125,7 +148,7 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 		return AccountView{}, err
 	}
 	id, err := s.st.InsertAccount(ctx, store.Account{
-		Email: in.Email, Name: in.Name,
+		Email: in.Email, Name: in.Name, Color: color,
 		IMAPHost: in.IMAP.Host, IMAPPort: in.IMAP.Port, IMAPSecurity: in.IMAP.Security,
 		IMAPUser: in.IMAP.User, IMAPSecret: imapSecret,
 		SMTPHost: in.SMTP.Host, SMTPPort: in.SMTP.Port, SMTPSecurity: in.SMTP.Security,
@@ -136,7 +159,31 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 	}
 	_ = s.addJournal(ctx, journalSystemKind, id, "Подключён ящик "+in.Email, "")
 	s.TriggerSync()
-	return AccountView{ID: id, Email: in.Email, Name: in.Name}, nil
+	return AccountView{ID: id, Email: in.Email, Name: in.Name, Color: color}, nil
+}
+
+// UpdateAccount меняет название и цвет ящика.
+func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color string) (AccountView, error) {
+	account, err := s.st.GetAccount(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return AccountView{}, ErrNotFound
+		}
+		return AccountView{}, err
+	}
+	if strings.TrimSpace(name) == "" {
+		name = account.Name
+	}
+	if !validAccountColor(color) {
+		color = account.Color
+	}
+	if color == "" {
+		color = accountPalette[0]
+	}
+	if err := s.st.UpdateAccount(ctx, id, strings.TrimSpace(name), color); err != nil {
+		return AccountView{}, err
+	}
+	return AccountView{ID: id, Email: account.Email, Name: strings.TrimSpace(name), Color: color}, nil
 }
 
 // DeleteAccount убирает ящик из хаба. В самом почтовом ящике ничего не меняется.
@@ -162,8 +209,12 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountView, error) {
 		return nil, err
 	}
 	out := make([]AccountView, 0, len(list))
-	for _, a := range list {
-		out = append(out, AccountView{ID: a.ID, Email: a.Email, Name: a.Name})
+	for index, a := range list {
+		color := a.Color
+		if !validAccountColor(color) {
+			color = accountPalette[index%len(accountPalette)]
+		}
+		out = append(out, AccountView{ID: a.ID, Email: a.Email, Name: a.Name, Color: color})
 	}
 	return out, nil
 }

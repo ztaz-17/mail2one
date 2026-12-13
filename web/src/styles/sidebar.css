@@ -366,12 +366,6 @@
   border-radius: 50%;
 }
 
-.account-color-0 { background: #188038; }
-.account-color-1 { background: #d93025; }
-.account-color-2 { background: #1a73e8; }
-.account-color-3 { background: #a142f4; }
-.account-color-4 { background: #e8710a; }
-.account-color-5 { background: #0d9488; }
 
 .account-count {
   display: inline-flex;

@@ -18,6 +18,7 @@ type accountServerRequest struct {
 type accountRequest struct {
 	Email string               `json:"email"`
 	Name  string               `json:"name"`
+	Color string               `json:"color"`
 	IMAP  accountServerRequest `json:"imap"`
 	SMTP  accountServerRequest `json:"smtp"`
 }
@@ -29,7 +30,7 @@ func (s *Server) handleAddAccount(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	account, err := s.core.AddAccount(r.Context(), core.AccountInput{
-		Email: req.Email, Name: req.Name,
+		Email: req.Email, Name: req.Name, Color: req.Color,
 		IMAP: contracts.ServerConfig{
 			Host: req.IMAP.Host, Port: req.IMAP.Port, Security: req.IMAP.Security,
 			User: req.IMAP.User, Secret: req.IMAP.Secret,
@@ -56,5 +57,28 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) err
 		return err
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+type accountUpdateRequest struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
+}
+
+// handleUpdateAccount меняет название и цвет ящика.
+func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id ящика")
+	}
+	var req accountUpdateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	account, err := s.core.UpdateAccount(r.Context(), id, req.Name, req.Color)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, account)
 	return nil
 }

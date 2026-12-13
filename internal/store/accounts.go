@@ -13,6 +13,7 @@ type Account struct {
 	ID           int64
 	Email        string
 	Name         string
+	Color        string
 	IMAPHost     string
 	IMAPPort     int
 	IMAPSecurity string
@@ -31,10 +32,10 @@ func (s *Store) InsertAccount(ctx context.Context, a Account) (int64, error) {
 	var id int64
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `
-INSERT INTO accounts(email, name, imap_host, imap_port, imap_security, imap_user, imap_secret,
+INSERT INTO accounts(email, name, color, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			a.Email, a.Name, a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.Email, a.Name, a.Color, a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
 			a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SMTPUser, a.SMTPSecret, time.Now().Unix())
 		if err != nil {
 			return fmt.Errorf("store: ящик: %w", err)
@@ -51,7 +52,7 @@ VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // ListAccounts отдаёт все ящики.
 func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT id, email, name, imap_host, imap_port, imap_security, imap_user, imap_secret,
+SELECT id, email, name, color, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at
 FROM accounts ORDER BY id`)
 	if err != nil {
@@ -62,7 +63,7 @@ FROM accounts ORDER BY id`)
 	for rows.Next() {
 		var a Account
 		var created int64
-		if err := rows.Scan(&a.ID, &a.Email, &a.Name, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
+		if err := rows.Scan(&a.ID, &a.Email, &a.Name, &a.Color, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
 			&a.IMAPUser, &a.IMAPSecret, &a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity,
 			&a.SMTPUser, &a.SMTPSecret, &created); err != nil {
 			return nil, fmt.Errorf("store: чтение ящика: %w", err)
@@ -78,9 +79,9 @@ func (s *Store) GetAccount(ctx context.Context, id int64) (Account, error) {
 	var a Account
 	var created int64
 	err := s.read.QueryRowContext(ctx, `
-SELECT id, email, name, imap_host, imap_port, imap_security, imap_user, imap_secret,
+SELECT id, email, name, color, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at
-FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.IMAPHost, &a.IMAPPort,
+FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.Color, &a.IMAPHost, &a.IMAPPort,
 		&a.IMAPSecurity, &a.IMAPUser, &a.IMAPSecret, &a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity,
 		&a.SMTPUser, &a.SMTPSecret, &created)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -91,6 +92,20 @@ FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.IMAPHost, &a.
 	}
 	a.CreatedAt = time.Unix(created, 0)
 	return a, nil
+}
+
+// UpdateAccount обновляет название и цвет ящика.
+func (s *Store) UpdateAccount(ctx context.Context, id int64, name, color string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE accounts SET name = ?, color = ? WHERE id = ?", name, color, id)
+		if err != nil {
+			return fmt.Errorf("store: ящик: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 // UpdateAccountSecrets перезаписывает зашифрованные секреты ящика.

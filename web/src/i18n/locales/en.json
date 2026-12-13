@@ -208,5 +208,17 @@
   "color.purple": "Purple",
   "color.teal": "Teal",
   "color.yellow": "Yellow",
-  "color.pink": "Pink"
+  "color.pink": "Pink",
+  "settings.theme": "Theme",
+  "settings.page_size": "Messages per page",
+  "settings.language": "Language",
+  "account.color": "Color",
+  "account.saved": "Saved",
+  "settings.about": "About",
+  "settings.hotkeys": "Hotkeys",
+  "about.text": "mail2one is a local mail hub: one interface for your mailboxes, your data stays on your server.",
+  "about.version": "Version",
+  "about.stack": "Built with",
+  "about.security": "Security",
+  "about.security_text": "Secrets are encrypted, mail is deleted only through Trash, everything is journaled."
 }

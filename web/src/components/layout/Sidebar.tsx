@@ -35,6 +35,7 @@ interface SidebarProps {
   onSelectVirtual: (virtualId: string) => void
   onOpenSettings: () => void
   onOpenJournal: () => void
+  onOpenRules: () => void
   onLogout: () => void
 }
 
@@ -66,6 +67,7 @@ export function Sidebar({
   onSelectVirtual,
   onOpenSettings,
   onOpenJournal,
+  onOpenRules,
   onLogout
 }: SidebarProps) {
   const { t, locale, setLocale } = useI18n()
@@ -179,6 +181,10 @@ export function Sidebar({
         <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
           <Icon name="journal" size={16} />
           <span>{t('actions.journal')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={onOpenRules} title={t('actions.rules')}>
+          <Icon name="filter" size={16} />
+          <span>{t('actions.rules')}</span>
         </button>
         <button type="button" className="sidebar-action" onClick={onLogout} title={t('actions.logout')}>
           <Icon name="logout" size={16} />

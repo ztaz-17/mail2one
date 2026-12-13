@@ -26,7 +26,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "3"
+const schemaVersion = "5"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -124,6 +124,36 @@ CREATE TABLE IF NOT EXISTS virtual_folders (
 	rules TEXT NOT NULL,
 	created_at INTEGER NOT NULL
 );
+
+CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
+	message_id UNINDEXED,
+	subject,
+	body,
+	from_name,
+	from_addr,
+	tokenize = 'unicode61'
+);
+
+CREATE TABLE IF NOT EXISTS rules (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	name TEXT NOT NULL,
+	enabled INTEGER NOT NULL DEFAULT 1,
+	account_id INTEGER NOT NULL DEFAULT 0,
+	stop INTEGER NOT NULL DEFAULT 0,
+	conditions TEXT NOT NULL,
+	actions TEXT NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS rule_runs (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	rule_id INTEGER NOT NULL REFERENCES rules(id) ON DELETE CASCADE,
+	message_id INTEGER NOT NULL,
+	applied_at INTEGER NOT NULL,
+	UNIQUE(rule_id, message_id)
+);
+
+CREATE INDEX IF NOT EXISTS rule_runs_rule_idx ON rule_runs(rule_id, message_id);
 
 CREATE TABLE IF NOT EXISTS journal (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

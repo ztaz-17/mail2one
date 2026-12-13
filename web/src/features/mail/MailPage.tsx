@@ -19,6 +19,7 @@ import { ReadingPane } from './ReadingPane'
 import { ComposeDialog } from './ComposeDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
+import { RulesDialog } from './RulesDialog'
 import './styles.css'
 
 const PAGE_SIZE = 50
@@ -46,11 +47,13 @@ export function MailPage() {
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
   const [query, setQuery] = useState('')
+  const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [journalOpen, setJournalOpen] = useState(false)
+  const [rulesOpen, setRulesOpen] = useState(false)
   const [toast, setToast] = useState('')
 
   const showToast = useCallback((message: string) => setToast(message), [])
@@ -181,6 +184,29 @@ export function MailPage() {
   }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
 
   useEffect(() => {
+    const needle = query.trim()
+    if (needle.length < 2) {
+      setSearchResults(null)
+      return
+    }
+    let alive = true
+    const timer = window.setTimeout(() => {
+      api
+        .search(needle, 50)
+        .then((result) => {
+          if (alive) setSearchResults(result.messages)
+        })
+        .catch(() => {
+          if (alive) showToast(t('common.error'))
+        })
+    }, 300)
+    return () => {
+      alive = false
+      window.clearTimeout(timer)
+    }
+  }, [query, showToast, t])
+
+  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 4000)
     return () => window.clearTimeout(timer)
@@ -215,6 +241,9 @@ export function MailPage() {
       showToast(t('common.error'))
     }
     void loadFolders()
+    if (searching) {
+      void refreshSearch()
+    }
     if (selection?.kind === 'label') {
       void loadPage(selection, 0)
     }
@@ -261,6 +290,7 @@ export function MailPage() {
       setSync((previous) => ({ ...previous, running: true }))
       await loadFolders()
       if (selection) await loadPage(selection, 0)
+      if (searching) await refreshSearch()
     } catch {
       showToast(t('common.error'))
     }
@@ -279,22 +309,28 @@ export function MailPage() {
       setSync((previous) => ({ ...previous, running: true }))
       await loadFolders()
       if (selection) await loadPage(selection, 0)
+      if (searching) await refreshSearch()
     } catch {
       showToast(t('common.error'))
     }
   }
 
-  const visibleMessages = useMemo(() => {
-    const needle = query.trim().toLowerCase()
-    if (!needle) return messages
-    return messages.filter((message) =>
-      [message.subject, message.from_name, message.from_addr, message.snippet].some((value) =>
-        (value || '').toLowerCase().includes(needle)
-      )
-    )
-  }, [messages, query])
+  const displayedMessages = searchResults ?? messages
+  const searching = searchResults !== null
+
+  const refreshSearch = async () => {
+    const needle = query.trim()
+    if (needle.length < 2) return
+    try {
+      const result = await api.search(needle, 50)
+      setSearchResults(result.messages)
+    } catch {
+      // список поиска обновится следующим запросом
+    }
+  }
 
   const title = useMemo(() => {
+    if (searching) return t('search.results') + ': ' + query.trim()
     if (!selection) return t('common.loading')
     if (selection.kind === 'label') {
       return labels.find((label) => label.id === selection.id)?.name ?? t('labels.title')
@@ -310,7 +346,7 @@ export function MailPage() {
     const roleLabel = t(key)
     const folderLabel = roleLabel === key ? folder.name : roleLabel
     return folder.account_email ? `${folderLabel} · ${folder.account_email}` : folderLabel
-  }, [selection, labels, virtualFolders, folders, t])
+  }, [selection, labels, virtualFolders, folders, searching, query, t])
 
   const account = accounts[0]
 
@@ -325,11 +361,24 @@ export function MailPage() {
           activeFolderId={selection?.kind === 'folder' ? selection.id : null}
           activeLabelId={selection?.kind === 'label' ? selection.id : null}
           activeVirtualId={selection?.kind === 'virtual' ? selection.id : null}
-          onSelectFolder={(id) => setSelection({ kind: 'folder', id })}
-          onSelectLabel={(id) => setSelection({ kind: 'label', id })}
-          onSelectVirtual={(id) => setSelection({ kind: 'virtual', id })}
+          onSelectFolder={(id) => {
+            setQuery('')
+            setSearchResults(null)
+            setSelection({ kind: 'folder', id })
+          }}
+          onSelectLabel={(id) => {
+            setQuery('')
+            setSearchResults(null)
+            setSelection({ kind: 'label', id })
+          }}
+          onSelectVirtual={(id) => {
+            setQuery('')
+            setSearchResults(null)
+            setSelection({ kind: 'virtual', id })
+          }}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
+          onOpenRules={() => setRulesOpen(true)}
           onLogout={() => void logout()}
         />
       }
@@ -348,12 +397,12 @@ export function MailPage() {
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '')}>
         <MessageList
           title={title}
-          messages={visibleMessages}
+          messages={displayedMessages}
           selectedId={selectedId}
           loading={loadingList}
-          hasMore={hasMore && !query}
-          emptyTitle={t('list.empty.title')}
-          emptyHint={t('list.empty.hint')}
+          hasMore={hasMore && !searching}
+          emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
+          emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
           onSelect={setSelectedId}
           onLoadMore={loadMore}
         />
@@ -393,6 +442,15 @@ export function MailPage() {
         />
       ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}
+      {rulesOpen ? (
+        <RulesDialog
+          accounts={accounts}
+          labels={labels}
+          folders={folders}
+          onClose={() => setRulesOpen(false)}
+          onMessage={showToast}
+        />
+      ) : null}
       {toast ? <div className="toast" role="status">{toast}</div> : null}
     </AppShell>
   )

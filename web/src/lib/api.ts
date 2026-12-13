@@ -141,6 +141,41 @@ export interface Settings {
   db_size: number
 }
 
+export interface RuleConditions {
+  from: string
+  subject: string
+  text: string
+  has_attach?: boolean | null
+}
+
+export interface RuleAction {
+  type: string
+  label_id?: number
+  folder_id?: number
+}
+
+export interface Rule {
+  id: number
+  name: string
+  enabled: boolean
+  account_id: number
+  stop: boolean
+  conditions: RuleConditions
+  actions: RuleAction[]
+}
+
+export interface RulePreview {
+  matches: number
+  samples: MessageSummary[]
+}
+
+export interface RuleApplyResult {
+  matched: number
+  applied: number
+  failed: number
+  errors: string[] | null
+}
+
 export interface VirtualRules {
   scope: string
   unread: boolean
@@ -192,6 +227,20 @@ export const api = {
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
+  search: (query: string, limit = 50) =>
+    request<{ messages: MessageSummary[] }>(
+      `/search?q=${encodeURIComponent(query)}&limit=${limit}`
+    ),
+  rules: () => request<{ rules: Rule[] }>('/rules'),
+  createRule: (payload: Record<string, unknown>) =>
+    request<Rule>('/rules', { method: 'POST', body: JSON.stringify(payload) }),
+  updateRule: (id: number, payload: Record<string, unknown>) =>
+    request<Rule>(`/rules/${id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+  deleteRule: (id: number) => request<{ ok: boolean }>(`/rules/${id}`, { method: 'DELETE' }),
+  setRuleEnabled: (id: number, enabled: boolean) =>
+    request<{ ok: boolean }>(`/rules/${id}`, { method: 'PATCH', body: JSON.stringify({ enabled }) }),
+  previewRule: (id: number) => request<RulePreview>(`/rules/${id}/preview`),
+  applyRule: (id: number) => request<RuleApplyResult>(`/rules/${id}/apply`, { method: 'POST' }),
   virtualFolders: () => request<{ virtual: VirtualFolder[] }>('/virtual'),
   createVirtualFolder: (payload: Record<string, unknown>) =>
     request<VirtualFolder>('/virtual', { method: 'POST', body: JSON.stringify(payload) }),

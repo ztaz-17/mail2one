@@ -113,6 +113,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
 	case errors.Is(err, core.ErrNotFound):
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
+	case errors.Is(err, core.ErrInvalidRule):
+		writeError(w, http.StatusBadRequest, "rule.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidQuery):
 		writeError(w, http.StatusBadRequest, "virtual.invalid", err.Error())
 	case errors.Is(err, core.ErrBuiltinQuery):

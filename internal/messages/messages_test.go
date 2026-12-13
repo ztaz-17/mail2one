@@ -34,7 +34,7 @@ func TestParsePlainMessage(t *testing.T) {
 }
 
 func TestParseForIndex(t *testing.T) {
-	snippet, hasAttach, err := ParseForIndex([]byte(sampleRaw))
+	snippet, fullText, hasAttach, err := ParseForIndex([]byte(sampleRaw))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,5 +43,8 @@ func TestParseForIndex(t *testing.T) {
 	}
 	if !strings.Contains(snippet, "тестовое письмо") {
 		t.Fatalf("сниппет %q", snippet)
+	}
+	if !strings.Contains(fullText, "Это тестовое письмо") {
+		t.Fatalf("полный текст %q", fullText)
 	}
 }

@@ -14,6 +14,7 @@ import (
 // и суточный бэкап. Останавливается по отмене контекста.
 func (s *Service) StartBackground(ctx context.Context) {
 	go func() {
+		s.backfillSearch(ctx)
 		s.runSync(ctx)
 		if _, err := s.Backup(ctx); err != nil {
 			s.log.Error("первый бэкап", "error", err)
@@ -97,6 +98,8 @@ func (s *Service) runSync(ctx context.Context) {
 		}
 	}
 	s.trimJournal(ctx)
+	// Новые письма сразу проходят через включённые правила.
+	s.ApplyEnabledRules(ctx)
 }
 
 func (s *Service) syncAccount(ctx context.Context, account store.Account) error {
@@ -247,12 +250,19 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			if !ok {
 				continue
 			}
-			snippet, hasAttach, perr := messages.ParseForIndex(raw.Raw)
+			snippet, bodyText, hasAttach, perr := messages.ParseForIndex(raw.Raw)
 			if perr != nil {
 				s.log.Warn("разбор письма для списка", "uid", raw.UID, "error", perr)
 			}
 			if err := s.st.SetBody(ctx, msg.ID, raw.Raw, snippet, hasAttach); err != nil {
 				return err
+			}
+			if perr == nil {
+				if meta, merr := s.st.GetMessage(ctx, msg.ID); merr == nil {
+					if err := s.st.IndexMessage(ctx, meta.ID, meta.Subject, bodyText, meta.FromName, meta.FromAddr); err != nil {
+						s.log.Warn("индекс письма", "message_id", meta.ID, "error", err)
+					}
+				}
 			}
 		}
 	}

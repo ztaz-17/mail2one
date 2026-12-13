@@ -110,31 +110,35 @@ func Parse(raw []byte) (*Parsed, error) {
 	return out, nil
 }
 
-// ParseForIndex быстро достаёт сниппет и признак вложения, не держа
-// содержимое вложений в памяти. Нужен при первичной загрузке ящика.
-func ParseForIndex(raw []byte) (snippet string, hasAttach bool, err error) {
+// ParseForIndex быстро достаёт сниппет, полный текст для поиска и признак
+// вложения, не держа содержимое вложений в памяти.
+func ParseForIndex(raw []byte) (snippet string, bodyText string, hasAttach bool, err error) {
 	mr, err := mail.CreateReader(bytes.NewReader(raw))
 	if err != nil {
-		return "", false, fmt.Errorf("messages: разбор письма: %w", err)
+		return "", "", false, fmt.Errorf("messages: разбор письма: %w", err)
 	}
 	defer mr.Close()
 
-	var text string
+	var text, htmlBody string
 	for {
 		part, rerr := mr.NextPart()
 		if rerr == io.EOF {
 			break
 		}
 		if rerr != nil && !gem.IsUnknownCharset(rerr) {
-			return "", false, fmt.Errorf("messages: часть письма: %w", rerr)
+			return "", "", false, fmt.Errorf("messages: часть письма: %w", rerr)
 		}
 		ctype := contentTypeOf(part.Header)
 		switch part.Header.(type) {
 		case *mail.InlineHeader:
-			if strings.HasPrefix(ctype, "text/plain") && text == "" {
+			switch {
+			case strings.HasPrefix(ctype, "text/plain") && text == "":
 				body, _ := io.ReadAll(part.Body)
 				text = normalizeText(string(body))
-			} else {
+			case strings.HasPrefix(ctype, "text/html") && htmlBody == "":
+				body, _ := io.ReadAll(part.Body)
+				htmlBody = string(body)
+			default:
 				if strings.HasPrefix(ctype, "image/") {
 					hasAttach = true
 				}
@@ -145,7 +149,11 @@ func ParseForIndex(raw []byte) (snippet string, hasAttach bool, err error) {
 			_, _ = io.Copy(io.Discard, part.Body)
 		}
 	}
-	return cut(collapseSpace(text), 200), hasAttach, nil
+	full := text
+	if strings.TrimSpace(full) == "" {
+		full = stripTags(htmlBody)
+	}
+	return cut(collapseSpace(text), 200), cut(full, 200000), hasAttach, nil
 }
 
 func (p *Parsed) addAttachment(header interface {

@@ -74,6 +74,9 @@ VALUES(?, ?, ?, ?, ?, 0)`, f.AccountID, f.Name, f.Delimiter, f.Role, f.UIDValidi
 			return fmt.Errorf("store: папка: %w", err)
 		}
 		if oldValidity != 0 && f.UIDValidity != 0 && oldValidity != f.UIDValidity {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM messages_fts WHERE CAST(message_id AS INTEGER) IN (SELECT id FROM messages WHERE folder_id = ?)`, id); err != nil {
+				return fmt.Errorf("store: сброс индекса папки: %w", err)
+			}
 			if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE folder_id = ?", id); err != nil {
 				return fmt.Errorf("store: сброс папки: %w", err)
 			}
@@ -347,6 +350,9 @@ func boolInt(v bool) int {
 // DeleteMessage удаляет письмо из локальной копии. Тело уходит каскадом.
 func (s *Store) DeleteMessage(ctx context.Context, id int64) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM messages_fts WHERE message_id = ?", id); err != nil {
+			return fmt.Errorf("store: удаление из индекса: %w", err)
+		}
 		if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", id); err != nil {
 			return fmt.Errorf("store: удаление письма: %w", err)
 		}

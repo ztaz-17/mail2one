@@ -1,0 +1,433 @@
+import { useCallback, useEffect, useState } from 'react'
+import { Icon } from '../../components/icons'
+import { useI18n } from '../../i18n'
+import { api } from '../../lib/api'
+import type { Account, Folder, Label, Rule, RulePreview } from '../../lib/api'
+
+interface RulesDialogProps {
+  accounts: Account[]
+  labels: Label[]
+  folders: Folder[]
+  onClose: () => void
+  onMessage: (message: string) => void
+}
+
+interface Draft {
+  id?: number
+  name: string
+  enabled: boolean
+  accountID: number
+  stop: boolean
+  from: string
+  subject: string
+  text: string
+  attach: string // any | yes | no
+  actions: Array<{ type: string; label_id: number; folder_id: number }>
+}
+
+const ACTION_TYPES = [
+  'label_add',
+  'label_remove',
+  'move',
+  'trash',
+  'mark_read',
+  'mark_unread',
+  'star',
+  'unstar'
+]
+
+function emptyDraft(): Draft {
+  return {
+    name: '',
+    enabled: false,
+    accountID: 0,
+    stop: false,
+    from: '',
+    subject: '',
+    text: '',
+    attach: 'any',
+    actions: [{ type: 'mark_read', label_id: 0, folder_id: 0 }]
+  }
+}
+
+function draftFromRule(rule: Rule): Draft {
+  return {
+    id: rule.id,
+    name: rule.name,
+    enabled: rule.enabled,
+    accountID: rule.account_id,
+    stop: rule.stop,
+    from: rule.conditions.from,
+    subject: rule.conditions.subject,
+    text: rule.conditions.text,
+    attach: rule.conditions.has_attach == null ? 'any' : rule.conditions.has_attach ? 'yes' : 'no',
+    actions: rule.actions.map((action) => ({
+      type: action.type,
+      label_id: action.label_id ?? 0,
+      folder_id: action.folder_id ?? 0
+    }))
+  }
+}
+
+/** Правила: список, редактор, предпросмотр и запуск по локальной копии. */
+export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: RulesDialogProps) {
+  const { t } = useI18n()
+  const [rules, setRules] = useState<Rule[]>([])
+  const [loading, setLoading] = useState(true)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [preview, setPreview] = useState<{ id: number; data: RulePreview } | null>(null)
+  const [busy, setBusy] = useState(false)
+
+  const load = useCallback(async () => {
+    setLoading(true)
+    try {
+      const result = await api.rules()
+      setRules(result.rules)
+    } catch {
+      onMessage(t('common.error'))
+    } finally {
+      setLoading(false)
+    }
+  }, [onMessage, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const folderName = (folderID: number): string => {
+    const folder = folders.find((item) => item.id === folderID)
+    if (!folder) return '?'
+    return folder.account_email ? folder.account_email + ': ' + folder.name : folder.name
+  }
+
+  const labelName = (labelID: number): string => labels.find((item) => item.id === labelID)?.name ?? '?'
+
+  const actionLabel = (action: Rule['actions'][number]): string => {
+    let base = t('rules.action.' + action.type)
+    if (base === 'rules.action.' + action.type) base = action.type
+    if (action.type === 'label_add' || action.type === 'label_remove') base += ': ' + labelName(action.label_id ?? 0)
+    if (action.type === 'move') base += ': ' + folderName(action.folder_id ?? 0)
+    return base
+  }
+
+  const conditionSummary = (rule: Rule): string => {
+    const parts: string[] = []
+    if (rule.account_id > 0) {
+      const account = accounts.find((item) => item.id === rule.account_id)
+      if (account) parts.push(account.email)
+    }
+    if (rule.conditions.from) parts.push(t('rules.from') + ': ' + rule.conditions.from)
+    if (rule.conditions.subject) parts.push(t('rules.subject') + ': ' + rule.conditions.subject)
+    if (rule.conditions.text) parts.push(t('rules.text') + ': ' + rule.conditions.text)
+    if (rule.conditions.has_attach != null) {
+      parts.push(t('rules.has_attach') + ': ' + (rule.conditions.has_attach ? t('rules.yes') : t('rules.no')))
+    }
+    return parts.length > 0 ? parts.join(' · ') : t('rules.none_conditions')
+  }
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (!draft || busy) return
+    if (!draft.name.trim()) return
+    if (draft.actions.length === 0) {
+      onMessage(t('rules.empty_actions'))
+      return
+    }
+    setBusy(true)
+    const payload = {
+      name: draft.name.trim(),
+      enabled: draft.enabled,
+      account_id: draft.accountID,
+      stop: draft.stop,
+      conditions: {
+        from: draft.from.trim(),
+        subject: draft.subject.trim(),
+        text: draft.text.trim(),
+        has_attach: draft.attach === 'any' ? null : draft.attach === 'yes'
+      },
+      actions: draft.actions.map((action) => ({
+        type: action.type,
+        label_id: action.type.startsWith('label_') ? action.label_id : 0,
+        folder_id: action.type === 'move' ? action.folder_id : 0
+      }))
+    }
+    try {
+      if (draft.id) {
+        await api.updateRule(draft.id, payload)
+        onMessage(t('rules.saved'))
+      } else {
+        await api.createRule(payload)
+        onMessage(t('rules.created'))
+      }
+      setDraft(null)
+      setPreview(null)
+      await load()
+    } catch {
+      onMessage(t('common.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const toggle = async (rule: Rule, enabled: boolean) => {
+    try {
+      await api.setRuleEnabled(rule.id, enabled)
+      setRules((current) => current.map((item) => (item.id === rule.id ? { ...item, enabled } : item)))
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const remove = async (rule: Rule) => {
+    if (!window.confirm(t('rules.delete') + ': ' + rule.name + '?')) return
+    try {
+      await api.deleteRule(rule.id)
+      onMessage(t('rules.deleted'))
+      setPreview(null)
+      await load()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const showPreview = async (rule: Rule) => {
+    try {
+      const data = await api.previewRule(rule.id)
+      setPreview({ id: rule.id, data })
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const apply = async (rule: Rule) => {
+    if (!window.confirm(t('rules.confirm_apply'))) return
+    try {
+      const result = await api.applyRule(rule.id)
+      onMessage(t('rules.applied', { count: result.applied }))
+      setPreview(null)
+      await load()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const updateAction = (index: number, patch: Partial<Draft['actions'][number]>) => {
+    setDraft((current) => {
+      if (!current) return current
+      const actions = current.actions.map((item, i) => (i === index ? { ...item, ...patch } : item))
+      return { ...current, actions }
+    })
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <div className="dialog rules-dialog">
+        <header className="dialog-head">
+          <h2>{draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title')}</h2>
+          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+
+        {draft ? (
+          <form className="rule-form" onSubmit={save}>
+            <label className="field">
+              <span>{t('rules.name')}</span>
+              <input
+                value={draft.name}
+                onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                required
+              />
+            </label>
+            <div className="rule-inline">
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={draft.enabled}
+                  onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })}
+                />
+                {t('rules.enabled')}
+              </label>
+              <label className="check-row">
+                <input
+                  type="checkbox"
+                  checked={draft.stop}
+                  onChange={(event) => setDraft({ ...draft, stop: event.target.checked })}
+                />
+                {t('rules.stop')}
+              </label>
+              <select
+                value={draft.accountID}
+                aria-label={t('rules.account')}
+                onChange={(event) => setDraft({ ...draft, accountID: Number(event.target.value) })}
+              >
+                <option value={0}>{t('rules.all_accounts')}</option>
+                {accounts.map((account) => (
+                  <option key={account.id} value={account.id}>{account.email}</option>
+                ))}
+              </select>
+            </div>
+
+            <fieldset className="rule-fields">
+              <legend>{t('rules.conditions')}</legend>
+              <div className="rule-inline">
+                <input
+                  placeholder={t('rules.from')}
+                  value={draft.from}
+                  onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+                />
+                <input
+                  placeholder={t('rules.subject')}
+                  value={draft.subject}
+                  onChange={(event) => setDraft({ ...draft, subject: event.target.value })}
+                />
+                <input
+                  placeholder={t('rules.text')}
+                  value={draft.text}
+                  onChange={(event) => setDraft({ ...draft, text: event.target.value })}
+                />
+                <select
+                  value={draft.attach}
+                  aria-label={t('rules.has_attach')}
+                  onChange={(event) => setDraft({ ...draft, attach: event.target.value })}
+                >
+                  <option value="any">{t('rules.any')}</option>
+                  <option value="yes">{t('rules.yes')}</option>
+                  <option value="no">{t('rules.no')}</option>
+                </select>
+              </div>
+            </fieldset>
+
+            <fieldset className="rule-fields">
+              <legend>{t('rules.actions')}</legend>
+              {draft.actions.map((action, index) => (
+                <div className="rule-action-row" key={index}>
+                  <select
+                    value={action.type}
+                    onChange={(event) => updateAction(index, {
+                      type: event.target.value,
+                      label_id: event.target.value.startsWith('label_') ? action.label_id : 0,
+                      folder_id: event.target.value === 'move' ? action.folder_id : 0
+                    })}
+                  >
+                    {ACTION_TYPES.map((type) => (
+                      <option key={type} value={type}>{t('rules.action.' + type)}</option>
+                    ))}
+                  </select>
+                  {action.type.startsWith('label_') ? (
+                    <select
+                      value={action.label_id}
+                      onChange={(event) => updateAction(index, { label_id: Number(event.target.value) })}
+                    >
+                      <option value={0}>—</option>
+                      {labels.map((label) => (
+                        <option key={label.id} value={label.id}>{label.name}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {action.type === 'move' ? (
+                    <select
+                      value={action.folder_id}
+                      onChange={(event) => updateAction(index, { folder_id: Number(event.target.value) })}
+                    >
+                      <option value={0}>—</option>
+                      {folders.map((folder) => (
+                        <option key={folder.id} value={folder.id}>{folderName(folder.id)}</option>
+                      ))}
+                    </select>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t('rules.remove_action')}
+                    onClick={() => setDraft({
+                      ...draft,
+                      actions: draft.actions.filter((_, i) => i !== index)
+                    })}
+                  >
+                    <Icon name="x" size={14} />
+                  </button>
+                </div>
+              ))}
+              <button
+                type="button"
+                className="ghost-button"
+                onClick={() => setDraft({
+                  ...draft,
+                  actions: [...draft.actions, { type: 'mark_read', label_id: 0, folder_id: 0 }]
+                })}
+              >
+                {t('rules.add_action')}
+              </button>
+            </fieldset>
+
+            <footer className="dialog-foot">
+              <button type="button" className="ghost-button" onClick={() => setDraft(null)}>
+                {t('rules.cancel')}
+              </button>
+              <button type="submit" className="primary-button" disabled={busy}>
+                {busy ? t('common.loading') : t('rules.save')}
+              </button>
+            </footer>
+          </form>
+        ) : (
+          <>
+            <div className="rules-toolbar">
+              <button type="button" className="primary-button" onClick={() => setDraft(emptyDraft())}>
+                {t('rules.create')}
+              </button>
+            </div>
+            {loading ? <p className="dialog-hint">{t('common.loading')}</p> : null}
+            {!loading && rules.length === 0 ? <p className="dialog-hint">{t('rules.no_rules')}</p> : null}
+            <ul className="rules-list">
+              {rules.map((rule) => (
+                <li className="rule-row" key={rule.id}>
+                  <div className="rule-row-head">
+                    <label className="check-row">
+                      <input
+                        type="checkbox"
+                        checked={rule.enabled}
+                        onChange={(event) => void toggle(rule, event.target.checked)}
+                      />
+                      <strong>{rule.name}</strong>
+                    </label>
+                    <div className="rule-row-actions">
+                      <button type="button" className="ghost-button" onClick={() => void showPreview(rule)}>
+                        {t('rules.preview')}
+                      </button>
+                      <button type="button" className="ghost-button" onClick={() => setDraft(draftFromRule(rule))}>
+                        {t('rules.edit')}
+                      </button>
+                      <button type="button" className="icon-button" aria-label={t('rules.delete')} onClick={() => void remove(rule)}>
+                        <Icon name="trash" size={15} />
+                      </button>
+                    </div>
+                  </div>
+                  <div className="rule-row-summary">{conditionSummary(rule)}</div>
+                  <div className="rule-row-summary">
+                    {rule.actions.map((action) => actionLabel(action)).join(' · ')}
+                  </div>
+                  {preview && preview.id === rule.id ? (
+                    <div className="rule-preview">
+                      <p className="dialog-hint">{t('rules.matches', { count: preview.data.matches })}</p>
+                      <ul className="rule-preview-list">
+                        {preview.data.samples.slice(0, 5).map((sample) => (
+                          <li key={sample.id}>{sample.subject || t('list.no_subject')}</li>
+                        ))}
+                      </ul>
+                      <button type="button" className="primary-button" onClick={() => void apply(rule)}>
+                        {t('rules.apply')}
+                      </button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

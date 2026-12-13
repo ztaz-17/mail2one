@@ -811,3 +811,9 @@
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-medium);
 }
+
+@media (max-width: 640px) {
+  .search-shortcut {
+    display: none;
+  }
+}

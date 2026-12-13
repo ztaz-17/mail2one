@@ -564,3 +564,38 @@
 .attachment-card:hover .attachment-card-dl {
   color: var(--color-primary);
 }
+
+/* На узком экране режимы чтения уходят на вторую строку тулбара. */
+@media (max-width: 640px) {
+  .reading-head {
+    padding: var(--spacing-md) var(--spacing-md) 0;
+  }
+
+  .reading-subject {
+    font-size: var(--font-size-xl);
+  }
+
+  .reading-toolbar {
+    gap: var(--spacing-2xs);
+  }
+
+  .reading-toolbar .segmented.reading-modes {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    margin-left: 0;
+  }
+
+  .reading-toolbar .segmented button {
+    padding: 0 var(--spacing-sm);
+    font-size: var(--font-size-xs);
+  }
+
+  .reading-toolbar-spacer {
+    display: none;
+  }
+
+  .reading-toolbar .icon-button {
+    width: 32px;
+    height: 32px;
+  }
+}

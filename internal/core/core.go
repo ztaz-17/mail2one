@@ -34,6 +34,8 @@ type MailSession interface {
 	// FetchEnvelopes открывает папку и отдаёт её состояние вместе с заголовками писем.
 	FetchEnvelopes(ctx context.Context, folder string) (contracts.FolderInfo, []contracts.Envelope, error)
 	FetchRaw(ctx context.Context, folder string, uids []uint32) ([]contracts.RawMessage, error)
+	// SetFlags добавляет и снимает пометки или keywords у одного письма.
+	SetFlags(ctx context.Context, folder string, uid uint32, add, remove []string) error
 	Close() error
 }
 

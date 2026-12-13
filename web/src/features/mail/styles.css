@@ -277,3 +277,84 @@
   padding: 0 var(--spacing-md);
   font-size: var(--font-size-sm);
 }
+
+/* Заголовок списка */
+.list-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  flex-shrink: 0;
+  padding: var(--spacing-lg) var(--spacing-lg) var(--spacing-sm);
+}
+
+.mail-title {
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-semibold);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-count {
+  font-size: var(--font-size-sm);
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Метки: палитра и мелкие элементы */
+.label-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  flex-shrink: 0;
+  border-radius: 50%;
+}
+
+.color-blue { background: #2b62d9; }
+.color-green { background: #1c9a65; }
+.color-orange { background: #d97706; }
+.color-red { background: #d63a4c; }
+.color-purple { background: #7b61ff; }
+.color-teal { background: #0d9488; }
+.color-yellow { background: #b7791f; }
+.color-pink { background: #db2777; }
+
+.mail-labels {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.mail-starred {
+  display: grid;
+  place-items: center;
+  color: var(--color-star);
+}
+
+.sidebar-hint {
+  margin: 0;
+  padding: 2px var(--spacing-sm);
+  font-size: var(--font-size-xs);
+  color: var(--color-text-faint);
+}
+
+.label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2xs);
+  padding: 1px var(--spacing-xs);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+}
+
+.label-chip-remove {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}

@@ -30,6 +30,13 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/sync", s.authRequired(s.wrap(s.handleSync)))
 	mux.HandleFunc("GET /api/v1/sync/status", s.authRequired(s.wrap(s.handleSyncStatus)))
 	mux.HandleFunc("GET /api/v1/journal", s.authRequired(s.wrap(s.handleJournal)))
+	mux.HandleFunc("GET /api/v1/labels", s.authRequired(s.wrap(s.handleLabels)))
+	mux.HandleFunc("POST /api/v1/labels", s.authRequired(s.wrap(s.handleCreateLabel)))
+	mux.HandleFunc("PATCH /api/v1/labels/{id}", s.authRequired(s.wrap(s.handleUpdateLabelColor)))
+	mux.HandleFunc("DELETE /api/v1/labels/{id}", s.authRequired(s.wrap(s.handleDeleteLabel)))
+	mux.HandleFunc("GET /api/v1/labels/{id}/messages", s.authRequired(s.wrap(s.handleLabelMessages)))
+	mux.HandleFunc("POST /api/v1/messages/{id}/flags", s.authRequired(s.wrap(s.handleMessageFlags)))
+	mux.HandleFunc("POST /api/v1/messages/{id}/labels", s.authRequired(s.wrap(s.handleMessageLabels)))
 	mux.HandleFunc("POST /api/v1/send", s.authRequired(s.wrap(s.handleSend)))
 }
 

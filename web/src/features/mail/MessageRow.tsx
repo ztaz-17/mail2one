@@ -15,12 +15,12 @@ function initials(name: string): string {
   return parts.slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
 }
 
-/** Строка настоящего письма из локальной копии. */
+/** Строка письма: отправитель, тема, начало текста, метки и звёздочка. */
 export function MessageRow({ message, selected, onSelect }: MessageRowProps) {
   const { t, locale } = useI18n()
   const fromName = message.from_name || message.from_addr || '—'
   const time = formatListDate(message.date, locale)
-  const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || '(без темы)'} — ${fromName}`
+  const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || t('list.no_subject')} — ${fromName}`
 
   return (
     <li className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '')}>
@@ -35,9 +35,21 @@ export function MessageRow({ message, selected, onSelect }: MessageRowProps) {
                 <Icon name="paperclip" size={14} />
               </span>
             ) : null}
+            {message.labels.length > 0 ? (
+              <span className="mail-labels">
+                {message.labels.map((item) => (
+                  <span key={item.id} className={'label-dot color-' + item.color} title={item.name} />
+                ))}
+              </span>
+            ) : null}
+            {message.flagged ? (
+              <span className="mail-starred" title={t('actions.star')}>
+                <Icon name="star" size={13} filled />
+              </span>
+            ) : null}
             <span className="mail-time">{time}</span>
           </span>
-          <span className="mail-subject">{message.subject || '(без темы)'}</span>
+          <span className="mail-subject">{message.subject || t('list.no_subject')}</span>
           <span className="mail-snippet">{message.snippet}</span>
         </span>
       </button>

@@ -223,3 +223,82 @@
     display: none;
   }
 }
+
+.reading-labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin-top: var(--spacing-sm);
+}
+
+.icon-button.is-starred {
+  color: var(--color-star);
+}
+
+/* Выбор метки в панели чтения */
+.label-picker {
+  position: relative;
+}
+
+.label-picker > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.label-picker > summary::-webkit-details-marker {
+  display: none;
+}
+
+.label-picker-toggle {
+  height: 28px;
+  min-height: 28px;
+  font-size: var(--font-size-sm);
+}
+
+.label-picker-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 210px;
+  max-height: 320px;
+  overflow-y: auto;
+  padding: var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.label-picker-item {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+
+.label-picker-item:hover {
+  background: var(--color-surface-hover);
+}
+
+.label-picker-item.is-on {
+  background: var(--color-primary-soft);
+}
+
+.label-picker-item span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

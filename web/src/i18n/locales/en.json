@@ -82,5 +82,22 @@
   "list.unread": "Unread",
   "list.no_subject": "(no subject)",
   "compose.self_only": "At this stage you can send only to yourself",
-  "read.back": "Back to list"
+  "read.back": "Back to list",
+  "labels.title": "Labels",
+  "labels.add": "Add label",
+  "labels.remove": "Remove label",
+  "labels.none": "No labels",
+  "labels.create": "Create label",
+  "labels.name": "Name",
+  "labels.color": "Color",
+  "labels.delete": "Delete label",
+  "labels.created": "Label created",
+  "labels.deleted": "Label deleted",
+  "labels.exists": "This label already exists",
+  "labels.empty": "No labels yet",
+  "actions.mark_read": "Mark as read",
+  "actions.mark_unread": "Mark as unread",
+  "actions.star": "Star",
+  "actions.unstar": "Unstar",
+  "journal.kind.action": "Actions"
 }

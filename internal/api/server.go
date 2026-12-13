@@ -98,6 +98,10 @@ func (s *Server) wrap(fn handlerFunc) http.HandlerFunc {
 }
 
 func (s *Server) fail(w http.ResponseWriter, err error) {
+	// Клиент закрыл вкладку или отменил запрос: это не ошибка сервера.
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return
+	}
 	switch {
 	case errors.Is(err, core.ErrLocked):
 		writeError(w, http.StatusUnauthorized, "auth.locked", err.Error())
@@ -109,6 +113,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
 	case errors.Is(err, core.ErrNotFound):
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
+	case errors.Is(err, core.ErrLabelExists):
+		writeError(w, http.StatusConflict, "label.exists", "метка уже есть")
 	case errors.Is(err, core.ErrOnlySelf):
 		writeError(w, http.StatusBadRequest, "send.only_self", err.Error())
 	default:

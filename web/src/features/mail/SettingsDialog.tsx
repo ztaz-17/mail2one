@@ -3,13 +3,17 @@ import { useAuth } from '../../app/AuthProvider'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Settings } from '../../lib/api'
+import type { Account, Label, Settings } from '../../lib/api'
 
 interface SettingsDialogProps {
   accounts: Account[]
+  labels: Label[]
   onClose: () => void
   onMessage: (message: string) => void
+  onLabelsChanged: () => void
 }
+
+const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
@@ -18,7 +22,13 @@ function formatSize(bytes: number): string {
 }
 
 /** Настройки хаба: смена мастер-пароля, данные ящика, хранилище, выход. */
-export function SettingsDialog({ accounts, onClose, onMessage }: SettingsDialogProps) {
+export function SettingsDialog({
+  accounts,
+  labels,
+  onClose,
+  onMessage,
+  onLabelsChanged
+}: SettingsDialogProps) {
   const { t } = useI18n()
   const { logout } = useAuth()
   const [settings, setSettings] = useState<Settings | null>(null)
@@ -27,6 +37,50 @@ export function SettingsDialog({ accounts, onClose, onMessage }: SettingsDialogP
   const [confirm, setConfirm] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [labelName, setLabelName] = useState('')
+  const [labelColor, setLabelColor] = useState('blue')
+  const [labelBusy, setLabelBusy] = useState(false)
+
+  const createLabel = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const name = labelName.trim()
+    if (!name || labelBusy) return
+    setLabelBusy(true)
+    try {
+      await api.createLabel(name, labelColor)
+      setLabelName('')
+      onMessage(t('labels.created'))
+      onLabelsChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'label.exists') {
+        onMessage(t('labels.exists'))
+      } else {
+        onMessage(t('common.error'))
+      }
+    } finally {
+      setLabelBusy(false)
+    }
+  }
+
+  const changeLabelColor = async (id: number, color: string) => {
+    try {
+      await api.updateLabelColor(id, color)
+      onLabelsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const deleteLabel = async (label: Label) => {
+    if (!window.confirm(t('labels.delete') + ': ' + label.name + '?')) return
+    try {
+      await api.deleteLabel(label.id)
+      onMessage(t('labels.deleted'))
+      onLabelsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
 
   useEffect(() => {
     let alive = true
@@ -114,6 +168,58 @@ export function SettingsDialog({ accounts, onClose, onMessage }: SettingsDialogP
               <span className="settings-value">{account.name}</span>
             </div>
           ))}
+        </section>
+
+        <section className="dialog-section">
+          <h3>{t('labels.title')}</h3>
+          <form className="label-create" onSubmit={createLabel}>
+            <input
+              value={labelName}
+              onChange={(event) => setLabelName(event.target.value)}
+              placeholder={t('labels.name')}
+              aria-label={t('labels.name')}
+            />
+            <select
+              value={labelColor}
+              onChange={(event) => setLabelColor(event.target.value)}
+              aria-label={t('labels.color')}
+            >
+              {LABEL_COLORS.map((color) => (
+                <option key={color} value={color}>{color}</option>
+              ))}
+            </select>
+            <button type="submit" className="ghost-button" disabled={labelBusy || !labelName.trim()}>
+              {t('labels.create')}
+            </button>
+          </form>
+          {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
+          <ul className="label-settings-list">
+            {labels.map((label) => (
+              <li className="label-settings-row" key={label.id}>
+                <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                <span className="label-settings-name">{label.name}</span>
+                <code className="label-settings-key">{label.keyword}</code>
+                <select
+                  value={label.color}
+                  aria-label={t('labels.color')}
+                  onChange={(event) => void changeLabelColor(label.id, event.target.value)}
+                >
+                  {LABEL_COLORS.map((color) => (
+                    <option key={color} value={color}>{color}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('labels.delete')}
+                  aria-label={t('labels.delete')}
+                  onClick={() => void deleteLabel(label)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {settings ? (

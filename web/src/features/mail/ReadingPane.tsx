@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { absoluteURL } from '../../lib/api'
-import type { MessageFull } from '../../lib/api'
+import type { Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 
@@ -11,13 +11,26 @@ type Mode = 'html' | 'text' | 'headers'
 interface ReadingPaneProps {
   message: MessageFull | null
   loading: boolean
+  labels: Label[]
   onBack: () => void
+  onToggleSeen: (seen: boolean) => void
+  onToggleFlagged: (flagged: boolean) => void
+  onSetLabels: (add: number[], remove: number[]) => void
 }
 
-/** Панель чтения: тема, отправитель, режимы HTML/текст/заголовки, вложения. */
-export function ReadingPane({ message, loading, onBack }: ReadingPaneProps) {
+/** Панель чтения: тема, отправитель, режимы, метки, вложения. */
+export function ReadingPane({
+  message,
+  loading,
+  labels,
+  onBack,
+  onToggleSeen,
+  onToggleFlagged,
+  onSetLabels
+}: ReadingPaneProps) {
   const { t, locale } = useI18n()
   const [mode, setMode] = useState<Mode>('html')
+  const pickerRef = useRef<HTMLDetailsElement>(null)
 
   useEffect(() => {
     setMode('html')
@@ -44,7 +57,9 @@ export function ReadingPane({ message, loading, onBack }: ReadingPaneProps) {
     )
   }
 
+  const attached = new Set(message.labels.map((label) => label.id))
   const from = message.from_name ? `${message.from_name} <${message.from_addr}>` : message.from_addr
+
   return (
     <section className="reading-pane">
       <button type="button" className="reading-back" onClick={onBack}>
@@ -81,8 +96,77 @@ export function ReadingPane({ message, loading, onBack }: ReadingPaneProps) {
               </button>
             ))}
           </div>
+
+          <button
+            type="button"
+            className={'icon-button' + (message.flagged ? ' is-starred' : '')}
+            title={message.flagged ? t('actions.unstar') : t('actions.star')}
+            aria-label={message.flagged ? t('actions.unstar') : t('actions.star')}
+            aria-pressed={message.flagged}
+            onClick={() => onToggleFlagged(!message.flagged)}
+          >
+            <Icon name="star" size={17} filled={message.flagged} />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            title={message.seen ? t('actions.mark_unread') : t('actions.mark_read')}
+            aria-label={message.seen ? t('actions.mark_unread') : t('actions.mark_read')}
+            onClick={() => onToggleSeen(!message.seen)}
+          >
+            <Icon name={message.seen ? 'circle' : 'inbox'} size={17} />
+          </button>
+
+          <details className="label-picker" ref={pickerRef}>
+            <summary className="ghost-button label-picker-toggle">
+              <Icon name="folder" size={14} />
+              {t('labels.add')}
+            </summary>
+            <div className="label-picker-list">
+              {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
+              {labels.map((label) => {
+                const on = attached.has(label.id)
+                return (
+                  <button
+                    key={label.id}
+                    type="button"
+                    className={'label-picker-item' + (on ? ' is-on' : '')}
+                    onClick={() => {
+                      if (on) onSetLabels([], [label.id])
+                      else onSetLabels([label.id], [])
+                      if (pickerRef.current) pickerRef.current.open = false
+                    }}
+                  >
+                    <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                    <span>{label.name}</span>
+                    {on ? <Icon name="x" size={13} /> : null}
+                  </button>
+                )
+              })}
+            </div>
+          </details>
+
           {!message.images_allowed ? <span className="reading-note">{t('read.images_blocked')}</span> : null}
         </div>
+
+        {message.labels.length > 0 ? (
+          <div className="reading-labels">
+            {message.labels.map((label) => (
+              <span className="label-chip" key={label.id}>
+                <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                {label.name}
+                <button
+                  type="button"
+                  className="label-chip-remove"
+                  aria-label={t('labels.remove')}
+                  onClick={() => onSetLabels([], [label.id])}
+                >
+                  <Icon name="x" size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : null}
       </header>
 
       {message.attachments.length > 0 ? (

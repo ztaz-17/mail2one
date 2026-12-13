@@ -26,19 +26,21 @@ type FolderView struct {
 
 // MessageView письмо для списка.
 type MessageView struct {
-	ID        int64     `json:"id"`
-	AccountID int64     `json:"account_id"`
-	FolderID  int64     `json:"folder_id"`
-	UID       uint32    `json:"uid"`
-	Subject   string    `json:"subject"`
-	FromName  string    `json:"from_name"`
-	FromAddr  string    `json:"from_addr"`
-	To        string    `json:"to"`
-	Date      time.Time `json:"date"`
-	Seen      bool      `json:"seen"`
-	Flagged   bool      `json:"flagged"`
-	HasAttach bool      `json:"has_attach"`
-	Snippet   string    `json:"snippet"`
+	ID         int64       `json:"id"`
+	AccountID  int64       `json:"account_id"`
+	FolderID   int64       `json:"folder_id"`
+	UID        uint32      `json:"uid"`
+	Subject    string      `json:"subject"`
+	FromName   string      `json:"from_name"`
+	FromAddr   string      `json:"from_addr"`
+	To         string      `json:"to"`
+	Date       time.Time   `json:"date"`
+	Seen       bool        `json:"seen"`
+	Flagged    bool        `json:"flagged"`
+	HasAttach  bool        `json:"has_attach"`
+	Snippet    string      `json:"snippet"`
+	FolderName string      `json:"folder_name,omitempty"`
+	Labels     []LabelView `json:"labels"`
 }
 
 // HeaderView заголовок письма.
@@ -105,9 +107,48 @@ func (s *Service) Messages(ctx context.Context, folderID, beforeID int64, limit 
 	if err != nil {
 		return nil, err
 	}
+	return s.attachLabels(ctx, list)
+}
+
+// LabelMessages отдаёт письма с меткой из всех папок.
+func (s *Service) LabelMessages(ctx context.Context, labelID, beforeID int64, limit int) ([]MessageView, error) {
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	if _, err := s.st.GetLabel(ctx, labelID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	list, err := s.st.ListMessagesByLabel(ctx, labelID, beforeID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return s.attachLabels(ctx, list)
+}
+
+// attachLabels превращает строки store в модели с метками.
+func (s *Service) attachLabels(ctx context.Context, list []store.Message) ([]MessageView, error) {
+	ids := make([]int64, 0, len(list))
+	for _, m := range list {
+		ids = append(ids, m.ID)
+	}
+	labels, err := s.st.LabelsForMessages(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]MessageView, 0, len(list))
 	for _, m := range list {
-		out = append(out, toMessageView(m))
+		view := toMessageView(m)
+		view.FolderName = m.FolderName
+		for _, l := range labels[m.ID] {
+			view.Labels = append(view.Labels, toLabelView(l))
+		}
+		if view.Labels == nil {
+			view.Labels = []LabelView{}
+		}
+		out = append(out, view)
 	}
 	return out, nil
 }
@@ -171,6 +212,14 @@ func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
 		})
 	}
 
+	messageLabels, err := s.st.MessageLabels(ctx, id)
+	if err != nil {
+		return MessageFull{}, err
+	}
+	labels := make([]LabelView, 0, len(messageLabels))
+	for _, l := range messageLabels {
+		labels = append(labels, toLabelView(l))
+	}
 	full := MessageFull{
 		MessageView:   toMessageView(m),
 		Text:          parsed.BodyForText(),
@@ -180,6 +229,8 @@ func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
 		ImagesAllowed: imagesAllowed,
 		FolderRole:    folder.Role,
 	}
+	full.Labels = labels
+	full.FolderName = folder.Name
 	return full, nil
 }
 

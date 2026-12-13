@@ -82,5 +82,22 @@
   "list.unread": "Не прочитано",
   "list.no_subject": "(без темы)",
   "compose.self_only": "На этом этапе можно отправлять только себе",
-  "read.back": "К списку"
+  "read.back": "К списку",
+  "labels.title": "Метки",
+  "labels.add": "Поставить метку",
+  "labels.remove": "Снять метку",
+  "labels.none": "Нет меток",
+  "labels.create": "Создать метку",
+  "labels.name": "Название",
+  "labels.color": "Цвет",
+  "labels.delete": "Удалить метку",
+  "labels.created": "Метка создана",
+  "labels.deleted": "Метка удалена",
+  "labels.exists": "Такая метка уже есть",
+  "labels.empty": "Меток пока нет",
+  "actions.mark_read": "Пометить прочитанным",
+  "actions.mark_unread": "Пометить непрочитанным",
+  "actions.star": "В избранное",
+  "actions.unstar": "Убрать из избранного",
+  "journal.kind.action": "Действия"
 }

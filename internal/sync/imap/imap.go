@@ -27,8 +27,9 @@ const (
 
 // Session открытое соединение с одним ящиком.
 type Session struct {
-	client   *imapclient.Client
-	selected string
+	client     *imapclient.Client
+	selected   string
+	selectedRW bool
 }
 
 // Open подключается и проходит аутентификацию.
@@ -102,6 +103,7 @@ func (s *Session) FetchEnvelopes(ctx context.Context, folder string) (contracts.
 		return contracts.FolderInfo{}, nil, fmt.Errorf("imap: открытие папки %s: %w", folder, err)
 	}
 	s.selected = folder
+	s.selectedRW = false
 	info := contracts.FolderInfo{
 		Name:        folder,
 		UIDValidity: selectData.UIDValidity,
@@ -207,6 +209,7 @@ func (s *Session) FetchRaw(ctx context.Context, folder string, uids []uint32) ([
 			return nil, fmt.Errorf("imap: открытие папки %s: %w", folder, err)
 		}
 		s.selected = folder
+		s.selectedRW = false
 	}
 	section := &libimap.FetchItemBodySection{Peek: true}
 	opts := &libimap.FetchOptions{
@@ -230,6 +233,51 @@ func (s *Session) FetchRaw(ctx context.Context, folder string, uids []uint32) ([
 		out = append(out, contracts.RawMessage{UID: uint32(buf.UID), Raw: raw})
 	}
 	return out, nil
+}
+
+// SetFlags добавляет и снимает пометки или keywords у письма.
+// Папка открывается только на время записи; тела и флаги остальных писем не трогаем.
+func (s *Session) SetFlags(ctx context.Context, folder string, uid uint32, add, remove []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if s.selected != folder || !s.selectedRW {
+		if _, err := s.client.Select(folder, nil).Wait(); err != nil {
+			return fmt.Errorf("imap: открытие папки %s для записи: %w", folder, err)
+		}
+		s.selected = folder
+		s.selectedRW = true
+	}
+	set := libimap.UIDSetNum(libimap.UID(uid))
+	if len(add) > 0 {
+		store := &libimap.StoreFlags{
+			Op:     libimap.StoreFlagsAdd,
+			Flags:  toFlags(add),
+			Silent: true,
+		}
+		if err := s.client.Store(set, store, nil).Close(); err != nil {
+			return fmt.Errorf("imap: добавление пометок: %w", err)
+		}
+	}
+	if len(remove) > 0 {
+		store := &libimap.StoreFlags{
+			Op:     libimap.StoreFlagsDel,
+			Flags:  toFlags(remove),
+			Silent: true,
+		}
+		if err := s.client.Store(set, store, nil).Close(); err != nil {
+			return fmt.Errorf("imap: снятие пометок: %w", err)
+		}
+	}
+	return nil
+}
+
+func toFlags(values []string) []libimap.Flag {
+	out := make([]libimap.Flag, 0, len(values))
+	for _, value := range values {
+		out = append(out, libimap.Flag(value))
+	}
+	return out
 }
 
 // Close вежливо закрывает соединение.

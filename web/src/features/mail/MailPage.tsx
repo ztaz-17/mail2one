@@ -5,7 +5,14 @@ import { Topbar } from '../../components/layout/Topbar'
 import { useAuth } from '../../app/AuthProvider'
 import { useI18n } from '../../i18n'
 import { api } from '../../lib/api'
-import type { Account, Folder, MessageFull, MessageSummary, SyncStatus } from '../../lib/api'
+import type {
+  Account,
+  Folder,
+  Label,
+  MessageFull,
+  MessageSummary,
+  SyncStatus
+} from '../../lib/api'
 import { MessageList } from './MessageList'
 import { ReadingPane } from './ReadingPane'
 import { ComposeDialog } from './ComposeDialog'
@@ -17,13 +24,16 @@ const PAGE_SIZE = 50
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
-/** Экран почты: дерево настоящих папок, список писем и панель чтения. */
+type Selection = { kind: 'folder'; id: number } | { kind: 'label'; id: number }
+
+/** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
   const { t } = useI18n()
   const { logout } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
-  const [activeFolderId, setActiveFolderId] = useState<number | null>(null)
+  const [labels, setLabels] = useState<Label[]>([])
+  const [selection, setSelection] = useState<Selection | null>(null)
   const [messages, setMessages] = useState<MessageSummary[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loadingList, setLoadingList] = useState(false)
@@ -44,18 +54,30 @@ export function MailPage() {
     const [folderRes, accountRes] = await Promise.all([api.folders(), api.accounts()])
     setFolders(folderRes.folders)
     setAccounts(accountRes.accounts)
-    setActiveFolderId((previous) => {
-      if (previous !== null && folderRes.folders.some((folder) => folder.id === previous)) {
+    setSelection((previous) => {
+      if (previous && previous.kind === 'folder' && folderRes.folders.some((f) => f.id === previous.id)) {
         return previous
       }
-      return folderRes.folders.find((folder) => folder.role === 'inbox')?.id ?? folderRes.folders[0]?.id ?? null
+      if (previous) return previous
+      const inbox = folderRes.folders.find((folder) => folder.role === 'inbox')
+      if (inbox) return { kind: 'folder', id: inbox.id }
+      const first = folderRes.folders[0]
+      return first ? { kind: 'folder', id: first.id } : null
     })
   }, [])
 
-  const loadMessages = useCallback(async (folderId: number, beforeId: number) => {
+  const loadLabels = useCallback(async () => {
+    const result = await api.labels()
+    setLabels(result.labels)
+  }, [])
+
+  const loadPage = useCallback(async (target: Selection, beforeId: number) => {
     setLoadingList(true)
     try {
-      const result = await api.messages(folderId, beforeId, PAGE_SIZE)
+      const result =
+        target.kind === 'folder'
+          ? await api.messages(target.id, beforeId, PAGE_SIZE)
+          : await api.labelMessages(target.id, beforeId, PAGE_SIZE)
       setMessages((previous) => (beforeId > 0 ? [...previous, ...result.messages] : result.messages))
       setHasMore(result.messages.length === PAGE_SIZE)
     } finally {
@@ -63,10 +85,9 @@ export function MailPage() {
     }
   }, [])
 
-  // Первый запуск: папки и состояние синхронизации.
   useEffect(() => {
     let alive = true
-    loadFolders()
+    Promise.all([loadFolders(), loadLabels()])
       .then(() => api.syncStatus())
       .then((status) => {
         if (!alive) return
@@ -79,17 +100,15 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [loadFolders, showToast, t])
+  }, [loadFolders, loadLabels, showToast, t])
 
-  // Смена папки: чистим выбор и грузим первую страницу.
   useEffect(() => {
-    if (activeFolderId === null) return
+    if (!selection) return
     setSelectedId(null)
     setFull(null)
-    loadMessages(activeFolderId, 0).catch(() => showToast(t('common.error')))
-  }, [activeFolderId, loadMessages, showToast, t])
+    loadPage(selection, 0).catch(() => showToast(t('common.error')))
+  }, [selection, loadPage, showToast, t])
 
-  // Открытие письма.
   useEffect(() => {
     if (selectedId === null) {
       setFull(null)
@@ -99,8 +118,22 @@ export function MailPage() {
     setFullLoading(true)
     api
       .message(selectedId)
-      .then((message) => {
-        if (alive) setFull(message)
+      .then(async (message) => {
+        if (!alive) return
+        setFull(message)
+        // Открытие письма помечает его прочитанным, как в обычной почте.
+        if (!message.seen) {
+          try {
+            await api.setFlags(message.id, { seen: true })
+            setFull((current) => (current && current.id === message.id ? { ...current, seen: true } : current))
+            setMessages((current) =>
+              current.map((item) => (item.id === message.id ? { ...item, seen: true } : item))
+            )
+            void loadFolders()
+          } catch {
+            // Не мешаем чтению, если сервер не принял пометку.
+          }
+        }
       })
       .catch(() => {
         if (alive) showToast(t('common.error'))
@@ -111,9 +144,8 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [selectedId, showToast, t])
+  }, [selectedId, loadFolders, showToast, t])
 
-  // Пока идёт синхронизация, опрашиваем состояние и обновляем списки.
   useEffect(() => {
     if (!busy) return
     const timer = window.setInterval(async () => {
@@ -123,8 +155,8 @@ export function MailPage() {
         if (!status.running) {
           window.clearInterval(timer)
           setBusy(false)
-          await loadFolders()
-          if (activeFolderId !== null) await loadMessages(activeFolderId, 0)
+          await Promise.all([loadFolders(), loadLabels()])
+          if (selection) await loadPage(selection, 0)
         }
       } catch {
         window.clearInterval(timer)
@@ -132,7 +164,7 @@ export function MailPage() {
       }
     }, 2000)
     return () => window.clearInterval(timer)
-  }, [busy, activeFolderId, loadFolders, loadMessages])
+  }, [busy, selection, loadFolders, loadLabels, loadPage])
 
   useEffect(() => {
     if (!toast) return
@@ -152,9 +184,56 @@ export function MailPage() {
   }
 
   const loadMore = () => {
-    if (activeFolderId === null || messages.length === 0) return
+    if (!selection || messages.length === 0) return
     const last = messages[messages.length - 1]
-    void loadMessages(activeFolderId, last.id)
+    void loadPage(selection, last.id)
+  }
+
+  const refreshAfterAction = async () => {
+    if (!full) return
+    try {
+      const refreshed = await api.message(full.id)
+      setFull(refreshed)
+      setMessages((current) =>
+        current.map((item) => (item.id === refreshed.id ? { ...item, ...refreshed } : item))
+      )
+    } catch {
+      showToast(t('common.error'))
+    }
+    void loadFolders()
+    if (selection?.kind === 'label') {
+      void loadPage(selection, 0)
+    }
+  }
+
+  const toggleSeen = async (seen: boolean) => {
+    if (!full) return
+    try {
+      await api.setFlags(full.id, { seen })
+      await refreshAfterAction()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const toggleFlagged = async (flagged: boolean) => {
+    if (!full) return
+    try {
+      await api.setFlags(full.id, { flagged })
+      await refreshAfterAction()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const applyLabels = async (add: number[], remove: number[]) => {
+    if (!full) return
+    try {
+      await api.setMessageLabels(full.id, add, remove)
+      await refreshAfterAction()
+    } catch {
+      showToast(t('common.error'))
+    }
   }
 
   const visibleMessages = useMemo(() => {
@@ -167,6 +246,19 @@ export function MailPage() {
     )
   }, [messages, query])
 
+  const title = useMemo(() => {
+    if (!selection) return t('common.loading')
+    if (selection.kind === 'label') {
+      return labels.find((label) => label.id === selection.id)?.name ?? t('labels.title')
+    }
+    const folder = folders.find((item) => item.id === selection.id)
+    if (!folder) return t('common.loading')
+    const key = 'folder.' + folder.role
+    const roleLabel = t(key)
+    const folderLabel = roleLabel === key ? folder.name : roleLabel
+    return folder.account_email ? `${folderLabel} · ${folder.account_email}` : folderLabel
+  }, [selection, labels, folders, t])
+
   const account = accounts[0]
 
   return (
@@ -175,8 +267,11 @@ export function MailPage() {
         <Sidebar
           accounts={accounts}
           folders={folders}
-          activeFolderId={activeFolderId}
-          onSelectFolder={setActiveFolderId}
+          labels={labels}
+          activeFolderId={selection?.kind === 'folder' ? selection.id : null}
+          activeLabelId={selection?.kind === 'label' ? selection.id : null}
+          onSelectFolder={(id) => setSelection({ kind: 'folder', id })}
+          onSelectLabel={(id) => setSelection({ kind: 'label', id })}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
           onLogout={() => void logout()}
@@ -196,6 +291,7 @@ export function MailPage() {
     >
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '')}>
         <MessageList
+          title={title}
           messages={visibleMessages}
           selectedId={selectedId}
           loading={loadingList}
@@ -205,7 +301,15 @@ export function MailPage() {
           onSelect={setSelectedId}
           onLoadMore={loadMore}
         />
-        <ReadingPane message={full} loading={fullLoading} onBack={() => setSelectedId(null)} />
+        <ReadingPane
+          message={full}
+          loading={fullLoading}
+          labels={labels}
+          onBack={() => setSelectedId(null)}
+          onToggleSeen={(seen) => void toggleSeen(seen)}
+          onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
+          onSetLabels={(add, remove) => void applyLabels(add, remove)}
+        />
       </div>
 
       {composeOpen && account ? (
@@ -221,8 +325,10 @@ export function MailPage() {
       {settingsOpen ? (
         <SettingsDialog
           accounts={accounts}
+          labels={labels}
           onClose={() => setSettingsOpen(false)}
           onMessage={showToast}
+          onLabelsChanged={() => void loadLabels()}
         />
       ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}

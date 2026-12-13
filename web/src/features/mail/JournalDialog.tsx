@@ -5,7 +5,7 @@ import { api } from '../../lib/api'
 import type { JournalEntry } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 
-const KINDS = ['', 'auth', 'sync', 'send', 'system']
+const KINDS = ['', 'auth', 'sync', 'action', 'send', 'system']
 
 interface JournalDialogProps {
   onClose: () => void

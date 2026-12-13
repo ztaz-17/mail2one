@@ -26,7 +26,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "1"
+const schemaVersion = "2"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -101,6 +101,22 @@ CREATE TABLE IF NOT EXISTS sessions (
 	created_at INTEGER NOT NULL,
 	expires_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS labels (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	keyword TEXT NOT NULL UNIQUE,
+	name TEXT NOT NULL,
+	color TEXT NOT NULL DEFAULT 'blue',
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS message_labels (
+	message_id INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+	label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+	PRIMARY KEY(message_id, label_id)
+);
+
+CREATE INDEX IF NOT EXISTS message_labels_label_idx ON message_labels(label_id, message_id);
 
 CREATE TABLE IF NOT EXISTS journal (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

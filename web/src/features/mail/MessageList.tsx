@@ -4,6 +4,7 @@ import type { MessageSummary } from '../../lib/api'
 import { MessageRow } from './MessageRow'
 
 interface MessageListProps {
+  title: string
   messages: MessageSummary[]
   selectedId: number | null
   loading: boolean
@@ -14,8 +15,9 @@ interface MessageListProps {
   onLoadMore: () => void
 }
 
-/** Панель списка писем выбранной папки. */
+/** Панель списка писем: заголовок выбранной папки или метки и сами строки. */
 export function MessageList({
+  title,
   messages,
   selectedId,
   loading,
@@ -28,7 +30,11 @@ export function MessageList({
   const { t } = useI18n()
 
   return (
-    <section className="mail-list-pane" aria-label={t('search.label')}>
+    <section className="mail-list-pane" aria-label={title}>
+      <header className="list-head">
+        <h1 className="mail-title">{title}</h1>
+        <span className="mail-count">{messages.length}</span>
+      </header>
       {messages.length === 0 ? (
         <div className="mail-empty">
           <span className="mail-empty-icon" aria-hidden="true">

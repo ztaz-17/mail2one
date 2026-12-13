@@ -1,6 +1,6 @@
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
-import type { Account, Folder } from '../../lib/api'
+import type { Account, Folder, Label } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import type { ThemeMode } from '../../theme'
@@ -25,8 +25,11 @@ const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }
 interface SidebarProps {
   accounts: Account[]
   folders: Folder[]
+  labels: Label[]
   activeFolderId: number | null
+  activeLabelId: number | null
   onSelectFolder: (folderId: number) => void
+  onSelectLabel: (labelId: number) => void
   onOpenSettings: () => void
   onOpenJournal: () => void
   onLogout: () => void
@@ -50,8 +53,11 @@ function folderOrder(folder: Folder): number {
 export function Sidebar({
   accounts,
   folders,
+  labels,
   activeFolderId,
+  activeLabelId,
   onSelectFolder,
+  onSelectLabel,
   onOpenSettings,
   onOpenJournal,
   onLogout
@@ -108,6 +114,32 @@ export function Sidebar({
             </div>
           )
         })}
+
+        <div className="nav-section">
+          <div className="nav-heading">{t('labels.title')}</div>
+          {labels.length === 0 ? (
+            <p className="sidebar-hint">{t('labels.empty')}</p>
+          ) : (
+            labels.map((label) => {
+              const active = activeLabelId === label.id
+              return (
+                <button
+                  key={label.id}
+                  type="button"
+                  className={'nav-item' + (active ? ' is-active' : '')}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => onSelectLabel(label.id)}
+                  title={label.keyword}
+                >
+                  <span className="nav-icon">
+                    <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                  </span>
+                  <span className="nav-label">{label.name}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
       </div>
 
       <div className="sidebar-actions">

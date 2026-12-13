@@ -43,6 +43,7 @@ type Message struct {
 	HasAttach  bool
 	Snippet    string
 	HasBody    bool
+	FolderName string
 }
 
 // UpsertFolder создаёт или обновляет папку. При смене UIDVALIDITY письма
@@ -200,13 +201,18 @@ INSERT INTO bodies(message_id, raw) VALUES(?, ?) ON CONFLICT(message_id) DO UPDA
 
 // ListMessages отдаёт страницу писем папки, новые сверху.
 // beforeID = 0 начинает с первой страницы.
-func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limit int) ([]Message, error) {
-	query := `
+const messageListSelect = `
 SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
 	m.to_addrs, m.msg_date, m.internal_date, m.size, m.seen, m.flagged, m.answered, m.draft,
-	m.has_attach, m.snippet, b.message_id IS NOT NULL
-FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
-WHERE m.folder_id = ?`
+	m.has_attach, m.snippet, b.message_id IS NOT NULL, f.name
+FROM messages m
+JOIN folders f ON f.id = m.folder_id
+LEFT JOIN bodies b ON b.message_id = m.id`
+
+// ListMessages отдаёт страницу писем папки, новые сверху.
+// beforeID = 0 начинает с первой страницы.
+func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limit int) ([]Message, error) {
+	query := messageListSelect + " WHERE m.folder_id = ?"
 	args := []any{folderID}
 	if beforeID > 0 {
 		query += " AND m.id < ?"
@@ -214,6 +220,23 @@ WHERE m.folder_id = ?`
 	}
 	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
 	args = append(args, limit)
+	return s.queryMessages(ctx, query, args...)
+}
+
+// ListMessagesByLabel отдаёт страницу писем с меткой из всех папок.
+func (s *Store) ListMessagesByLabel(ctx context.Context, labelID, beforeID int64, limit int) ([]Message, error) {
+	query := messageListSelect + " JOIN message_labels ml ON ml.message_id = m.id WHERE ml.label_id = ?"
+	args := []any{labelID}
+	if beforeID > 0 {
+		query += " AND m.id < ?"
+		args = append(args, beforeID)
+	}
+	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
+	args = append(args, limit)
+	return s.queryMessages(ctx, query, args...)
+}
+
+func (s *Store) queryMessages(ctx context.Context, query string, args ...any) ([]Message, error) {
 	rows, err := s.read.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("store: список писем: %w", err)
@@ -225,7 +248,7 @@ WHERE m.folder_id = ?`
 		var date, internal int64
 		if err := rows.Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID, &m.Subject,
 			&m.FromName, &m.FromAddr, &m.ToAddrs, &date, &internal, &m.Size, &m.Seen, &m.Flagged,
-			&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody); err != nil {
+			&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody, &m.FolderName); err != nil {
 			return nil, fmt.Errorf("store: чтение письма: %w", err)
 		}
 		if date > 0 {
@@ -239,7 +262,6 @@ WHERE m.folder_id = ?`
 	return out, rows.Err()
 }
 
-// GetMessage отдаёт письмо по id.
 func (s *Store) GetMessage(ctx context.Context, id int64) (Message, error) {
 	var m Message
 	var date, internal int64

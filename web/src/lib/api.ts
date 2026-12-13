@@ -76,6 +76,13 @@ export interface Folder {
   unread: number
 }
 
+export interface Label {
+  id: number
+  keyword: string
+  name: string
+  color: string
+}
+
 export interface MessageSummary {
   id: number
   account_id: number
@@ -90,6 +97,8 @@ export interface MessageSummary {
   flagged: boolean
   has_attach: boolean
   snippet: string
+  folder_name?: string
+  labels: Label[]
 }
 
 export interface Attachment {
@@ -165,6 +174,26 @@ export const api = {
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
+  labels: () => request<{ labels: Label[] }>('/labels'),
+  createLabel: (name: string, color: string) =>
+    request<Label>('/labels', { method: 'POST', body: JSON.stringify({ name, color }) }),
+  updateLabelColor: (id: number, color: string) =>
+    request<{ ok: boolean }>(`/labels/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
+  deleteLabel: (id: number) => request<{ ok: boolean }>(`/labels/${id}`, { method: 'DELETE' }),
+  labelMessages: (labelId: number, beforeId = 0, limit = 50) =>
+    request<{ messages: MessageSummary[] }>(
+      `/labels/${labelId}/messages?before_id=${beforeId}&limit=${limit}`
+    ),
+  setFlags: (id: number, flags: { seen?: boolean; flagged?: boolean }) =>
+    request<{ ok: boolean }>(`/messages/${id}/flags`, {
+      method: 'POST',
+      body: JSON.stringify(flags)
+    }),
+  setMessageLabels: (id: number, add: number[], remove: number[]) =>
+    request<{ ok: boolean }>(`/messages/${id}/labels`, {
+      method: 'POST',
+      body: JSON.stringify({ add, remove })
+    }),
   journal: (limit = 100, kind = '') =>
     request<{ entries: JournalEntry[] }>(`/journal?limit=${limit}&kind=${encodeURIComponent(kind)}`),
   send: (form: FormData) =>

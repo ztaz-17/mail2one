@@ -114,6 +114,14 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 	if err != nil {
 		return err
 	}
+	labelList, err := s.st.ListLabels(ctx)
+	if err != nil {
+		return err
+	}
+	labelCache := make(map[string]int64, len(labelList))
+	for _, label := range labelList {
+		labelCache[label.Keyword] = label.ID
+	}
 	for _, fi := range folders {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -121,7 +129,7 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 		s.setSyncState(func(st *SyncStatus) {
 			st.Progress = account.Email + ": " + fi.Name
 		})
-		if err := s.syncFolder(ctx, session, account, fi); err != nil {
+		if err := s.syncFolder(ctx, session, account, fi, labelCache); err != nil {
 			_ = s.addJournal(ctx, journalSyncKind, account.ID,
 				"Ошибка папки "+fi.Name, err.Error())
 			s.log.Error("синхронизация папки", "folder", fi.Name, "error", err)
@@ -130,7 +138,7 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 	return nil
 }
 
-func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo) error {
+func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) error {
 	info, envelopes, err := session.FetchEnvelopes(ctx, fi.Name)
 	if err != nil {
 		return err
@@ -151,6 +159,11 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 
 	unread := 0
 	maxUID := uint32(0)
+	type pendingLabels struct {
+		id       int64
+		keywords []string
+	}
+	pending := make([]pendingLabels, 0, len(envelopes))
 	for _, e := range envelopes {
 		seen := hasFlag(e.Flags, "\\Seen")
 		if !seen {
@@ -159,7 +172,7 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 		if e.UID > maxUID {
 			maxUID = e.UID
 		}
-		if _, err := s.st.UpsertMessage(ctx, store.Message{
+		messageID, err := s.st.UpsertMessage(ctx, store.Message{
 			AccountID:  account.ID,
 			FolderID:   folderID,
 			UID:        e.UID,
@@ -175,8 +188,35 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			Flagged:    hasFlag(e.Flags, "\\Flagged"),
 			Answered:   hasFlag(e.Flags, "\\Answered"),
 			Draft:      hasFlag(e.Flags, "\\Draft"),
-		}); err != nil {
+		})
+		if err != nil {
 			return err
+		}
+		// Пишем в pending все письма: так снимаются метки, убранные на сервере.
+		pending = append(pending, pendingLabels{id: messageID, keywords: labelKeywords(e.Flags)})
+	}
+
+	// Метки переписываем, только если набор keywords на сервере изменился.
+	if len(pending) > 0 {
+		ids := make([]int64, 0, len(pending))
+		for _, item := range pending {
+			ids = append(ids, item.id)
+		}
+		existing, err := s.st.LabelsForMessages(ctx, ids)
+		if err != nil {
+			return err
+		}
+		for _, item := range pending {
+			if sameLabelSet(existing[item.id], item.keywords) {
+				continue
+			}
+			labelIDs, err := s.ensureLabels(ctx, item.keywords, labelCache)
+			if err != nil {
+				return err
+			}
+			if err := s.st.SetMessageLabels(ctx, item.id, labelIDs); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -224,6 +264,23 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 		return err
 	}
 	return nil
+}
+
+// sameLabelSet сравнивает метки из базы с keywords с сервера.
+func sameLabelSet(existing []store.Label, keywords []string) bool {
+	if len(existing) != len(keywords) {
+		return false
+	}
+	have := make(map[string]bool, len(existing))
+	for _, label := range existing {
+		have[label.Keyword] = true
+	}
+	for _, keyword := range keywords {
+		if !have[keyword] {
+			return false
+		}
+	}
+	return true
 }
 
 func hasFlag(flags []string, want string) bool {

@@ -115,6 +115,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, core.ErrSyncRunning):
+		writeError(w, http.StatusConflict, "sync.running", "синхронизация уже идёт")
 	case errors.Is(err, core.ErrFolderNotEmpty):
 		writeError(w, http.StatusConflict, "folder.not_empty", "в папке есть письма")
 	case errors.Is(err, core.ErrFolderExists):

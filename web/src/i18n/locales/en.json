@@ -243,5 +243,8 @@
   "folders.delete_nonempty": "Folder has {count} messages, delete folder and messages?",
   "folders.delete_second": "This permanently deletes messages on the server. Continue?",
   "folders.deleted": "Folder deleted",
-  "folders.not_empty": "Folder is not empty"
+  "folders.not_empty": "Folder is not empty",
+  "virtual.edit": "Edit",
+  "virtual.save": "Save",
+  "virtual.saved": "Query saved"
 }

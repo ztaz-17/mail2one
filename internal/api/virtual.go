@@ -66,3 +66,26 @@ func (s *Server) handleVirtualMessages(w http.ResponseWriter, r *http.Request) e
 	writeJSON(w, http.StatusOK, map[string]any{"messages": list})
 	return nil
 }
+
+// handleUpdateVirtualFolder меняет сохранённый запрос.
+func (s *Server) handleUpdateVirtualFolder(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	var req virtualCreateRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	rules := core.VirtualRules{
+		Scope:     req.Scope,
+		Unread:    req.Unread,
+		Flagged:   req.Flagged,
+		HasAttach: req.HasAttach,
+		LabelIDs:  req.LabelIDs,
+		Text:      req.Text,
+	}
+	item, err := s.core.UpdateVirtualFolder(r.Context(), id, req.Name, rules)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, item)
+	return nil
+}

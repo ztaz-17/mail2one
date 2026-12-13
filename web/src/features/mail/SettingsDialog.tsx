@@ -73,6 +73,7 @@ export function SettingsDialog({
   const [virtualLabel, setVirtualLabel] = useState(0)
   const [virtualText, setVirtualText] = useState('')
   const [virtualBusy, setVirtualBusy] = useState(false)
+  const [virtualEditID, setVirtualEditID] = useState<string | null>(null)
   const [density, setDensity] = useState<Density>(readDensity)
   const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
@@ -230,28 +231,50 @@ export function SettingsDialog({
     }
   }
 
+  const resetVirtual = () => {
+    setVirtualEditID(null)
+    setVirtualName('')
+    setVirtualText('')
+    setVirtualUnread(false)
+    setVirtualFlagged(false)
+    setVirtualAttach(false)
+    setVirtualLabel(0)
+  }
+
+  const startEditVirtual = (item: VirtualFolder) => {
+    setVirtualEditID(item.id)
+    setVirtualName(item.name ?? '')
+    setVirtualScope(item.rules.scope || 'all')
+    setVirtualUnread(item.rules.unread)
+    setVirtualFlagged(item.rules.flagged)
+    setVirtualAttach(item.rules.has_attach)
+    setVirtualLabel(item.rules.label_ids?.[0] ?? 0)
+    setVirtualText(item.rules.text ?? '')
+  }
+
   const createVirtual = async (event: React.FormEvent) => {
     event.preventDefault()
     const name = virtualName.trim()
     if (!name || virtualBusy) return
     setVirtualBusy(true)
+    const payload = {
+      name,
+      scope: virtualScope,
+      unread: virtualUnread,
+      flagged: virtualFlagged,
+      has_attach: virtualAttach,
+      label_ids: virtualLabel > 0 ? [virtualLabel] : [],
+      text: virtualText.trim()
+    }
     try {
-      await api.createVirtualFolder({
-        name,
-        scope: virtualScope,
-        unread: virtualUnread,
-        flagged: virtualFlagged,
-        has_attach: virtualAttach,
-        label_ids: virtualLabel > 0 ? [virtualLabel] : [],
-        text: virtualText.trim()
-      })
-      setVirtualName('')
-      setVirtualText('')
-      setVirtualUnread(false)
-      setVirtualFlagged(false)
-      setVirtualAttach(false)
-      setVirtualLabel(0)
-      onMessage(t('virtual.created'))
+      if (virtualEditID) {
+        await api.updateVirtualFolder(virtualEditID, payload)
+        onMessage(t('virtual.saved'))
+      } else {
+        await api.createVirtualFolder(payload)
+        onMessage(t('virtual.created'))
+      }
+      resetVirtual()
       onVirtualChanged()
     } catch {
       onMessage(t('common.error'))
@@ -669,15 +692,29 @@ export function SettingsDialog({
               <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
               {t('virtual.only_attach')}
             </label>
-            <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
-              {t('virtual.create')}
-            </button>
+            <div className="rule-inline">
+              {virtualEditID ? (
+                <button type="button" className="ghost-button" onClick={resetVirtual}>
+                  {t('actions.cancel')}
+                </button>
+              ) : null}
+              <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
+                {virtualEditID ? t('virtual.save') : t('virtual.create')}
+              </button>
+            </div>
           </form>
           {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
           <ul className="label-settings-list">
             {customVirtuals.map((item) => (
               <li className="label-settings-row" key={item.id}>
                 <span className="label-settings-name">{item.name ?? item.id}</span>
+                <button
+                  type="button"
+                  className="ghost-button folder-row-action"
+                  onClick={() => startEditVirtual(item)}
+                >
+                  {t('virtual.edit')}
+                </button>
                 <button
                   type="button"
                   className="icon-button"

@@ -95,6 +95,25 @@ func (s *Store) GetVirtualFolder(ctx context.Context, id int64) (VirtualFolder, 
 	return v, nil
 }
 
+// UpdateVirtualFolder перезаписывает имя и правила запроса.
+func (s *Store) UpdateVirtualFolder(ctx context.Context, id int64, name string, rules VirtualRules) error {
+	raw, err := json.Marshal(rules)
+	if err != nil {
+		return fmt.Errorf("store: правила запроса: %w", err)
+	}
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE virtual_folders SET name = ?, rules = ? WHERE id = ?", name, string(raw), id)
+		if err != nil {
+			return fmt.Errorf("store: виртуальная папка: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // DeleteVirtualFolder удаляет запрос.
 func (s *Store) DeleteVirtualFolder(ctx context.Context, id int64) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

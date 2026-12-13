@@ -265,6 +265,11 @@ export const api = {
   previewRule: (id: number) => request<RulePreview>(`/rules/${id}/preview`),
   applyRule: (id: number) => request<RuleApplyResult>(`/rules/${id}/apply`, { method: 'POST' }),
   virtualFolders: () => request<{ virtual: VirtualFolder[] }>('/virtual'),
+  updateVirtualFolder: (id: string, payload: Record<string, unknown>) =>
+    request<VirtualFolder>(`/virtual/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    }),
   createVirtualFolder: (payload: Record<string, unknown>) =>
     request<VirtualFolder>('/virtual', { method: 'POST', body: JSON.stringify(payload) }),
   deleteVirtualFolder: (id: string) =>

@@ -49,6 +49,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/rules/{id}/apply", s.authRequired(s.wrap(s.handleApplyRule)))
 	mux.HandleFunc("GET /api/v1/virtual", s.authRequired(s.wrap(s.handleVirtualFolders)))
 	mux.HandleFunc("POST /api/v1/virtual", s.authRequired(s.wrap(s.handleCreateVirtualFolder)))
+	mux.HandleFunc("PUT /api/v1/virtual/{id}", s.authRequired(s.wrap(s.handleUpdateVirtualFolder)))
 	mux.HandleFunc("DELETE /api/v1/virtual/{id}", s.authRequired(s.wrap(s.handleDeleteVirtualFolder)))
 	mux.HandleFunc("GET /api/v1/virtual/{id}/messages", s.authRequired(s.wrap(s.handleVirtualMessages)))
 	mux.HandleFunc("GET /api/v1/labels", s.authRequired(s.wrap(s.handleLabels)))

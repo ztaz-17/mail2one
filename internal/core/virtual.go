@@ -157,6 +157,35 @@ func (s *Service) validateVirtualRules(ctx context.Context, rules VirtualRules) 
 	return nil
 }
 
+// UpdateVirtualFolder меняет пользовательский запрос.
+func (s *Service) UpdateVirtualFolder(ctx context.Context, id, name string, rules VirtualRules) (VirtualFolderView, error) {
+	if !strings.HasPrefix(id, customPrefix) {
+		return VirtualFolderView{}, ErrBuiltinQuery
+	}
+	number, err := strconv.ParseInt(strings.TrimPrefix(id, customPrefix), 10, 64)
+	if err != nil {
+		return VirtualFolderView{}, ErrNotFound
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return VirtualFolderView{}, fmt.Errorf("%w: пустое имя", ErrInvalidQuery)
+	}
+	if len([]rune(name)) > 64 {
+		return VirtualFolderView{}, fmt.Errorf("%w: имя слишком длинное", ErrInvalidQuery)
+	}
+	if err := s.validateVirtualRules(ctx, rules); err != nil {
+		return VirtualFolderView{}, err
+	}
+	if err := s.st.UpdateVirtualFolder(ctx, number, name, rules); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return VirtualFolderView{}, ErrNotFound
+		}
+		return VirtualFolderView{}, err
+	}
+	_ = s.addJournal(ctx, "action", 0, "Изменена виртуальная папка "+name, "")
+	return VirtualFolderView{ID: id, Name: name, Rules: rules}, nil
+}
+
 // DeleteVirtualFolder удаляет пользовательский запрос.
 func (s *Service) DeleteVirtualFolder(ctx context.Context, id string) error {
 	if !strings.HasPrefix(id, customPrefix) {

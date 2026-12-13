@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -9,6 +10,9 @@ import (
 	"mail2one/internal/messages"
 	"mail2one/internal/store"
 )
+
+// ErrSyncRunning синхронизация уже идёт.
+var ErrSyncRunning = errors.New("core: синхронизация уже идёт")
 
 // StartBackground запускает начальную синхронизацию, периодический досмотр
 // и суточный бэкап. Останавливается по отмене контекста.
@@ -60,6 +64,16 @@ func (s *Service) runSync(ctx context.Context) {
 	if s.Locked() {
 		return
 	}
+	accounts, err := s.st.ListAccounts(ctx)
+	if err != nil {
+		s.setSyncState(func(st *SyncStatus) { st.LastError = err.Error() })
+		return
+	}
+	s.runSyncAccounts(ctx, accounts)
+}
+
+// runSyncAccounts синхронизирует заданный набор ящиков под общей блокировкой.
+func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account) {
 	s.syncMu.Lock()
 	if s.syncState.Running {
 		s.syncMu.Unlock()
@@ -76,11 +90,6 @@ func (s *Service) runSync(ctx context.Context) {
 		s.syncMu.Unlock()
 	}()
 
-	accounts, err := s.st.ListAccounts(ctx)
-	if err != nil {
-		s.setSyncState(func(st *SyncStatus) { st.LastError = err.Error() })
-		return
-	}
 	for _, account := range accounts {
 		if !account.Enabled {
 			continue

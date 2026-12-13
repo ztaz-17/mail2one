@@ -226,7 +226,13 @@ func (s *Service) SyncAccountNow(ctx context.Context, id int64) error {
 	if !account.Enabled {
 		return fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
 	}
-	s.TriggerSync()
+	s.syncMu.Lock()
+	running := s.syncState.Running
+	s.syncMu.Unlock()
+	if running {
+		return ErrSyncRunning
+	}
+	s.runSyncAccounts(ctx, []store.Account{account})
 	return nil
 }
 

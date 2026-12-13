@@ -199,5 +199,14 @@
   "bulk.selected": "{count} selected",
   "bulk.clear": "Clear selection",
   "bulk.select_all": "Select all",
-  "bulk.move": "Move"
+  "bulk.move": "Move",
+  "read.recipients": "to",
+  "color.blue": "Blue",
+  "color.green": "Green",
+  "color.orange": "Orange",
+  "color.red": "Red",
+  "color.purple": "Purple",
+  "color.teal": "Teal",
+  "color.yellow": "Yellow",
+  "color.pink": "Pink"
 }

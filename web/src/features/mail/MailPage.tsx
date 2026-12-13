@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Sidebar } from '../../components/layout/Sidebar'
 import { Topbar } from '../../components/layout/Topbar'
@@ -431,6 +431,114 @@ export function MailPage() {
       showToast(t('common.error'))
     }
   }
+
+  const hotkeys = useRef({
+    messages: [] as MessageSummary[],
+    selectedId: null as number | null,
+    dialogsOpen: false
+  })
+  hotkeys.current = {
+    messages: displayedMessages,
+    selectedId,
+    dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen
+  }
+  const hotkeyActions = useRef({
+    select: (id: number | null) => setSelectedId(id),
+    clear: () => {
+      setSelectedId(null)
+      setFull(null)
+    },
+    star: quickToggleStar,
+    seen: quickToggleSeen,
+    del: quickDelete
+  })
+  hotkeyActions.current = {
+    select: (id) => setSelectedId(id),
+    clear: () => {
+      setSelectedId(null)
+      setFull(null)
+    },
+    star: quickToggleStar,
+    seen: quickToggleSeen,
+    del: quickDelete
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (typing || hotkeys.current.dialogsOpen) return
+      const list = hotkeys.current.messages
+      const current = hotkeys.current.selectedId
+      const index = list.findIndex((item) => item.id === current)
+      const focus = (id: number) => {
+        hotkeyActions.current.select(id)
+        requestAnimationFrame(() => {
+          document.querySelector('[data-message-id="' + id + '"]')?.scrollIntoView({ block: 'nearest' })
+        })
+      }
+      switch (event.key) {
+        case 'j':
+        case 'ArrowDown': {
+          const next = list[Math.min(index + 1, list.length - 1)]
+          if (next) {
+            event.preventDefault()
+            focus(next.id)
+          }
+          break
+        }
+        case 'k':
+        case 'ArrowUp': {
+          const next = list[Math.max(index - 1, 0)]
+          if (next) {
+            event.preventDefault()
+            focus(next.id)
+          }
+          break
+        }
+        case 'Enter': {
+          if (current != null) {
+            event.preventDefault()
+            focus(current)
+          }
+          break
+        }
+        case 'u': {
+          const message = list.find((item) => item.id === current)
+          if (message) {
+            event.preventDefault()
+            void hotkeyActions.current.seen(message)
+          }
+          break
+        }
+        case 's': {
+          const message = list.find((item) => item.id === current)
+          if (message) {
+            event.preventDefault()
+            void hotkeyActions.current.star(message)
+          }
+          break
+        }
+        case 'Delete':
+        case 'Backspace': {
+          const message = list.find((item) => item.id === current)
+          if (message) {
+            event.preventDefault()
+            void hotkeyActions.current.del(message)
+          }
+          break
+        }
+        case 'Escape': {
+          event.preventDefault()
+          hotkeyActions.current.clear()
+          break
+        }
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const account = accounts[0]
 

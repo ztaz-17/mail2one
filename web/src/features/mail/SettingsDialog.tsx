@@ -57,6 +57,7 @@ export function SettingsDialog({
   const [virtualText, setVirtualText] = useState('')
   const [virtualBusy, setVirtualBusy] = useState(false)
   const [density, setDensity] = useState<Density>(readDensity)
+  const [section, setSection] = useState('appearance')
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
@@ -270,7 +271,29 @@ export function SettingsDialog({
           </button>
         </header>
 
-        <section className="dialog-section">
+        <div className="settings-body">
+          <nav className="settings-nav" aria-label={t('settings.title')}>
+            {([
+              ['appearance', 'settings.appearance'],
+              ['password', 'settings.password'],
+              ['accounts', 'settings.account'],
+              ['labels', 'labels.title'],
+              ['virtual', 'virtual.title'],
+              ['storage', 'settings.storage']
+            ] as const).map(([id, labelKey]) => (
+              <button
+                key={id}
+                type="button"
+                className={section === id ? 'is-active' : ''}
+                aria-pressed={section === id}
+                onClick={() => setSection(id)}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-content" data-active={section}>
+        <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
           <div className="settings-row">
             <span className="settings-label">{t('settings.density')}</span>
@@ -286,7 +309,7 @@ export function SettingsDialog({
           </div>
         </section>
 
-        <section className="dialog-section">
+        <section className="dialog-section" data-section="password">
           <h3>{t('settings.password')}</h3>
           <p className="dialog-hint">{t('settings.password_hint')}</p>
           <form className="password-form" onSubmit={savePassword}>
@@ -311,7 +334,7 @@ export function SettingsDialog({
           </form>
         </section>
 
-        <section className="dialog-section">
+        <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
           <ul className="label-settings-list">
@@ -370,7 +393,7 @@ export function SettingsDialog({
           )}
         </section>
 
-        <section className="dialog-section">
+        <section className="dialog-section" data-section="labels">
           <h3>{t('labels.title')}</h3>
           <form className="label-create" onSubmit={createLabel}>
             <input
@@ -385,7 +408,7 @@ export function SettingsDialog({
               aria-label={t('labels.color')}
             >
               {LABEL_COLORS.map((color) => (
-                <option key={color} value={color}>{color}</option>
+                <option key={color} value={color}>{t('color.' + color)}</option>
               ))}
             </select>
             <button type="submit" className="ghost-button" disabled={labelBusy || !labelName.trim()}>
@@ -405,7 +428,7 @@ export function SettingsDialog({
                   onChange={(event) => void changeLabelColor(label.id, event.target.value)}
                 >
                   {LABEL_COLORS.map((color) => (
-                    <option key={color} value={color}>{color}</option>
+                    <option key={color} value={color}>{t('color.' + color)}</option>
                   ))}
                 </select>
                 <button
@@ -422,7 +445,7 @@ export function SettingsDialog({
           </ul>
         </section>
 
-        <section className="dialog-section">
+        <section className="dialog-section" data-section="virtual">
           <h3>{t('virtual.title')}</h3>
           <form className="virtual-create" onSubmit={createVirtual}>
             <input
@@ -492,7 +515,7 @@ export function SettingsDialog({
         </section>
 
         {settings ? (
-          <section className="dialog-section">
+          <section className="dialog-section" data-section="storage">
             <h3>{t('settings.storage')}</h3>
             <div className="settings-row">
               <span className="settings-label">DB</span>
@@ -508,6 +531,8 @@ export function SettingsDialog({
             </div>
           </section>
         ) : null}
+          </div>
+        </div>
 
         <footer className="dialog-foot">
           <button type="button" className="ghost-button" onClick={() => void logout()}>

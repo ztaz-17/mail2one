@@ -33,7 +33,7 @@ export function MessageRow({
   const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || t('list.no_subject')} — ${fromName}`
 
   return (
-    <li className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '') + (checked ? ' is-checked' : '')}>
+    <li data-message-id={message.id} className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '') + (checked ? ' is-checked' : '')}>
       <input
         type="checkbox"
         className="row-check"

@@ -199,5 +199,14 @@
   "bulk.selected": "Выбрано: {count}",
   "bulk.clear": "Снять выделение",
   "bulk.select_all": "Выбрать все",
-  "bulk.move": "Переместить"
+  "bulk.move": "Переместить",
+  "read.recipients": "кому",
+  "color.blue": "Синий",
+  "color.green": "Зелёный",
+  "color.orange": "Оранжевый",
+  "color.red": "Красный",
+  "color.purple": "Фиолетовый",
+  "color.teal": "Бирюзовый",
+  "color.yellow": "Жёлтый",
+  "color.pink": "Розовый"
 }

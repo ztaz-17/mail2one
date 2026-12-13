@@ -450,3 +450,49 @@
 .reading-toolbar .segmented {
   flex-shrink: 0;
 }
+
+.reading-recipients {
+  font-size: var(--font-size-xs);
+  color: var(--color-text-muted);
+}
+
+.reading-recipients summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2xs);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  list-style: none;
+}
+
+.reading-recipients summary::-webkit-details-marker {
+  display: none;
+}
+
+.reading-recipients summary::after {
+  content: '▾';
+  font-size: 10px;
+  color: var(--color-text-faint);
+}
+
+.reading-recipients[open] summary::after {
+  content: '▴';
+}
+
+.reading-recipients-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  padding: var(--spacing-xs) 0;
+  overflow-wrap: anywhere;
+}
+
+.reading-recipients-list span {
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-active);
+  color: var(--color-text);
+}

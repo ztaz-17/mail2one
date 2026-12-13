@@ -98,10 +98,17 @@ export function ReadingPane({
                 <span className="reading-sender-addr">&lt;{message.from_addr}&gt;</span>
               ) : null}
             </span>
-            <span className="reading-meta-line">
-              {formatFullDate(message.date, locale)}
-              {message.to ? ' · ' + t('compose.to') + ' ' + message.to : ''}
-            </span>
+            <span className="reading-meta-line">{formatFullDate(message.date, locale)}</span>
+            {message.to ? (
+              <details className="reading-recipients">
+                <summary>{t('read.recipients')}: {message.to}</summary>
+                <div className="reading-recipients-list">
+                  {message.to.split(',').map((item) => item.trim()).filter(Boolean).map((item) => (
+                    <span key={item}>{item}</span>
+                  ))}
+                </div>
+              </details>
+            ) : null}
           </span>
         </div>
         <div className="reading-toolbar">

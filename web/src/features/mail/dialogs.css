@@ -560,3 +560,96 @@
   flex: 1;
   min-width: 120px;
 }
+
+/* Настройки: разделы слева, содержимое справа */
+.settings-dialog {
+  width: min(860px, 100%);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-body {
+  display: flex;
+  gap: var(--spacing-md);
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 168px;
+  flex-shrink: 0;
+  padding: var(--spacing-xs) 0;
+  border-right: 1px solid var(--color-border);
+}
+
+.settings-nav button {
+  padding: var(--spacing-xs) var(--spacing-md);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: var(--font-size-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.settings-nav button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.settings-nav button.is-active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
+}
+
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  padding: 0 var(--spacing-2xs) 0 var(--spacing-md);
+}
+
+.settings-content .dialog-section {
+  display: none;
+  border-top: none;
+  padding-top: 0;
+}
+
+.settings-content[data-active='appearance'] [data-section='appearance'],
+.settings-content[data-active='password'] [data-section='password'],
+.settings-content[data-active='accounts'] [data-section='accounts'],
+.settings-content[data-active='labels'] [data-section='labels'],
+.settings-content[data-active='virtual'] [data-section='virtual'],
+.settings-content[data-active='storage'] [data-section='storage'] {
+  display: block;
+}
+
+@media (max-width: 640px) {
+  .settings-body {
+    flex-direction: column;
+  }
+
+  .settings-nav {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+
+  .settings-nav button {
+    white-space: nowrap;
+  }
+
+  .settings-content {
+    padding: 0;
+  }
+}

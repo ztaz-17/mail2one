@@ -478,11 +478,16 @@
 }
 
 .row-snippet {
+  display: none;
   font-size: var(--font-size-sm);
   color: var(--color-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:root[data-density='spacious'] .row-snippet {
+  display: block;
 }
 
 .row-side {
@@ -761,4 +766,33 @@
   .sync-state {
     display: none;
   }
+}
+
+/* Быстрые действия не растягивают строку: появляются поверх правого края */
+.mail-row {
+  position: relative;
+}
+
+.row-actions {
+  position: absolute;
+  right: var(--spacing-xs);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 2px;
+  border-radius: var(--radius-sm);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--transition-fast) var(--easing-standard);
+}
+
+.mail-row:hover .row-actions,
+.mail-row.is-selected .row-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.row-side {
+  padding-right: var(--spacing-3xl);
 }

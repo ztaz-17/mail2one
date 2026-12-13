@@ -105,5 +105,27 @@ func (s *Store) UpdateAccountSecrets(ctx context.Context, id int64, imapSecret, 
 	})
 }
 
+// DeleteAccount удаляет ящик, его папки и письма. Полнотекстовый индекс
+// и связи меток чистятся каскадом или явно, правила отвязываются от ящика.
+func (s *Store) DeleteAccount(ctx context.Context, id int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `
+DELETE FROM messages_fts WHERE CAST(message_id AS INTEGER) IN (SELECT id FROM messages WHERE account_id = ?)`, id); err != nil {
+			return fmt.Errorf("store: индекс ящика: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx, "UPDATE rules SET account_id = 0 WHERE account_id = ?", id); err != nil {
+			return fmt.Errorf("store: правила ящика: %w", err)
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id)
+		if err != nil {
+			return fmt.Errorf("store: удаление ящика: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // ErrNotFound запись не найдена.
 var ErrNotFound = errors.New("store: запись не найдена")

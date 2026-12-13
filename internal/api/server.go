@@ -113,6 +113,12 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
 	case errors.Is(err, core.ErrNotFound):
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
+	case errors.Is(err, core.ErrInvalidBulkAction):
+		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, core.ErrAccountExists):
+		writeError(w, http.StatusConflict, "account.exists", "ящик уже подключён")
+	case errors.Is(err, core.ErrAccountInvalid):
+		writeError(w, http.StatusBadRequest, "account.invalid", "не удалось подключиться к ящику")
 	case errors.Is(err, core.ErrInvalidRule):
 		writeError(w, http.StatusBadRequest, "rule.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidQuery):

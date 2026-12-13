@@ -2,7 +2,9 @@ package core
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 
 	"mail2one/internal/contracts"
 	"mail2one/internal/store"
@@ -71,6 +73,86 @@ func (s *Service) SetupAccount(ctx context.Context, masterPassword string, in Ac
 	}
 	_ = s.addJournal(ctx, journalSystemKind, id, "Заведён ящик "+in.Email, "")
 	return id, nil
+}
+
+// Ошибки подключения ящиков.
+var (
+	ErrAccountExists  = errors.New("core: ящик уже подключён")
+	ErrAccountInvalid = errors.New("core: неверные настройки ящика")
+)
+
+// AddAccount проверяет соединение и заводит ещё один ящик.
+func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView, error) {
+	if box, err := s.Box(); err != nil || box == nil {
+		if err != nil {
+			return AccountView{}, err
+		}
+	}
+	in.Email = strings.TrimSpace(in.Email)
+	in.IMAP.User = strings.TrimSpace(in.IMAP.User)
+	in.SMTP.User = strings.TrimSpace(in.SMTP.User)
+	if in.Email == "" || in.IMAP.Host == "" || in.SMTP.Host == "" || in.IMAP.Secret == "" {
+		return AccountView{}, fmt.Errorf("%w: нужны адрес, серверы и пароль", ErrAccountInvalid)
+	}
+	accounts, err := s.st.ListAccounts(ctx)
+	if err != nil {
+		return AccountView{}, err
+	}
+	for _, account := range accounts {
+		if strings.EqualFold(account.Email, in.Email) {
+			return AccountView{}, ErrAccountExists
+		}
+	}
+	cfg := contracts.AccountConfig{
+		Email: in.Email, Name: in.Name, IMAP: in.IMAP, SMTP: in.SMTP,
+	}
+	session, err := s.dialer.Open(ctx, cfg)
+	if err != nil {
+		return AccountView{}, fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
+	}
+	_ = session.Close()
+
+	box, err := s.Box()
+	if err != nil {
+		return AccountView{}, err
+	}
+	imapSecret, err := box.Encrypt(in.IMAP.Secret)
+	if err != nil {
+		return AccountView{}, err
+	}
+	smtpSecret, err := box.Encrypt(in.SMTP.Secret)
+	if err != nil {
+		return AccountView{}, err
+	}
+	id, err := s.st.InsertAccount(ctx, store.Account{
+		Email: in.Email, Name: in.Name,
+		IMAPHost: in.IMAP.Host, IMAPPort: in.IMAP.Port, IMAPSecurity: in.IMAP.Security,
+		IMAPUser: in.IMAP.User, IMAPSecret: imapSecret,
+		SMTPHost: in.SMTP.Host, SMTPPort: in.SMTP.Port, SMTPSecurity: in.SMTP.Security,
+		SMTPUser: in.SMTP.User, SMTPSecret: smtpSecret,
+	})
+	if err != nil {
+		return AccountView{}, err
+	}
+	_ = s.addJournal(ctx, journalSystemKind, id, "Подключён ящик "+in.Email, "")
+	s.TriggerSync()
+	return AccountView{ID: id, Email: in.Email, Name: in.Name}, nil
+}
+
+// DeleteAccount убирает ящик из хаба. В самом почтовом ящике ничего не меняется.
+func (s *Service) DeleteAccount(ctx context.Context, id int64) error {
+	account, err := s.st.GetAccount(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := s.st.DeleteAccount(ctx, id); err != nil {
+		return err
+	}
+	_ = s.addJournal(ctx, journalSystemKind, 0, "Отключён ящик "+account.Email, "")
+	return nil
 }
 
 // Accounts отдаёт все ящики для интерфейса.

@@ -4,6 +4,8 @@ import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Label, Settings, VirtualFolder } from '../../lib/api'
+import { readDensity, saveDensity } from '../../lib/preferences'
+import type { Density } from '../../lib/preferences'
 
 interface SettingsDialogProps {
   accounts: Account[]
@@ -13,6 +15,7 @@ interface SettingsDialogProps {
   onMessage: (message: string) => void
   onLabelsChanged: () => void
   onVirtualChanged: () => void
+  onAccountsChanged: () => void
 }
 
 const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
@@ -31,7 +34,8 @@ export function SettingsDialog({
   onClose,
   onMessage,
   onLabelsChanged,
-  onVirtualChanged
+  onVirtualChanged,
+  onAccountsChanged
 }: SettingsDialogProps) {
   const { t } = useI18n()
   const { logout } = useAuth()
@@ -52,6 +56,82 @@ export function SettingsDialog({
   const [virtualLabel, setVirtualLabel] = useState(0)
   const [virtualText, setVirtualText] = useState('')
   const [virtualBusy, setVirtualBusy] = useState(false)
+  const [density, setDensity] = useState<Density>(readDensity)
+  const [showAddAccount, setShowAddAccount] = useState(false)
+  const [accountBusy, setAccountBusy] = useState(false)
+  const [accountEmail, setAccountEmail] = useState('')
+  const [accountName, setAccountName] = useState('')
+  const [accountPassword, setAccountPassword] = useState('')
+  const [imapHost, setImapHost] = useState('')
+  const [imapPort, setImapPort] = useState('993')
+  const [imapSecurity, setImapSecurity] = useState('ssl')
+  const [smtpHost, setSmtpHost] = useState('')
+  const [smtpPort, setSmtpPort] = useState('465')
+  const [smtpSecurity, setSmtpSecurity] = useState('ssl')
+
+  const changeDensity = (value: Density) => {
+    setDensity(value)
+    saveDensity(value)
+  }
+
+  const addAccount = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (accountBusy) return
+    setAccountBusy(true)
+    try {
+      await api.addAccount({
+        email: accountEmail.trim(),
+        name: accountName.trim(),
+        imap: {
+          host: imapHost.trim(),
+          port: Number(imapPort) || 993,
+          security: imapSecurity,
+          user: accountEmail.trim(),
+          secret: accountPassword
+        },
+        smtp: {
+          host: smtpHost.trim(),
+          port: Number(smtpPort) || 465,
+          security: smtpSecurity,
+          user: accountEmail.trim(),
+          secret: accountPassword
+        }
+      })
+      setShowAddAccount(false)
+      setAccountEmail('')
+      setAccountName('')
+      setAccountPassword('')
+      setImapHost('')
+      setSmtpHost('')
+      onMessage(t('account.added'))
+      onAccountsChanged()
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'account.exists') {
+        onMessage(t('account.exists'))
+      } else if (err instanceof ApiError && err.code === 'account.invalid') {
+        onMessage(t('account.invalid'))
+      } else {
+        onMessage(t('common.error'))
+      }
+    } finally {
+      setAccountBusy(false)
+    }
+  }
+
+  const deleteAccount = async (account: Account) => {
+    if (accounts.length <= 1) {
+      onMessage(t('account.last'))
+      return
+    }
+    if (!window.confirm(t('account.delete_confirm'))) return
+    try {
+      await api.deleteAccount(account.id)
+      onMessage(t('account.deleted'))
+      onAccountsChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
 
   const createLabel = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -191,6 +271,22 @@ export function SettingsDialog({
         </header>
 
         <section className="dialog-section">
+          <h3>{t('settings.appearance')}</h3>
+          <div className="settings-row">
+            <span className="settings-label">{t('settings.density')}</span>
+            <select
+              value={density}
+              aria-label={t('settings.density')}
+              onChange={(event) => changeDensity(event.target.value as Density)}
+            >
+              <option value="normal">{t('density.normal')}</option>
+              <option value="compact">{t('density.compact')}</option>
+              <option value="spacious">{t('density.spacious')}</option>
+            </select>
+          </div>
+        </section>
+
+        <section className="dialog-section">
           <h3>{t('settings.password')}</h3>
           <p className="dialog-hint">{t('settings.password_hint')}</p>
           <form className="password-form" onSubmit={savePassword}>
@@ -217,12 +313,61 @@ export function SettingsDialog({
 
         <section className="dialog-section">
           <h3>{t('settings.account')}</h3>
-          {accounts.map((account) => (
-            <div className="settings-row" key={account.id}>
-              <span className="settings-label">{account.email}</span>
-              <span className="settings-value">{account.name}</span>
-            </div>
-          ))}
+          {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
+          <ul className="label-settings-list">
+            {accounts.map((account) => (
+              <li className="label-settings-row" key={account.id}>
+                <span className="label-settings-name">{account.email}</span>
+                <span className="label-settings-key">{account.name}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('account.delete')}
+                  aria-label={t('account.delete')}
+                  onClick={() => void deleteAccount(account)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+          {showAddAccount ? (
+            <form className="account-form" onSubmit={addAccount}>
+              <input placeholder={t('account.email')} value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} required />
+              <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
+              <input type="password" placeholder={t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} required />
+              <div className="account-form-row">
+                <span className="settings-label">{t('account.imap')}</span>
+                <input placeholder={t('account.host')} value={imapHost} onChange={(event) => setImapHost(event.target.value)} required />
+                <input placeholder={t('account.port')} value={imapPort} onChange={(event) => setImapPort(event.target.value)} />
+                <select value={imapSecurity} onChange={(event) => setImapSecurity(event.target.value)}>
+                  <option value="ssl">SSL</option>
+                  <option value="starttls">STARTTLS</option>
+                </select>
+              </div>
+              <div className="account-form-row">
+                <span className="settings-label">{t('account.smtp')}</span>
+                <input placeholder={t('account.host')} value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} required />
+                <input placeholder={t('account.port')} value={smtpPort} onChange={(event) => setSmtpPort(event.target.value)} />
+                <select value={smtpSecurity} onChange={(event) => setSmtpSecurity(event.target.value)}>
+                  <option value="ssl">SSL</option>
+                  <option value="starttls">STARTTLS</option>
+                </select>
+              </div>
+              <div className="rule-inline">
+                <button type="button" className="ghost-button" onClick={() => setShowAddAccount(false)}>
+                  {t('actions.cancel')}
+                </button>
+                <button type="submit" className="primary-button" disabled={accountBusy}>
+                  {accountBusy ? t('common.loading') : t('account.add')}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <button type="button" className="ghost-button" onClick={() => setShowAddAccount(true)}>
+              {t('account.add')}
+            </button>
+          )}
         </section>
 
         <section className="dialog-section">

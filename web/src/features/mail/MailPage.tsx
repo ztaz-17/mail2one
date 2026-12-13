@@ -48,6 +48,7 @@ export function MailPage() {
   const [fullLoading, setFullLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
+  const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
@@ -123,6 +124,7 @@ export function MailPage() {
     if (!selection) return
     setSelectedId(null)
     setFull(null)
+    setSelectedIds(new Set())
     loadPage(selection, 0).catch(() => showToast(t('common.error')))
   }, [selection, loadPage, showToast, t])
 
@@ -241,6 +243,8 @@ export function MailPage() {
       showToast(t('common.error'))
     }
     void loadFolders()
+    void loadLabels()
+    void loadVirtual()
     if (searching) {
       void refreshSearch()
     }
@@ -317,6 +321,13 @@ export function MailPage() {
 
   const displayedMessages = searchResults ?? messages
   const searching = searchResults !== null
+  const listTotal = searchResults
+    ? searchResults.length
+    : selection?.kind === 'folder'
+      ? (folders.find((folder) => folder.id === selection.id)?.total ?? messages.length)
+      : selection?.kind === 'label'
+        ? (labels.find((label) => label.id === selection.id)?.count ?? messages.length)
+        : (virtualFolders.find((item) => item.id === selection?.id)?.count ?? messages.length)
 
   const refreshSearch = async () => {
     const needle = query.trim()
@@ -377,6 +388,38 @@ export function MailPage() {
       showToast(t('common.error'))
     }
   }
+  const toggleSelect = (id: number) => {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const toggleSelectAll = () => {
+    setSelectedIds((current) => {
+      if (current.size === displayedMessages.length) return new Set()
+      return new Set(displayedMessages.map((message) => message.id))
+    })
+  }
+
+  const bulkAction = async (action: string, folderId = 0) => {
+    const ids = [...selectedIds]
+    if (ids.length === 0) return
+    if (action === 'trash' && !window.confirm(t('confirm.delete') + ' (' + ids.length + ')')) return
+    try {
+      const result = await api.bulkAction(ids, action, folderId)
+      showToast(t('rules.applied', { count: result.updated }))
+      setSelectedIds(new Set())
+      await loadFolders()
+      if (selection) await loadPage(selection, 0)
+      if (searching) await refreshSearch()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const quickDelete = async (message: MessageSummary) => {
     try {
       await api.deleteMessage(message.id, false)
@@ -440,8 +483,11 @@ export function MailPage() {
         <MessageList
           title={title}
           messages={displayedMessages}
+          total={listTotal}
           selectedId={selectedId}
+          selectedIds={selectedIds}
           accounts={accountsMap}
+          folders={folders}
           loading={loadingList}
           hasMore={hasMore && !searching}
           emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
@@ -450,6 +496,9 @@ export function MailPage() {
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
           onDelete={(message) => void quickDelete(message)}
+          onToggleSelect={toggleSelect}
+          onToggleAll={toggleSelectAll}
+          onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
           onLoadMore={loadMore}
         />
         <ReadingPane
@@ -485,6 +534,7 @@ export function MailPage() {
           onMessage={showToast}
           onLabelsChanged={() => void loadLabels()}
           onVirtualChanged={() => void loadVirtual()}
+          onAccountsChanged={() => void loadFolders()}
         />
       ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}

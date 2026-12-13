@@ -7,7 +7,9 @@ interface MessageRowProps {
   message: MessageSummary
   account: Account | undefined
   selected: boolean
+  checked: boolean
   onSelect: (id: number) => void
+  onToggleSelect: (id: number) => void
   onToggleStar: (message: MessageSummary) => void
   onToggleSeen: (message: MessageSummary) => void
   onDelete: (message: MessageSummary) => void
@@ -18,7 +20,9 @@ export function MessageRow({
   message,
   account,
   selected,
+  checked,
   onSelect,
+  onToggleSelect,
   onToggleStar,
   onToggleSeen,
   onDelete
@@ -29,7 +33,15 @@ export function MessageRow({
   const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || t('list.no_subject')} — ${fromName}`
 
   return (
-    <li className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '')}>
+    <li className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '') + (checked ? ' is-checked' : '')}>
+      <input
+        type="checkbox"
+        className="row-check"
+        checked={checked}
+        onChange={() => onToggleSelect(message.id)}
+        onClick={(event) => event.stopPropagation()}
+        aria-label={label}
+      />
       <span className="row-bars" aria-hidden="true">
         {message.labels.map((item) => (
           <span key={item.id} className={'row-bar color-' + item.color} title={item.name} />

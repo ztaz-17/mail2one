@@ -523,3 +523,40 @@
   align-items: center;
   gap: var(--spacing-sm);
 }
+
+/* Форма подключения ящика */
+.account-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.account-form input,
+.account-form select,
+.settings-row select {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg);
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.account-form-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  flex-wrap: wrap;
+}
+
+.account-form-row .settings-label {
+  width: 48px;
+  flex-shrink: 0;
+}
+
+.account-form-row input[placeholder='Сервер'],
+.account-form-row input[placeholder='Server'] {
+  flex: 1;
+  min-width: 120px;
+}

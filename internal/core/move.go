@@ -19,6 +19,10 @@ var (
 
 // MoveMessage переносит письмо в другую папку того же ящика.
 func (s *Service) MoveMessage(ctx context.Context, messageID, targetFolderID int64) error {
+	return s.moveMessage(ctx, messageID, targetFolderID, true)
+}
+
+func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int64, triggerSync bool) error {
 	message, err := s.st.GetMessage(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -59,13 +63,19 @@ func (s *Service) MoveMessage(ctx context.Context, messageID, targetFolderID int
 	}
 	_ = s.addJournal(ctx, "action", message.AccountID,
 		"Письмо перемещено в "+target.Name, message.Subject)
-	s.TriggerSync()
+	if triggerSync {
+		s.TriggerSync()
+	}
 	return nil
 }
 
 // DeleteMessage удаляет письмо. permanent=false отправляет в Корзину,
 // permanent=true стирает из Корзины безвозвратно.
 func (s *Service) DeleteMessage(ctx context.Context, messageID int64, permanent bool) error {
+	return s.deleteMessage(ctx, messageID, permanent, true)
+}
+
+func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent bool, triggerSync bool) error {
 	message, err := s.st.GetMessage(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -101,7 +111,9 @@ func (s *Service) DeleteMessage(ctx context.Context, messageID int64, permanent 
 			return err
 		}
 		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
-		s.TriggerSync()
+		if triggerSync {
+			s.TriggerSync()
+		}
 		return nil
 	}
 
@@ -118,7 +130,9 @@ func (s *Service) DeleteMessage(ctx context.Context, messageID int64, permanent 
 		return err
 	}
 	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
-	s.TriggerSync()
+	if triggerSync {
+		s.TriggerSync()
+	}
 	return nil
 }
 

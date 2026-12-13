@@ -3,14 +3,16 @@ import { useAuth } from '../../app/AuthProvider'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Label, Settings } from '../../lib/api'
+import type { Account, Label, Settings, VirtualFolder } from '../../lib/api'
 
 interface SettingsDialogProps {
   accounts: Account[]
   labels: Label[]
+  virtualFolders: VirtualFolder[]
   onClose: () => void
   onMessage: (message: string) => void
   onLabelsChanged: () => void
+  onVirtualChanged: () => void
 }
 
 const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
@@ -25,9 +27,11 @@ function formatSize(bytes: number): string {
 export function SettingsDialog({
   accounts,
   labels,
+  virtualFolders,
   onClose,
   onMessage,
-  onLabelsChanged
+  onLabelsChanged,
+  onVirtualChanged
 }: SettingsDialogProps) {
   const { t } = useI18n()
   const { logout } = useAuth()
@@ -40,6 +44,14 @@ export function SettingsDialog({
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
+  const [virtualName, setVirtualName] = useState('')
+  const [virtualScope, setVirtualScope] = useState('all')
+  const [virtualUnread, setVirtualUnread] = useState(false)
+  const [virtualFlagged, setVirtualFlagged] = useState(false)
+  const [virtualAttach, setVirtualAttach] = useState(false)
+  const [virtualLabel, setVirtualLabel] = useState(0)
+  const [virtualText, setVirtualText] = useState('')
+  const [virtualBusy, setVirtualBusy] = useState(false)
 
   const createLabel = async (event: React.FormEvent) => {
     event.preventDefault()
@@ -61,6 +73,49 @@ export function SettingsDialog({
       setLabelBusy(false)
     }
   }
+
+  const createVirtual = async (event: React.FormEvent) => {
+    event.preventDefault()
+    const name = virtualName.trim()
+    if (!name || virtualBusy) return
+    setVirtualBusy(true)
+    try {
+      await api.createVirtualFolder({
+        name,
+        scope: virtualScope,
+        unread: virtualUnread,
+        flagged: virtualFlagged,
+        has_attach: virtualAttach,
+        label_ids: virtualLabel > 0 ? [virtualLabel] : [],
+        text: virtualText.trim()
+      })
+      setVirtualName('')
+      setVirtualText('')
+      setVirtualUnread(false)
+      setVirtualFlagged(false)
+      setVirtualAttach(false)
+      setVirtualLabel(0)
+      onMessage(t('virtual.created'))
+      onVirtualChanged()
+    } catch {
+      onMessage(t('common.error'))
+    } finally {
+      setVirtualBusy(false)
+    }
+  }
+
+  const deleteVirtual = async (item: VirtualFolder) => {
+    if (!window.confirm(t('virtual.delete') + ': ' + (item.name ?? item.id) + '?')) return
+    try {
+      await api.deleteVirtualFolder(item.id)
+      onMessage(t('virtual.deleted'))
+      onVirtualChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const customVirtuals = virtualFolders.filter((item) => !item.builtin)
 
   const changeLabelColor = async (id: number, color: string) => {
     try {
@@ -214,6 +269,75 @@ export function SettingsDialog({
                   title={t('labels.delete')}
                   aria-label={t('labels.delete')}
                   onClick={() => void deleteLabel(label)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        <section className="dialog-section">
+          <h3>{t('virtual.title')}</h3>
+          <form className="virtual-create" onSubmit={createVirtual}>
+            <input
+              value={virtualName}
+              onChange={(event) => setVirtualName(event.target.value)}
+              placeholder={t('virtual.name')}
+              aria-label={t('virtual.name')}
+            />
+            <select
+              value={virtualScope}
+              onChange={(event) => setVirtualScope(event.target.value)}
+              aria-label={t('virtual.scope')}
+            >
+              <option value="inbox">{t('virtual.scope.inbox')}</option>
+              <option value="all">{t('virtual.scope.all')}</option>
+              <option value="any">{t('virtual.scope.any')}</option>
+            </select>
+            <select
+              value={virtualLabel}
+              onChange={(event) => setVirtualLabel(Number(event.target.value))}
+              aria-label={t('virtual.label')}
+            >
+              <option value={0}>{t('virtual.label_any')}</option>
+              {labels.map((label) => (
+                <option key={label.id} value={label.id}>{label.name}</option>
+              ))}
+            </select>
+            <input
+              value={virtualText}
+              onChange={(event) => setVirtualText(event.target.value)}
+              placeholder={t('virtual.text')}
+              aria-label={t('virtual.text')}
+            />
+            <label className="check-row">
+              <input type="checkbox" checked={virtualUnread} onChange={(event) => setVirtualUnread(event.target.checked)} />
+              {t('virtual.only_unread')}
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={virtualFlagged} onChange={(event) => setVirtualFlagged(event.target.checked)} />
+              {t('virtual.only_flagged')}
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
+              {t('virtual.only_attach')}
+            </label>
+            <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
+              {t('virtual.create')}
+            </button>
+          </form>
+          {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
+          <ul className="label-settings-list">
+            {customVirtuals.map((item) => (
+              <li className="label-settings-row" key={item.id}>
+                <span className="label-settings-name">{item.name ?? item.id}</span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('virtual.delete')}
+                  aria-label={t('virtual.delete')}
+                  onClick={() => void deleteVirtual(item)}
                 >
                   <Icon name="trash" size={15} />
                 </button>

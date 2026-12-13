@@ -1,6 +1,6 @@
 import { Icon } from '../icons'
 import type { IconName } from '../icons'
-import type { Account, Folder, Label } from '../../lib/api'
+import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import type { ThemeMode } from '../../theme'
@@ -26,10 +26,13 @@ interface SidebarProps {
   accounts: Account[]
   folders: Folder[]
   labels: Label[]
+  virtualFolders: VirtualFolder[]
   activeFolderId: number | null
   activeLabelId: number | null
+  activeVirtualId: string | null
   onSelectFolder: (folderId: number) => void
   onSelectLabel: (labelId: number) => void
+  onSelectVirtual: (virtualId: string) => void
   onOpenSettings: () => void
   onOpenJournal: () => void
   onLogout: () => void
@@ -54,10 +57,13 @@ export function Sidebar({
   accounts,
   folders,
   labels,
+  virtualFolders,
   activeFolderId,
   activeLabelId,
+  activeVirtualId,
   onSelectFolder,
   onSelectLabel,
+  onSelectVirtual,
   onOpenSettings,
   onOpenJournal,
   onLogout
@@ -114,6 +120,29 @@ export function Sidebar({
             </div>
           )
         })}
+
+        <div className="nav-section">
+          <div className="nav-heading">{t('virtual.title')}</div>
+          {virtualFolders.map((item) => {
+            const active = activeVirtualId === item.id
+            const label = item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id)
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={'nav-item' + (active ? ' is-active' : '')}
+                aria-current={active ? 'page' : undefined}
+                onClick={() => onSelectVirtual(item.id)}
+                title={label}
+              >
+                <span className="nav-icon">
+                  <Icon name="search" size={15} />
+                </span>
+                <span className="nav-label">{label}</span>
+              </button>
+            )
+          })}
+        </div>
 
         <div className="nav-section">
           <div className="nav-heading">{t('labels.title')}</div>

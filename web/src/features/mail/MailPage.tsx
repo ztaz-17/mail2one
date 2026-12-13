@@ -11,7 +11,8 @@ import type {
   Label,
   MessageFull,
   MessageSummary,
-  SyncStatus
+  SyncStatus,
+  VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
 import { ReadingPane } from './ReadingPane'
@@ -24,7 +25,10 @@ const PAGE_SIZE = 50
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
-type Selection = { kind: 'folder'; id: number } | { kind: 'label'; id: number }
+type Selection =
+  | { kind: 'folder'; id: number }
+  | { kind: 'label'; id: number }
+  | { kind: 'virtual'; id: string }
 
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
@@ -33,6 +37,7 @@ export function MailPage() {
   const [accounts, setAccounts] = useState<Account[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
   const [labels, setLabels] = useState<Label[]>([])
+  const [virtualFolders, setVirtualFolders] = useState<VirtualFolder[]>([])
   const [selection, setSelection] = useState<Selection | null>(null)
   const [messages, setMessages] = useState<MessageSummary[]>([])
   const [hasMore, setHasMore] = useState(false)
@@ -71,13 +76,22 @@ export function MailPage() {
     setLabels(result.labels)
   }, [])
 
+  const loadVirtual = useCallback(async () => {
+    const result = await api.virtualFolders()
+    setVirtualFolders(result.virtual)
+  }, [])
+
   const loadPage = useCallback(async (target: Selection, beforeId: number) => {
     setLoadingList(true)
     try {
-      const result =
-        target.kind === 'folder'
-          ? await api.messages(target.id, beforeId, PAGE_SIZE)
-          : await api.labelMessages(target.id, beforeId, PAGE_SIZE)
+      let result
+      if (target.kind === 'folder') {
+        result = await api.messages(target.id, beforeId, PAGE_SIZE)
+      } else if (target.kind === 'label') {
+        result = await api.labelMessages(target.id, beforeId, PAGE_SIZE)
+      } else {
+        result = await api.virtualMessages(target.id, beforeId, PAGE_SIZE)
+      }
       setMessages((previous) => (beforeId > 0 ? [...previous, ...result.messages] : result.messages))
       setHasMore(result.messages.length === PAGE_SIZE)
     } finally {
@@ -87,7 +101,7 @@ export function MailPage() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadFolders(), loadLabels()])
+    Promise.all([loadFolders(), loadLabels(), loadVirtual()])
       .then(() => api.syncStatus())
       .then((status) => {
         if (!alive) return
@@ -100,7 +114,7 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [loadFolders, loadLabels, showToast, t])
+  }, [loadFolders, loadLabels, loadVirtual, showToast, t])
 
   useEffect(() => {
     if (!selection) return
@@ -155,7 +169,7 @@ export function MailPage() {
         if (!status.running) {
           window.clearInterval(timer)
           setBusy(false)
-          await Promise.all([loadFolders(), loadLabels()])
+          await Promise.all([loadFolders(), loadLabels(), loadVirtual()])
           if (selection) await loadPage(selection, 0)
         }
       } catch {
@@ -164,7 +178,7 @@ export function MailPage() {
       }
     }, 2000)
     return () => window.clearInterval(timer)
-  }, [busy, selection, loadFolders, loadLabels, loadPage])
+  }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
 
   useEffect(() => {
     if (!toast) return
@@ -285,13 +299,18 @@ export function MailPage() {
     if (selection.kind === 'label') {
       return labels.find((label) => label.id === selection.id)?.name ?? t('labels.title')
     }
+    if (selection.kind === 'virtual') {
+      const item = virtualFolders.find((folder) => folder.id === selection.id)
+      if (!item) return t('virtual.title')
+      return item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id)
+    }
     const folder = folders.find((item) => item.id === selection.id)
     if (!folder) return t('common.loading')
     const key = 'folder.' + folder.role
     const roleLabel = t(key)
     const folderLabel = roleLabel === key ? folder.name : roleLabel
     return folder.account_email ? `${folderLabel} · ${folder.account_email}` : folderLabel
-  }, [selection, labels, folders, t])
+  }, [selection, labels, virtualFolders, folders, t])
 
   const account = accounts[0]
 
@@ -302,10 +321,13 @@ export function MailPage() {
           accounts={accounts}
           folders={folders}
           labels={labels}
+          virtualFolders={virtualFolders}
           activeFolderId={selection?.kind === 'folder' ? selection.id : null}
           activeLabelId={selection?.kind === 'label' ? selection.id : null}
+          activeVirtualId={selection?.kind === 'virtual' ? selection.id : null}
           onSelectFolder={(id) => setSelection({ kind: 'folder', id })}
           onSelectLabel={(id) => setSelection({ kind: 'label', id })}
+          onSelectVirtual={(id) => setSelection({ kind: 'virtual', id })}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
           onLogout={() => void logout()}
@@ -363,9 +385,11 @@ export function MailPage() {
         <SettingsDialog
           accounts={accounts}
           labels={labels}
+          virtualFolders={virtualFolders}
           onClose={() => setSettingsOpen(false)}
           onMessage={showToast}
           onLabelsChanged={() => void loadLabels()}
+          onVirtualChanged={() => void loadVirtual()}
         />
       ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}

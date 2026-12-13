@@ -141,6 +141,24 @@ export interface Settings {
   db_size: number
 }
 
+export interface VirtualRules {
+  scope: string
+  unread: boolean
+  flagged: boolean
+  has_attach: boolean
+  label_ids: number[]
+  text: string
+  account_id: number
+}
+
+export interface VirtualFolder {
+  id: string
+  name?: string
+  title_key?: string
+  builtin: boolean
+  rules: VirtualRules
+}
+
 export interface JournalEntry {
   id: number
   at: string
@@ -174,6 +192,15 @@ export const api = {
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
+  virtualFolders: () => request<{ virtual: VirtualFolder[] }>('/virtual'),
+  createVirtualFolder: (payload: Record<string, unknown>) =>
+    request<VirtualFolder>('/virtual', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteVirtualFolder: (id: string) =>
+    request<{ ok: boolean }>(`/virtual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  virtualMessages: (id: string, beforeId = 0, limit = 50) =>
+    request<{ messages: MessageSummary[] }>(
+      `/virtual/${encodeURIComponent(id)}/messages?before_id=${beforeId}&limit=${limit}`
+    ),
   labels: () => request<{ labels: Label[] }>('/labels'),
   createLabel: (name: string, color: string) =>
     request<Label>('/labels', { method: 'POST', body: JSON.stringify({ name, color }) }),

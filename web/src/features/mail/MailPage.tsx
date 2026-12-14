@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n'
 import { api } from '../../lib/api'
 import type {
   Account,
+  Draft,
   Folder,
   Label,
   MessageFull,
@@ -16,7 +17,8 @@ import type {
 import { MessageList } from './MessageList'
 import { readPageSize } from '../../lib/preferences'
 import { ReadingPane } from './ReadingPane'
-import { ComposeDialog } from './ComposeDialog'
+import { ComposerPane } from './ComposerPane'
+import { PendingSendDialog } from './PendingSendDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
@@ -46,6 +48,7 @@ export function MailPage() {
   const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
+  const [pendingSend, setPendingSend] = useState<Draft | null>(null)
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
@@ -606,30 +609,32 @@ export function MailPage() {
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
           onLoadMore={loadMore}
         />
-        <ReadingPane
-          message={full}
-          loading={fullLoading}
-          labels={labels}
-          folders={folders.filter((folder) => folder.account_id === full?.account_id)}
-          onBack={() => setSelectedId(null)}
-          onToggleSeen={(seen) => void toggleSeen(seen)}
-          onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
-          onSetLabels={(add, remove) => void applyLabels(add, remove)}
-          onMove={(folderId) => void moveMessage(folderId)}
-          onDelete={(permanent) => void deleteMessage(permanent)}
-        />
+        {composeOpen ? (
+          <ComposerPane
+            accounts={accounts}
+            onClose={() => setComposeOpen(false)}
+            onScheduled={(draft) => {
+              setComposeOpen(false)
+              setPendingSend(draft)
+              void loadFolders()
+            }}
+          />
+        ) : (
+          <ReadingPane
+            message={full}
+            loading={fullLoading}
+            labels={labels}
+            folders={folders.filter((folder) => folder.account_id === full?.account_id)}
+            onBack={() => setSelectedId(null)}
+            onToggleSeen={(seen) => void toggleSeen(seen)}
+            onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
+            onSetLabels={(add, remove) => void applyLabels(add, remove)}
+            onMove={(folderId) => void moveMessage(folderId)}
+            onDelete={(permanent) => void deleteMessage(permanent)}
+          />
+        )}
       </div>
 
-      {composeOpen && accounts.length > 0 ? (
-        <ComposeDialog
-          accounts={accounts}
-          onClose={() => setComposeOpen(false)}
-          onSent={() => {
-            setComposeOpen(false)
-            showToast(t('compose.sent'))
-          }}
-        />
-      ) : null}
       {settingsOpen ? (
         <SettingsDialog
           accounts={accounts}
@@ -654,6 +659,13 @@ export function MailPage() {
           labels={labels}
           folders={folders}
           onClose={() => setRulesOpen(false)}
+          onMessage={showToast}
+        />
+      ) : null}
+      {pendingSend ? (
+        <PendingSendDialog
+          draft={pendingSend}
+          onClose={() => setPendingSend(null)}
           onMessage={showToast}
         />
       ) : null}

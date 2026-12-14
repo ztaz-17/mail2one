@@ -11,3 +11,14 @@ export function readPageSize(): number {
 export function savePageSize(size: number): void {
   if (PAGE_SIZES.includes(size)) localStorage.setItem(PAGE_SIZE_KEY, String(size))
 }
+
+const SEND_DELAY_KEY = 'mail2one.sendDelay'
+
+export function readSendDelay(): number {
+  const saved = Number(localStorage.getItem(SEND_DELAY_KEY))
+  return Number.isFinite(saved) && saved >= 0 ? saved : 30
+}
+
+export function saveSendDelay(seconds: number): void {
+  localStorage.setItem(SEND_DELAY_KEY, String(Math.max(0, Math.floor(seconds))))
+}

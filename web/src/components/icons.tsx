@@ -31,6 +31,7 @@ export type IconName =
   | 'filter'
   | 'tag'
   | 'check'
+  | 'calendar'
 
 interface IconProps {
   name: IconName
@@ -158,6 +159,12 @@ const SHAPES: Record<IconName, ReactNode> = {
   x: <path d="m6 6 12 12M18 6 6 18" />,
   filter: <path d="M4 5h16l-6 7v6l-4 2v-8L4 5Z" />,
   check: <path d="m5 12.5 4.5 4.5L19 7" />,
+  calendar: (
+    <>
+      <rect x="3" y="5" width="18" height="16" rx="2" />
+      <path d="M8 3v4M16 3v4M3 10h18" />
+    </>
+  ),
   tag: (
     <>
       <path d="M3 12V4h8l9 9-8 8-9-9Z" />

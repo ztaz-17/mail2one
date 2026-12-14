@@ -27,6 +27,7 @@ type FolderView struct {
 // MessageView письмо для списка.
 type MessageView struct {
 	ID         int64       `json:"id"`
+	MessageID  string      `json:"message_id"`
 	AccountID  int64       `json:"account_id"`
 	FolderID   int64       `json:"folder_id"`
 	UID        uint32      `json:"uid"`
@@ -155,7 +156,7 @@ func (s *Service) attachLabels(ctx context.Context, list []store.Message) ([]Mes
 
 func toMessageView(m store.Message) MessageView {
 	return MessageView{
-		ID: m.ID, AccountID: m.AccountID, FolderID: m.FolderID, UID: m.UID,
+		ID: m.ID, MessageID: m.MessageID, AccountID: m.AccountID, FolderID: m.FolderID, UID: m.UID,
 		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, To: m.ToAddrs,
 		Date: m.Date, Seen: m.Seen, Flagged: m.Flagged, HasAttach: m.HasAttach, Snippet: m.Snippet,
 	}

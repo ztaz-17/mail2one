@@ -3419,3 +3419,118 @@ svg {
   font: inherit;
   font-size: var(--font-size-xs);
 }
+
+/* Композер в окне чтения */
+.compose-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.compose-pane-head {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-lg) var(--spacing-xl) var(--spacing-sm);
+  border-bottom: 1px solid var(--color-border);
+}
+
+.compose-pane-head h2 {
+  margin: 0;
+  font-size: var(--font-size-lg);
+}
+
+.compose-save-state {
+  margin-left: auto;
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+}
+
+.compose-pane-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md) var(--spacing-xl) var(--spacing-xl);
+}
+
+.compose-row {
+  display: flex;
+  gap: var(--spacing-sm);
+}
+
+.compose-row .field {
+  flex: 1;
+}
+
+.compose-pane-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-sm);
+  margin-top: var(--spacing-sm);
+  padding-top: var(--spacing-md);
+  border-top: 1px solid var(--color-border);
+}
+
+.send-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.send-later {
+  position: relative;
+}
+
+.send-later-popup {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  width: 260px;
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-lg);
+}
+
+.timer-dialog {
+  width: min(460px, 100%);
+}
+
+.timer-value {
+  padding: var(--spacing-md);
+  border-radius: var(--radius-md);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+  font-size: var(--font-size-2xl);
+  font-weight: var(--font-weight-semibold);
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.danger-button {
+  background: var(--color-danger);
+  color: #fff;
+}
+
+.danger-button:hover {
+  background: var(--color-danger-hover);
+}
+
+@media (max-width: 920px) {
+  .compose-pane-head,
+  .compose-pane-form {
+    padding-left: var(--spacing-md);
+    padding-right: var(--spacing-md);
+  }
+
+  .compose-row {
+    flex-direction: column;
+  }
+}

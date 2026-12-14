@@ -89,6 +89,7 @@ export interface Label {
 
 export interface MessageSummary {
   id: number
+  message_id: string
   account_id: number
   folder_id: number
   uid: number
@@ -141,6 +142,20 @@ export interface Settings {
   sync_every: string
   base_path: string
   db_size: number
+}
+
+export interface Draft {
+  message_id: string
+  account_id: number
+  from_name: string
+  from_addr: string
+  to: string
+  subject: string
+  updated_at: string
+  scheduled_at?: number
+  status?: string
+  attempts: number
+  last_error?: string
 }
 
 export interface RuleConditions {
@@ -334,7 +349,18 @@ export const api = {
   journal: (limit = 100, kind = '') =>
     request<{ entries: JournalEntry[] }>(`/journal?limit=${limit}&kind=${encodeURIComponent(kind)}`),
   send: (form: FormData) =>
-    request<{ ok: boolean }>('/send', { method: 'POST', body: form })
+    request<{ ok: boolean }>('/send', { method: 'POST', body: form }),
+  saveDraft: (form: FormData) => request<Draft>('/drafts/save', { method: 'POST', body: form }),
+  drafts: () => request<{ drafts: Draft[] }>('/drafts'),
+  sendDraft: (id: string, scheduledAt?: number) =>
+    request<Draft>(`/drafts/${encodeURIComponent(id)}/send`, {
+      method: 'POST',
+      body: JSON.stringify({ scheduled_at: scheduledAt ?? 0 })
+    }),
+  cancelDraft: (id: string) =>
+    request<{ ok: boolean }>(`/drafts/${encodeURIComponent(id)}/cancel`, { method: 'POST' }),
+  deleteDraft: (id: string) =>
+    request<{ ok: boolean }>(`/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' })
 }
 
 /** Абсолютный адрес скачивания вложения или картинки. */

@@ -7,7 +7,7 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Folder, Label, Settings, VirtualFolder } from '../../lib/api'
-import { readPageSize, savePageSize } from '../../lib/preferences'
+import { readPageSize, readSendDelay, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
 interface SettingsDialogProps {
@@ -78,6 +78,7 @@ export function SettingsDialog({
   const [themeError, setThemeError] = useState('')
   const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
+  const [sendDelay, setSendDelay] = useState(readSendDelay)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
@@ -420,6 +421,23 @@ export function SettingsDialog({
           <div className="settings-content" data-active={section}>
         <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
+          <div className="settings-row">
+            <span className="settings-label">{t('settings.send_delay')}</span>
+            <select
+              value={sendDelay}
+              aria-label={t('settings.send_delay')}
+              onChange={(event) => {
+                const value = Number(event.target.value)
+                setSendDelay(value)
+                saveSendDelay(value)
+              }}
+            >
+              <option value={0}>{t('settings.send_delay.now')}</option>
+              <option value={30}>{t('settings.send_delay.30')}</option>
+              <option value={60}>{t('settings.send_delay.60')}</option>
+              <option value={120}>{t('settings.send_delay.120')}</option>
+            </select>
+          </div>
           <div className="settings-row">
             <span className="settings-label">{t('settings.page_size')}</span>
             <select

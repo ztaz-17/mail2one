@@ -1,0 +1,268 @@
+import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../../components/icons'
+import { useI18n } from '../../i18n'
+import { ApiError, api } from '../../lib/api'
+import type { Account, Draft } from '../../lib/api'
+import { readSendDelay } from '../../lib/preferences'
+
+interface ComposerPaneProps {
+  accounts: Account[]
+  onClose: () => void
+  onScheduled: (draft: Draft) => void
+}
+
+/** Композер в окне чтения: автосохранение, отправка сразу или позже. */
+export function ComposerPane({ accounts, onClose, onScheduled }: ComposerPaneProps) {
+  const { t } = useI18n()
+  const available = accounts.filter((item) => item.enabled)
+  const [accountID, setAccountID] = useState((available[0] ?? accounts[0])?.id ?? 0)
+  const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
+  const [fromName, setFromName] = useState(account?.name || account?.email || '')
+  const [fromAddr, setFromAddr] = useState(account?.email ?? '')
+  const [to, setTo] = useState('')
+  const [subject, setSubject] = useState('')
+  const [text, setText] = useState('')
+  const [files, setFiles] = useState<File[]>([])
+  const [draftID, setDraftID] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [savedAt, setSavedAt] = useState('')
+  const [error, setError] = useState('')
+  const [sendLater, setSendLater] = useState('')
+  const fileInput = useRef<HTMLInputElement>(null)
+  const stateRef = useRef({ accountID, fromName, fromAddr, to, subject, text, files, draftID })
+  stateRef.current = { accountID, fromName, fromAddr, to, subject, text, files, draftID }
+  const dirtyRef = useRef(false)
+
+  const markDirty = () => {
+    dirtyRef.current = true
+    setSavedAt('')
+  }
+
+  const hasContent = (subject !== '' || text !== '' || to !== '' || files.length > 0)
+
+  const saveNow = async (): Promise<string> => {
+    const current = stateRef.current
+    if (!current.accountID) return ''
+    if (!current.draftID && !current.subject && !current.text && !current.to && current.files.length === 0) return ''
+    setSaving(true)
+    setError('')
+    const form = new FormData()
+    form.append('account_id', String(current.accountID))
+    form.append('from_name', current.fromName)
+    form.append('from_addr', current.fromAddr)
+    form.append('to', current.to)
+    form.append('subject', current.subject)
+    form.append('text', current.text)
+    if (current.draftID) form.append('draft_id', current.draftID)
+    for (const file of current.files) form.append('files', file)
+    try {
+      const draft = await api.saveDraft(form)
+      setDraftID(draft.message_id)
+      dirtyRef.current = false
+      setSavedAt(new Date().toLocaleTimeString())
+      return draft.message_id
+    } catch (err) {
+      if (err instanceof ApiError) setError(t('compose.failed', { error: err.message }))
+      else setError(t('common.error'))
+      throw err
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (dirtyRef.current) {
+        void saveNow().catch(() => undefined)
+      }
+    }, 5000)
+    return () => window.clearInterval(timer)
+  }, [])
+
+  const close = async () => {
+    if (dirtyRef.current) {
+      try {
+        await saveNow()
+      } catch {
+        return
+      }
+    }
+    onClose()
+  }
+
+  const schedule = async (at: Date) => {
+    if (busy) return
+    if (!to.trim()) {
+      setError(t('compose.need_recipient'))
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      if (dirtyRef.current || !draftID) await saveNow()
+      const id = draftID || stateRef.current.draftID
+      if (!id) throw new Error('draft')
+      const draft = await api.sendDraft(id, Math.floor(at.getTime() / 1000))
+      onScheduled(draft)
+    } catch (err) {
+      if (err instanceof ApiError) setError(t('compose.failed', { error: err.message }))
+      else setError(t('common.error'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (busy) return
+    const delay = readSendDelay()
+    const at = new Date(Date.now() + delay * 1000)
+    await schedule(at)
+  }
+
+  const sendAt = async () => {
+    if (!sendLater) return
+    const at = new Date(sendLater)
+    if (Number.isNaN(at.getTime())) return
+    if (at.getTime() < Date.now() + 5000) {
+      setError(t('compose.later_in_past'))
+      return
+    }
+    await schedule(at)
+  }
+
+  return (
+    <section className="reading-pane compose-pane" aria-label={t('compose.title')}>
+      <header className="compose-pane-head">
+        <h2>{t('compose.title')}</h2>
+        <span className="compose-save-state">
+          {saving ? t('compose.saving') : savedAt ? t('compose.saved_at', { time: savedAt }) : ''}
+        </span>
+        <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={() => void close()}>
+          <Icon name="x" size={18} />
+        </button>
+      </header>
+      <form className="compose-pane-form" onSubmit={(event) => void send(event)}>
+        {available.length > 1 ? (
+          <label className="field">
+            <span>{t('compose.from')}</span>
+            <select
+              value={accountID}
+              onChange={(event) => {
+                const id = Number(event.target.value)
+                setAccountID(id)
+                const next = accounts.find((item) => item.id === id)
+                if (next) {
+                  setFromName(next.name || next.email)
+                  setFromAddr(next.email)
+                }
+                markDirty()
+              }}
+            >
+              {available.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
+            </select>
+          </label>
+        ) : null}
+        <div className="compose-row">
+          <label className="field">
+            <span>{t('compose.from_name')}</span>
+            <input value={fromName} onChange={(event) => { setFromName(event.target.value); markDirty() }} />
+          </label>
+          <label className="field">
+            <span>{t('compose.from_addr')}</span>
+            <input type="email" value={fromAddr} onChange={(event) => { setFromAddr(event.target.value); markDirty() }} />
+          </label>
+        </div>
+        <label className="field">
+          <span>{t('compose.to')}</span>
+          <input value={to} onChange={(event) => { setTo(event.target.value); markDirty() }} required />
+        </label>
+        <label className="field">
+          <span>{t('compose.subject')}</span>
+          <input value={subject} onChange={(event) => { setSubject(event.target.value); markDirty() }} />
+        </label>
+        <label className="field field-text">
+          <span>{t('compose.body')}</span>
+          <textarea rows={12} value={text} onChange={(event) => { setText(event.target.value); markDirty() }} />
+        </label>
+        <div className="field">
+          <span>{t('compose.files')}</span>
+          <div className="file-row">
+            <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
+              <Icon name="paperclip" size={15} />
+              {t('compose.files')}
+            </button>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(event) => {
+                const selected = Array.from(event.target.files ?? [])
+                setFiles(selected)
+                markDirty()
+              }}
+            />
+          </div>
+          {files.length > 0 ? (
+            <ul className="compose-files">
+              {files.map((file, index) => (
+                <li className="compose-file" key={file.name + index}>
+                  <Icon name="file" size={13} />
+                  <span className="compose-file-name">{file.name}</span>
+                  <span className="compose-file-size">
+                    {file.size > 1024 * 1024
+                      ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+                      : Math.max(1, Math.round(file.size / 1024)) + ' KB'}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={t('actions.remove')}
+                    onClick={() => {
+                      setFiles((current) => current.filter((_, i) => i !== index))
+                      markDirty()
+                    }}
+                  >
+                    <Icon name="x" size={12} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+        {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+        <footer className="compose-pane-foot">
+          <button type="button" className="ghost-button" onClick={() => void close()}>
+            {t('actions.cancel')}
+          </button>
+          <div className="send-actions">
+            <details className="send-later">
+              <summary className="icon-button" title={t('compose.send_later')} aria-label={t('compose.send_later')}>
+                <Icon name="calendar" size={16} />
+              </summary>
+              <div className="send-later-popup">
+                <label className="field">
+                  <span>{t('compose.send_later')}</span>
+                  <input
+                    type="datetime-local"
+                    value={sendLater}
+                    min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+                    onChange={(event) => setSendLater(event.target.value)}
+                  />
+                </label>
+                <button type="button" className="primary-button" onClick={() => void sendAt()}>
+                  {t('compose.schedule')}
+                </button>
+              </div>
+            </details>
+            <button type="submit" className="primary-button" disabled={busy || !hasContent}>
+              {busy ? t('common.loading') : t('actions.send')}
+            </button>
+          </div>
+        </footer>
+      </form>
+    </section>
+  )
+}

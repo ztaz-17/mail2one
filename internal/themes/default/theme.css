@@ -3589,3 +3589,43 @@ svg {
   background: var(--color-surface);
   outline: none;
 }
+
+/* Раскладка 12+3: дерево и список, письмо открывается вместо списка */
+html[data-layout='12+3'] .mail-workspace {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-layout='12+3'] .mail-list-pane {
+  border-right: none;
+}
+
+html[data-layout='12+3'] .reading-pane {
+  display: none;
+}
+
+html[data-layout='12+3'] .mail-workspace.has-selection .mail-list-pane,
+html[data-layout='12+3'] .mail-workspace.is-composing .mail-list-pane {
+  display: none;
+}
+
+html[data-layout='12+3'] .mail-workspace.has-selection .reading-pane,
+html[data-layout='12+3'] .mail-workspace.is-composing .compose-pane {
+  display: flex;
+}
+
+html[data-layout='12+3'] .reading-back {
+  display: block;
+}
+
+/* Действия ответа и пересылки */
+.reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm) 0;
+}
+
+.reading-reply {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}

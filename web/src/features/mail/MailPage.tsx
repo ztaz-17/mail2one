@@ -16,6 +16,7 @@ import type {
 } from '../../lib/api'
 import { MessageList } from './MessageList'
 import { readPageSize, readSendDelay } from '../../lib/preferences'
+import { formatFullDate } from '../../lib/format'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
 import type { ComposerInitial } from './ComposerPane'
@@ -33,7 +34,7 @@ type Selection =
 
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { logout } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
@@ -559,6 +560,63 @@ export function MailPage() {
   }, [])
 
 
+  const openReply = (message: MessageFull, mode: 'reply' | 'replyAll' | 'forward') => {
+    const account = accounts.find((item) => item.id === message.account_id) ?? accounts[0]
+    if (!account) return
+    const emailPattern = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi
+    const own = account.email.trim().toLowerCase()
+    const addresses: string[] = []
+    const seen = new Set<string>()
+    const addAddresses = (value: string) => {
+      for (const match of value.matchAll(emailPattern)) {
+        const address = match[0].trim()
+        const key = address.toLowerCase()
+        if (!address || key === own || seen.has(key)) continue
+        seen.add(key)
+        addresses.push(address)
+      }
+    }
+    let to = ''
+    if (mode !== 'forward') {
+      if (mode === 'replyAll') {
+        addAddresses(message.from_addr)
+        addAddresses(message.to)
+        const cc = message.headers.find((header) => header.name.toLowerCase() === 'cc')?.value ?? ''
+        addAddresses(cc)
+      } else {
+        to = message.from_addr || ''
+      }
+      if (mode === 'replyAll') to = addresses.join(', ')
+    }
+    const base = message.subject.trim()
+    const subject = mode === 'forward'
+      ? (/^(fwd?|fw):/i.test(base) ? base : 'Fwd: ' + base)
+      : (/^re:/i.test(base) ? base : 'Re: ' + base)
+    const original = message.text || message.snippet || ''
+    const fromLine = message.from_name ? message.from_name + ' <' + message.from_addr + '>' : message.from_addr
+    let text = ''
+    if (mode === 'forward') {
+      text = '\n\n' + t('compose.forward_intro') + '\n' +
+        t('compose.forward_from') + ': ' + fromLine + '\n' +
+        t('compose.forward_to') + ': ' + message.to + '\n' +
+        t('compose.forward_date') + ': ' + formatFullDate(message.date, locale) + '\n' +
+        t('compose.forward_subject') + ': ' + message.subject + '\n\n' + original
+    } else {
+      const quoted = original.split(/\r?\n/).map((line) => line ? '> ' + line : '>').join('\n')
+      text = '\n\n' + t('compose.reply_quote', { date: formatFullDate(message.date, locale), from: fromLine }) + '\n' + quoted
+    }
+    setComposerInitial({
+      message_id: '',
+      account_id: account.id,
+      from_name: account.name || account.email,
+      from_addr: account.email,
+      to,
+      subject,
+      text
+    })
+    setComposeOpen(true)
+  }
+
   const openDraft = async (draft: Draft) => {
     try {
       const content = await api.draftContent(draft.message_id)
@@ -650,7 +708,7 @@ export function MailPage() {
         />
       }
     >
-      <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '')}>
+      <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '') + (composeOpen ? ' is-composing' : '')}>
         <MessageList
           title={title}
           messages={displayedMessages}
@@ -701,6 +759,9 @@ export function MailPage() {
             onSetLabels={(add, remove) => void applyLabels(add, remove)}
             onMove={(folderId) => void moveMessage(folderId)}
             onDelete={(permanent) => void deleteMessage(permanent)}
+            onReply={(message) => openReply(message, 'reply')}
+            onReplyAll={(message) => openReply(message, 'replyAll')}
+            onForward={(message) => openReply(message, 'forward')}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

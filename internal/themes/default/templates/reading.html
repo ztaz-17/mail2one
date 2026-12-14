@@ -26,6 +26,11 @@
       <button type="button" class="ghost-button" data-action="sendDraft" data-i18n="draft.send_now"></button>
       <button type="button" class="ghost-button" data-action="deleteDraft" data-i18n="draft.delete"></button>
     </div>
+    <div class="reading-actions" data-if="canReply">
+      <button type="button" class="ghost-button reading-reply" data-action="reply" data-i18n="read.reply"></button>
+      <button type="button" class="ghost-button" data-action="replyAll" data-i18n="read.reply_all"></button>
+      <button type="button" class="ghost-button" data-action="forward" data-i18n="read.forward"></button>
+    </div>
     <div class="reading-toolbar">
       <button type="button" class="icon-button" data-class-field="starClass" data-action="toggleStar" title="">
         <span data-icon="star" data-icon-size="17" data-icon-filled-field="flagged"></span>

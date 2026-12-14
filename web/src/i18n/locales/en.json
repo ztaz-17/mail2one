@@ -301,5 +301,14 @@
   "draft.delete": "Delete draft",
   "draft.delete_confirm": "Delete draft?",
   "draft.deleted": "Draft deleted",
-  "draft.edit_attachments": "Draft with attachments cannot be edited yet"
+  "draft.edit_attachments": "Draft with attachments cannot be edited yet",
+  "read.reply": "Reply",
+  "read.reply_all": "Reply all",
+  "read.forward": "Forward",
+  "compose.reply_quote": "{date}, {from}:",
+  "compose.forward_intro": "---------- Forwarded message ----------",
+  "compose.forward_from": "From",
+  "compose.forward_to": "To",
+  "compose.forward_date": "Date",
+  "compose.forward_subject": "Subject"
 }

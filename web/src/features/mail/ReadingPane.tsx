@@ -40,6 +40,9 @@ interface ReadingPaneProps {
   onSetLabels: (add: number[], remove: number[]) => void
   onMove: (folderId: number) => void
   onDelete: (permanent: boolean) => void
+  onReply: (message: MessageFull) => void
+  onReplyAll: (message: MessageFull) => void
+  onForward: (message: MessageFull) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -59,6 +62,9 @@ export function ReadingPane({
   onSetLabels,
   onMove,
   onDelete,
+  onReply,
+  onReplyAll,
+  onForward,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -209,6 +215,7 @@ export function ReadingPane({
       labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
+      canReply: true,
       isDraft: Boolean(draft),
       draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
       draftError: Boolean(draft?.last_error),
@@ -227,6 +234,9 @@ export function ReadingPane({
         data={data}
         actions={{
           back: () => onBack(),
+          reply: () => onReply(message),
+          replyAll: () => onReplyAll(message),
+          forward: () => onForward(message),
           editDraft: () => { if (draft) onEditDraft(draft) },
           cancelDraft: () => { if (draft) onCancelDraftSend(draft) },
           sendDraft: () => { if (draft) onSendDraft(draft) },
@@ -249,6 +259,11 @@ export function ReadingPane({
       </button>
       <header className="reading-head">
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
+        <div className="reading-actions">
+          <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
+          <button type="button" className="ghost-button" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
+          <button type="button" className="ghost-button" onClick={() => onForward(message)}>{t('read.forward')}</button>
+        </div>
         <div className="reading-sender">
           <span className="reading-avatar" aria-hidden="true">
             {initialsOf(message.from_name || message.from_addr)}

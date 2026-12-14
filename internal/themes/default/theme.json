@@ -1,9 +1,9 @@
 {
   "id": "default",
   "name": "Стандартная",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "author": "mail2one",
-  "description": "Светлая и тёмная тема, три плотности, три окна. Заменяет текущее оформление.",
+  "description": "Светлая и тёмная тема, три плотности, раскладки 123 и 12+3.",
   "css": "theme.css",
   "preview": "",
   "options": {
@@ -29,11 +29,15 @@
     "layout": {
       "type": "select",
       "title": "Вид окон",
-      "default": "three-panes",
+      "default": "12+3",
       "values": [
         {
           "value": "three-panes",
-          "label": "Дерево, список, письмо"
+          "label": "123: дерево, список, письмо"
+        },
+        {
+          "value": "12+3",
+          "label": "12+3: дерево и список, письмо вместо списка"
         }
       ]
     }

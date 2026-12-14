@@ -301,5 +301,14 @@
   "draft.delete": "Удалить черновик",
   "draft.delete_confirm": "Удалить черновик?",
   "draft.deleted": "Черновик удалён",
-  "draft.edit_attachments": "Черновик с вложениями пока не редактируется"
+  "draft.edit_attachments": "Черновик с вложениями пока не редактируется",
+  "read.reply": "Ответить",
+  "read.reply_all": "Ответить всем",
+  "read.forward": "Переслать",
+  "compose.reply_quote": "{date}, {from}:",
+  "compose.forward_intro": "---------- Пересланное письмо ----------",
+  "compose.forward_from": "От",
+  "compose.forward_to": "Кому",
+  "compose.forward_date": "Дата",
+  "compose.forward_subject": "Тема"
 }

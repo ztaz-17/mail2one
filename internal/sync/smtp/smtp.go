@@ -86,3 +86,51 @@ func Send(ctx context.Context, server contracts.ServerConfig, from string, to []
 	}
 	return nil
 }
+
+// Check проверяет соединение и вход в SMTP без отправки письма.
+func Check(ctx context.Context, server contracts.ServerConfig) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	addr := net.JoinHostPort(server.Host, strconv.Itoa(server.Port))
+	tlsConfig := &tls.Config{ServerName: server.Host, MinVersion: tls.VersionTLS12}
+	useStartTLS := strings.EqualFold(server.Security, "starttls")
+	var (
+		conn net.Conn
+		err  error
+	)
+	if useStartTLS {
+		conn, err = (&net.Dialer{Timeout: dialTimeout}).Dial("tcp", addr)
+	} else {
+		conn, err = tls.DialWithDialer(&net.Dialer{Timeout: dialTimeout}, "tcp", addr, tlsConfig)
+	}
+	if err != nil {
+		return fmt.Errorf("smtp: соединение с %s: %w", addr, err)
+	}
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	} else {
+		_ = conn.SetDeadline(time.Now().Add(2 * time.Minute))
+	}
+	client, err := smtp.NewClient(conn, server.Host)
+	if err != nil {
+		_ = conn.Close()
+		return fmt.Errorf("smtp: приветствие: %w", err)
+	}
+	defer client.Close()
+	if useStartTLS {
+		if err := client.StartTLS(tlsConfig); err != nil {
+			return fmt.Errorf("smtp: STARTTLS: %w", err)
+		}
+	}
+	if ok, _ := client.Extension("AUTH"); ok {
+		auth := smtp.PlainAuth("", server.User, server.Secret, server.Host)
+		if err := client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp: вход: %w", err)
+		}
+	}
+	if err := client.Quit(); err != nil {
+		return fmt.Errorf("smtp: завершение сессии: %w", err)
+	}
+	return nil
+}

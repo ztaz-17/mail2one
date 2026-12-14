@@ -108,6 +108,11 @@ func (smtpSender) Send(ctx context.Context, server contracts.ServerConfig, from 
 	return smtp.Send(ctx, server, from, to, raw)
 }
 
+// Check проверяет SMTP-соединение для диагностики.
+func (smtpSender) Check(ctx context.Context, server contracts.ServerConfig) error {
+	return smtp.Check(ctx, server)
+}
+
 // setupServer описание сервера в файле настройки.
 type setupServer struct {
 	Host     string `json:"host"`

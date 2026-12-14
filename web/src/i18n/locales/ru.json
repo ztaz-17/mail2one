@@ -397,5 +397,22 @@
   "lists.placeholder": "user@example.org или example.org",
   "lists.rules": "Белый список перекрывает чёрный. Действует на письма, пришедшие после сохранения; старые письма остаются на месте. Домен включает поддомены.",
   "lists.save": "Сохранить списки",
-  "lists.saved": "Списки сохранены"
+  "lists.saved": "Списки сохранены",
+  "diagnostics.title": "Диагностика",
+  "diagnostics.hint": "Проверка связи с ящиками и последние ошибки. Письма при проверке не отправляются.",
+  "diagnostics.check": "Проверить",
+  "diagnostics.checking": "Проверяю...",
+  "diagnostics.refresh": "Обновить сводку",
+  "diagnostics.imap": "IMAP",
+  "diagnostics.smtp": "SMTP",
+  "diagnostics.ok": "ок",
+  "diagnostics.fail": "ошибка",
+  "diagnostics.ms": "мс",
+  "diagnostics.server_time": "Сервер: {time}",
+  "diagnostics.sync_state": "Синхронизация: {state}",
+  "diagnostics.sync_running": "идёт",
+  "diagnostics.sync_idle": "не идёт",
+  "diagnostics.errors_count": "Ошибок: {count}",
+  "diagnostics.last_error": "Последняя ошибка",
+  "diagnostics.protocol_state": "{protocol}: {state}, {ms} мс"
 }

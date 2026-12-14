@@ -7,7 +7,8 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, AutoresponderConfig, Folder, Label, MailTemplate, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
+import type { Account, AccountCheck, AutoresponderConfig, DiagnosticsView, Folder, Label, MailTemplate, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
+import { formatFullDate } from '../../lib/format'
 import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
@@ -77,6 +78,9 @@ export function SettingsDialog({
   const [listsDeny, setListsDeny] = useState('')
   const [listsAllow, setListsAllow] = useState('')
   const [listsBusy, setListsBusy] = useState(false)
+  const [diag, setDiag] = useState<DiagnosticsView | null>(null)
+  const [diagChecks, setDiagChecks] = useState<Record<number, AccountCheck>>({})
+  const [diagChecking, setDiagChecking] = useState<Record<number, boolean>>({})
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -170,6 +174,26 @@ export function SettingsDialog({
       onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
     } finally {
       setListsBusy(false)
+    }
+  }
+
+  const loadDiagnostics = async () => {
+    try {
+      setDiag(await api.diagnostics())
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
+  const checkDiagAccount = async (id: number) => {
+    setDiagChecking((prev) => ({ ...prev, [id]: true }))
+    try {
+      const result = await api.checkAccount(id)
+      setDiagChecks((prev) => ({ ...prev, [id]: result }))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setDiagChecking((prev) => ({ ...prev, [id]: false }))
     }
   }
 
@@ -459,6 +483,12 @@ export function SettingsDialog({
       .senderLists()
       .then((cfg) => {
         if (alive) applySenderLists(cfg)
+      })
+      .catch(() => undefined)
+    api
+      .diagnostics()
+      .then((view) => {
+        if (alive) setDiag(view)
       })
       .catch(() => undefined)
     return () => {
@@ -1502,6 +1532,78 @@ export function SettingsDialog({
     </section>
   )
 
+  const diagnosticsSection = templates['settings-diagnostics'] ? (
+    <ThemeTemplate
+      html={templates['settings-diagnostics']}
+      t={t}
+      data={{
+        serverTime: t('diagnostics.server_time', { time: diag ? formatFullDate(diag.server_time, locale) : '…' }),
+        syncState: t('diagnostics.sync_state', {
+          state: diag?.sync.running ? t('diagnostics.sync_running') : t('diagnostics.sync_idle')
+        }),
+        errorsState: diag ? t('diagnostics.errors_count', { count: diag.error_count }) : '…',
+        refreshLabel: t('diagnostics.refresh'),
+        diagAccounts: (diag?.accounts ?? []).map((account) => {
+          const check = diagChecks[account.id]
+          const checking = Boolean(diagChecking[account.id])
+          return {
+            id: String(account.id),
+            email: account.email,
+            hosts: `${t('diagnostics.imap')}: ${account.imap_host} · ${t('diagnostics.smtp')}: ${account.smtp_host}`,
+            hasError: Boolean(account.last_error),
+            lastError: account.last_error ? t('diagnostics.last_error') + ': ' + account.last_error : '',
+            checked: Boolean(check),
+            imapState: check ? t('diagnostics.protocol_state', {
+              protocol: t('diagnostics.imap'),
+              state: check.imap.ok ? t('diagnostics.ok') : t('diagnostics.fail') + ' — ' + (check.imap.error ?? ''),
+              ms: check.imap.ms
+            }) : '',
+            imapClass: check ? (check.imap.ok ? 'diag-ok' : 'diag-fail') : '',
+            smtpState: check ? t('diagnostics.protocol_state', {
+              protocol: t('diagnostics.smtp'),
+              state: check.smtp.ok ? t('diagnostics.ok') : t('diagnostics.fail') + ' — ' + (check.smtp.error ?? ''),
+              ms: check.smtp.ms
+            }) : '',
+            smtpClass: check ? (check.smtp.ok ? 'diag-ok' : 'diag-fail') : '',
+            checkLabel: checking ? t('diagnostics.checking') : t('diagnostics.check')
+          }
+        })
+      }}
+      actions={{
+        checkAccount: (_event, id) => void checkDiagAccount(Number(id)),
+        refreshDiag: () => void loadDiagnostics()
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="diagnostics">
+      <h3>{t('diagnostics.title')}</h3>
+      <p className="dialog-hint">{t('diagnostics.hint')}</p>
+      {diag ? (
+        <div className="diag-list">
+          {diag.accounts.map((account) => (
+            <div className="diag-account" key={account.id}>
+              <div className="diag-head">
+                <strong>{account.email}</strong>
+                <span className="diag-hosts">{account.imap_host} · {account.smtp_host}</span>
+                <button type="button" className="ghost-button" disabled={Boolean(diagChecking[account.id])} onClick={() => void checkDiagAccount(account.id)}>
+                  {diagChecking[account.id] ? t('diagnostics.checking') : t('diagnostics.check')}
+                </button>
+              </div>
+              {account.last_error ? <p className="diag-error">{account.last_error}</p> : null}
+              {diagChecks[account.id] ? (
+                <div className="diag-result">
+                  <span className={diagChecks[account.id].imap.ok ? 'diag-ok' : 'diag-fail'}>IMAP: {diagChecks[account.id].imap.ok ? t('diagnostics.ok') : diagChecks[account.id].imap.error}</span>
+                  <span className={diagChecks[account.id].smtp.ok ? 'diag-ok' : 'diag-fail'}>SMTP: {diagChecks[account.id].smtp.ok ? t('diagnostics.ok') : diagChecks[account.id].smtp.error}</span>
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : <p className="dialog-hint">{t('common.loading')}</p>}
+      <div className="rule-inline"><button type="button" className="ghost-button" onClick={() => void loadDiagnostics()}>{t('diagnostics.refresh')}</button></div>
+    </section>
+  )
+
   const sectionsContent = (
     <>
 {appearanceSection}
@@ -1520,6 +1622,8 @@ export function SettingsDialog({
 {autoresponderSection}
 
 {senderListsSection}
+
+{diagnosticsSection}
 
 {labelsSection}
 
@@ -1551,6 +1655,7 @@ export function SettingsDialog({
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],
+              ['diagnostics', 'diagnostics.title'],
               ['about', 'settings.about']
             ].map(([id, labelKey]) => ({ id, label: t(labelKey), active: section === id }))
           }}
@@ -1603,6 +1708,7 @@ export function SettingsDialog({
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],
+              ['diagnostics', 'diagnostics.title'],
               ['about', 'settings.about']
             ] as const).map(([id, labelKey]) => (
               <button

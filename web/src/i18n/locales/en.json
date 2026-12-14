@@ -397,5 +397,22 @@
   "lists.placeholder": "user@example.org or example.org",
   "lists.rules": "The white list overrides the black list. Applies to messages received after saving; existing messages stay put. A domain includes subdomains.",
   "lists.save": "Save lists",
-  "lists.saved": "Lists saved"
+  "lists.saved": "Lists saved",
+  "diagnostics.title": "Diagnostics",
+  "diagnostics.hint": "Connection checks and recent errors. No mail is sent during the check.",
+  "diagnostics.check": "Check",
+  "diagnostics.checking": "Checking...",
+  "diagnostics.refresh": "Refresh summary",
+  "diagnostics.imap": "IMAP",
+  "diagnostics.smtp": "SMTP",
+  "diagnostics.ok": "ok",
+  "diagnostics.fail": "failed",
+  "diagnostics.ms": "ms",
+  "diagnostics.server_time": "Server: {time}",
+  "diagnostics.sync_state": "Sync: {state}",
+  "diagnostics.sync_running": "running",
+  "diagnostics.sync_idle": "idle",
+  "diagnostics.errors_count": "Errors: {count}",
+  "diagnostics.last_error": "Last error",
+  "diagnostics.protocol_state": "{protocol}: {state}, {ms} ms"
 }

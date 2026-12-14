@@ -1,0 +1,26 @@
+<section class="dialog-section" data-section="diagnostics">
+  <h3 data-i18n="diagnostics.title"></h3>
+  <p class="dialog-hint" data-i18n="diagnostics.hint"></p>
+  <div class="diag-summary">
+    <span data-field="serverTime"></span>
+    <span data-field="syncState"></span>
+    <span data-field="errorsState"></span>
+  </div>
+  <div class="diag-list">
+    <div data-repeat="diagAccounts" class="diag-account">
+      <div class="diag-head">
+        <strong data-field="email"></strong>
+        <span class="diag-hosts" data-field="hosts"></span>
+        <button type="button" class="ghost-button" data-action="checkAccount" data-action-arg-field="id" data-field="checkLabel"></button>
+      </div>
+      <p class="diag-error" data-if="hasError" data-field="lastError"></p>
+      <div class="diag-result" data-if="checked">
+        <span data-class-field="imapClass" data-field="imapState"></span>
+        <span data-class-field="smtpClass" data-field="smtpState"></span>
+      </div>
+    </div>
+  </div>
+  <div class="rule-inline">
+    <button type="button" class="ghost-button" data-action="refreshDiag" data-field="refreshLabel"></button>
+  </div>
+</section>

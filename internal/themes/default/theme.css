@@ -2932,6 +2932,7 @@ svg {
 .settings-content[data-active='templates'] [data-section='templates'],
 .settings-content[data-active='autoresponder'] [data-section='autoresponder'],
 .settings-content[data-active='senderlists'] [data-section='senderlists'],
+.settings-content[data-active='diagnostics'] [data-section='diagnostics'],
 .settings-content[data-active='labels'] [data-section='labels'],
 .settings-content[data-active='virtual'] [data-section='virtual'],
 .settings-content[data-active='storage'] [data-section='storage'],
@@ -3912,4 +3913,69 @@ html[data-layout='12+3'] .reading-back {
   align-self: flex-start;
   margin-bottom: var(--spacing-sm);
   text-decoration: none;
+}
+
+/* Диагностика */
+.diag-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin: var(--spacing-sm) 0 var(--spacing-md);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.diag-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.diag-account {
+  padding: var(--spacing-sm) var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.diag-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.diag-head strong {
+  font-weight: var(--font-weight-semibold);
+}
+
+.diag-hosts {
+  flex: 1;
+  min-width: 160px;
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+}
+
+.diag-error {
+  margin: var(--spacing-xs) 0 0;
+  color: var(--color-danger);
+  font-size: var(--font-size-sm);
+  word-break: break-word;
+}
+
+.diag-result {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md);
+  margin-top: var(--spacing-xs);
+  font-size: var(--font-size-sm);
+}
+
+.diag-ok {
+  color: var(--color-success);
+}
+
+.diag-fail {
+  color: var(--color-danger);
+  word-break: break-word;
 }

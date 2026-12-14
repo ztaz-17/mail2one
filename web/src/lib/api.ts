@@ -146,6 +146,35 @@ export interface Settings {
   db_size: number
 }
 
+export interface ProtocolStatus {
+  ok: boolean
+  error?: string
+  ms: number
+}
+
+export interface AccountCheck {
+  imap: ProtocolStatus
+  smtp: ProtocolStatus
+}
+
+export interface DiagnosisAccount {
+  id: number
+  email: string
+  enabled: boolean
+  imap_host: string
+  smtp_host: string
+  last_sync_at: string
+  last_error: string
+  last_error_at: string
+}
+
+export interface DiagnosticsView {
+  server_time: string
+  sync: { running: boolean; last_at: string; last_error: string; progress: string }
+  accounts: DiagnosisAccount[]
+  error_count: number
+}
+
 export interface AutoresponderConfig {
   enabled: boolean
   account_id: number
@@ -284,6 +313,8 @@ export const api = {
   settings: () => request<Settings>('/settings'),
   contacts: (query: string, limit = 8) =>
     request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
+  diagnostics: () => request<DiagnosticsView>('/diagnostics'),
+  checkAccount: (id: number) => request<AccountCheck>(`/diagnostics/${id}/check`, { method: 'POST' }),
   senderLists: () => request<SenderListsConfig>('/sender-lists'),
   saveSenderLists: (payload: Partial<SenderListsConfig>) =>
     request<SenderListsConfig>('/sender-lists', { method: 'PUT', body: JSON.stringify(payload) }),

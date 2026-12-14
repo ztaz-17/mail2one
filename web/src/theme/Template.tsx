@@ -162,7 +162,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   }
 
   const model = element.getAttribute('data-model')
-  if (model && ctx.models && ctx.models[model] && tag === 'input') {
+  if (model && ctx.models && ctx.models[model] && (tag === 'input' || tag === 'textarea' || tag === 'select')) {
     const binding = ctx.models[model]
     const inputType = element.getAttribute('type')
     if (inputType === 'checkbox') {
@@ -170,7 +170,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
       props.onChange = (event: React.ChangeEvent<HTMLInputElement>) => binding.onChange(event.target.checked ? 'true' : 'false')
     } else {
       props.value = binding.value
-      props.onChange = (event: React.ChangeEvent<HTMLInputElement>) => binding.onChange(event.target.value)
+      props.onChange = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => binding.onChange(event.target.value)
     }
   }
 

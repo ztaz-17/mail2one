@@ -4,6 +4,8 @@ import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Draft } from '../../lib/api'
 import { readSendDelay } from '../../lib/preferences'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 
 export interface ComposerInitial {
   message_id: string
@@ -25,6 +27,7 @@ interface ComposerPaneProps {
 /** Композер в окне чтения: автосохранение, отправка сразу или позже. */
 export function ComposerPane({ accounts, initial, onClose, onScheduled }: ComposerPaneProps) {
   const { t } = useI18n()
+  const { templates } = useTheme()
   const available = accounts.filter((item) => item.enabled)
   const [accountID, setAccountID] = useState(initial?.account_id ?? (available[0] ?? accounts[0])?.id ?? 0)
   const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
@@ -141,6 +144,121 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       return
     }
     await schedule(at)
+  }
+
+  if (templates.composer) {
+    const attachmentsSlot = (
+      <div className="file-row">
+        <span>{t('compose.files')}</span>
+        <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
+          <Icon name="paperclip" size={15} />
+          {t('compose.files')}
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          multiple
+          hidden
+          onChange={(event) => {
+            setFiles(Array.from(event.target.files ?? []))
+            markDirty()
+          }}
+        />
+        {files.length > 0 ? (
+          <ul className="compose-files">
+            {files.map((file, index) => (
+              <li className="compose-file" key={file.name + index}>
+                <Icon name="file" size={13} />
+                <span className="compose-file-name">{file.name}</span>
+                <span className="compose-file-size">
+                  {file.size > 1024 * 1024
+                    ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+                    : Math.max(1, Math.round(file.size / 1024)) + ' KB'}
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('actions.remove')}
+                  onClick={() => {
+                    setFiles((current) => current.filter((_, i) => i !== index))
+                    markDirty()
+                  }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    )
+    const sendLaterSlot = (
+      <details className="send-later">
+        <summary className="icon-button" title={t('compose.send_later')} aria-label={t('compose.send_later')}>
+          <Icon name="calendar" size={16} />
+        </summary>
+        <div className="send-later-popup">
+          <label className="field">
+            <span>{t('compose.send_later')}</span>
+            <input
+              type="datetime-local"
+              value={sendLater}
+              min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
+              onChange={(event) => setSendLater(event.target.value)}
+            />
+          </label>
+          <button type="button" className="primary-button" onClick={() => void sendAt()}>
+            {t('compose.schedule')}
+          </button>
+        </div>
+      </details>
+    )
+    const data = {
+      multiAccount: available.length > 1,
+      accounts: available.map((item) => ({ id: item.id, email: item.email })),
+      fromName,
+      fromAddr,
+      to,
+      subject,
+      text,
+      error,
+      saveState: saving ? t('compose.saving') : savedAt ? t('compose.saved_at', { time: savedAt }) : '',
+      sendDisabled: busy || !hasContent,
+      sendLabel: busy ? t('common.loading') : t('actions.send')
+    }
+    const models = {
+      accountID: {
+        value: String(accountID),
+        onChange: (value: string) => {
+          const id = Number(value)
+          setAccountID(id)
+          const next = accounts.find((item) => item.id === id)
+          if (next) {
+            setFromName(next.name || next.email)
+            setFromAddr(next.email)
+          }
+          markDirty()
+        }
+      },
+      fromName: { value: fromName, onChange: (value: string) => { setFromName(value); markDirty() } },
+      fromAddr: { value: fromAddr, onChange: (value: string) => { setFromAddr(value); markDirty() } },
+      to: { value: to, onChange: (value: string) => { setTo(value); markDirty() } },
+      subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
+      text: { value: text, onChange: (value: string) => { setText(value); markDirty() } }
+    }
+    return (
+      <ThemeTemplate
+        html={templates.composer}
+        t={t}
+        data={data}
+        models={models}
+        actions={{
+          close: () => void close(),
+          send: (event) => void send(event as React.FormEvent)
+        }}
+        slots={{ attachments: attachmentsSlot, sendLater: sendLaterSlot }}
+      />
+    )
   }
 
   return (

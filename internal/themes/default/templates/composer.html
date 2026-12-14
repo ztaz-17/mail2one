@@ -1,0 +1,48 @@
+<section class="reading-pane compose-pane">
+  <header class="compose-pane-head">
+    <h2 data-i18n="compose.title"></h2>
+    <span class="compose-save-state" data-field="saveState"></span>
+    <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+      <span data-icon="x" data-icon-size="18"></span>
+    </button>
+  </header>
+  <form class="compose-pane-form" data-action="send">
+    <label class="field" data-if="multiAccount">
+      <span data-i18n="compose.from"></span>
+      <select data-model="accountID">
+        <option data-repeat="accounts" data-attr-value="id" data-field="email"></option>
+      </select>
+    </label>
+    <div class="compose-row">
+      <label class="field">
+        <span data-i18n="compose.from_name"></span>
+        <input data-model="fromName" />
+      </label>
+      <label class="field">
+        <span data-i18n="compose.from_addr"></span>
+        <input type="email" data-model="fromAddr" />
+      </label>
+    </div>
+    <label class="field">
+      <span data-i18n="compose.to"></span>
+      <input data-model="to" />
+    </label>
+    <label class="field">
+      <span data-i18n="compose.subject"></span>
+      <input data-model="subject" />
+    </label>
+    <label class="field field-text">
+      <span data-i18n="compose.body"></span>
+      <textarea rows="12" data-model="text"></textarea>
+    </label>
+    <div class="field" data-slot="attachments"></div>
+    <p class="dialog-error" role="alert" data-if="error" data-field="error"></p>
+    <footer class="compose-pane-foot">
+      <button type="button" class="ghost-button" data-action="close" data-i18n="actions.cancel"></button>
+      <div class="send-actions">
+        <span data-slot="sendLater"></span>
+        <button type="submit" class="primary-button" data-disabled-if="sendDisabled" data-field="sendLabel"></button>
+      </div>
+    </footer>
+  </form>
+</section>

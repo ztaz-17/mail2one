@@ -395,6 +395,8 @@ export const api = {
   themeDownloadURL: (id: string) => `${import.meta.env.BASE_URL}api/v1/themes/${encodeURIComponent(id)}/download`,
   themeFileURL: (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`,
   rules: () => request<{ rules: Rule[] }>('/rules'),
+  reorderRules: (ids: number[]) =>
+    request<{ ok: boolean }>('/rules/reorder', { method: 'POST', body: JSON.stringify({ ids }) }),
   createRule: (payload: Record<string, unknown>) =>
     request<Rule>('/rules', { method: 'POST', body: JSON.stringify(payload) }),
   updateRule: (id: number, payload: Record<string, unknown>) =>

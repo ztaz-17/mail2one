@@ -22,6 +22,8 @@
                 <strong data-field="name"></strong>
               </label>
               <div class="rule-row-actions">
+                <button type="button" class="icon-button" data-if="canUp" data-action="moveRuleUp" data-action-arg-field="id" data-attr-title="moveUpLabel">↑</button>
+                <button type="button" class="icon-button" data-if="canDown" data-action="moveRuleDown" data-action-arg-field="id" data-attr-title="moveDownLabel">↓</button>
                 <button type="button" class="ghost-button" data-action="previewRule" data-action-arg-field="id" data-i18n="rules.preview"></button>
                 <button type="button" class="ghost-button" data-action="editRule" data-action-arg-field="id" data-i18n="rules.edit"></button>
                 <button type="button" class="icon-button" data-action="deleteRule" data-action-arg-field="id" title="Удалить">

@@ -125,3 +125,20 @@ func (s *Server) handleApplyRule(w http.ResponseWriter, r *http.Request) error {
 	writeJSON(w, http.StatusOK, result)
 	return nil
 }
+
+type reorderRulesRequest struct {
+	IDs []int64 `json:"ids"`
+}
+
+// handleReorderRules сохраняет новый порядок правил.
+func (s *Server) handleReorderRules(w http.ResponseWriter, r *http.Request) error {
+	var req reorderRulesRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	if err := s.core.ReorderRules(r.Context(), req.IDs); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	return nil
+}

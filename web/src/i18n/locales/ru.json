@@ -434,5 +434,7 @@
   "templates.untitled": "Шаблон из письма",
   "read.forward_attachment": "Переслать как вложение",
   "compose.attachments_partial": "Не все вложения удалось перенести",
-  "list.thread_count": "Писем в теме: {count}"
+  "list.thread_count": "Писем в теме: {count}",
+  "rules.move_up": "Выше",
+  "rules.move_down": "Ниже"
 }

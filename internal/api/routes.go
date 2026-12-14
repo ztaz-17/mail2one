@@ -69,6 +69,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/contacts", s.authRequired(s.wrap(s.handleContacts)))
 	mux.HandleFunc("GET /api/v1/rules", s.authRequired(s.wrap(s.handleRules)))
 	mux.HandleFunc("POST /api/v1/rules", s.authRequired(s.wrap(s.handleCreateRule)))
+	mux.HandleFunc("POST /api/v1/rules/reorder", s.authRequired(s.wrap(s.handleReorderRules)))
 	mux.HandleFunc("PUT /api/v1/rules/{id}", s.authRequired(s.wrap(s.handleUpdateRule)))
 	mux.HandleFunc("PATCH /api/v1/rules/{id}", s.authRequired(s.wrap(s.handleRuleEnabled)))
 	mux.HandleFunc("DELETE /api/v1/rules/{id}", s.authRequired(s.wrap(s.handleDeleteRule)))

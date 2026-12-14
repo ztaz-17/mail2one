@@ -193,6 +193,21 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
     }
   }
 
+  const moveRule = async (rule: Rule, direction: -1 | 1) => {
+    const index = rules.findIndex((item) => item.id === rule.id)
+    const target = index + direction
+    if (index < 0 || target < 0 || target >= rules.length) return
+    const next = [...rules]
+    ;[next[index], next[target]] = [next[target], next[index]]
+    setRules(next)
+    try {
+      await api.reorderRules(next.map((item) => item.id))
+    } catch {
+      onMessage(t('common.error'))
+      await load()
+    }
+  }
+
   const showPreview = async (rule: Rule) => {
     try {
       const data = await api.previewRule(rule.id)
@@ -443,10 +458,14 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
           title: draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title'),
           loading,
           empty: !loading && rules.length === 0,
-          rules: rules.map((rule) => ({
+          rules: rules.map((rule, index) => ({
             id: rule.id,
             name: rule.name,
             enabled: rule.enabled,
+            canUp: index > 0,
+            canDown: index < rules.length - 1,
+            moveUpLabel: t('rules.move_up'),
+            moveDownLabel: t('rules.move_down'),
             conditionSummary: conditionSummary(rule),
             actionsSummary: rule.actions.map((action) => actionLabel(action)).join(' · '),
             hasPreview: Boolean(preview && preview.id === rule.id),
@@ -473,6 +492,14 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
           deleteRule: (_event, id) => {
             const rule = rules.find((item) => item.id === Number(id))
             if (rule) void remove(rule)
+          },
+          moveRuleUp: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void moveRule(rule, -1)
+          },
+          moveRuleDown: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void moveRule(rule, 1)
           },
           applyRule: (_event, id) => {
             const rule = rules.find((item) => item.id === Number(id))

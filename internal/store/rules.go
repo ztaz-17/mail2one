@@ -50,8 +50,8 @@ func (s *Store) CreateRule(ctx context.Context, rule Rule) (int64, error) {
 	var id int64
 	err = s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, ierr := tx.ExecContext(ctx, `
-INSERT INTO rules(name, enabled, account_id, stop, conditions, actions, created_at)
-VALUES(?, ?, ?, ?, ?, ?, ?)`,
+INSERT INTO rules(name, enabled, account_id, stop, conditions, actions, created_at, position)
+VALUES(?, ?, ?, ?, ?, ?, ?, COALESCE((SELECT MAX(position) FROM rules), 0) + 1)`,
 			rule.Name, boolInt(rule.Enabled), rule.AccountID, boolInt(rule.Stop),
 			string(conds), string(actions), time.Now().Unix())
 		if ierr != nil {
@@ -66,7 +66,7 @@ VALUES(?, ?, ?, ?, ?, ?, ?)`,
 // ListRules отдаёт правила по порядку создания.
 func (s *Store) ListRules(ctx context.Context) ([]Rule, error) {
 	rows, err := s.read.QueryContext(ctx,
-		"SELECT id, name, enabled, account_id, stop, conditions, actions, created_at FROM rules ORDER BY id")
+		"SELECT id, name, enabled, account_id, stop, conditions, actions, created_at FROM rules ORDER BY position, id")
 	if err != nil {
 		return nil, fmt.Errorf("store: правила: %w", err)
 	}
@@ -253,4 +253,20 @@ func scanRule(scan func(...any) error) (Rule, error) {
 		return Rule{}, fmt.Errorf("store: действия правила: %w", err)
 	}
 	return rule, nil
+}
+
+// ReorderRules задаёт порядок правил по списку id.
+func (s *Store) ReorderRules(ctx context.Context, ids []int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		for index, id := range ids {
+			result, err := tx.ExecContext(ctx, "UPDATE rules SET position = ? WHERE id = ?", index+1, id)
+			if err != nil {
+				return fmt.Errorf("store: порядок правил: %w", err)
+			}
+			if affected, _ := result.RowsAffected(); affected == 0 {
+				return ErrNotFound
+			}
+		}
+		return nil
+	})
 }

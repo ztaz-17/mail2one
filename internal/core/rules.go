@@ -78,6 +78,33 @@ func (s *Service) Rules(ctx context.Context) ([]RuleView, error) {
 	return out, nil
 }
 
+// ReorderRules меняет порядок правил; список id должен содержать все правила.
+func (s *Service) ReorderRules(ctx context.Context, ids []int64) error {
+	rules, err := s.st.ListRules(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) != len(rules) {
+		return fmt.Errorf("%w: список правил устарел", ErrInvalidRule)
+	}
+	known := make(map[int64]bool, len(rules))
+	for _, rule := range rules {
+		known[rule.ID] = true
+	}
+	seen := make(map[int64]bool, len(ids))
+	for _, id := range ids {
+		if !known[id] || seen[id] {
+			return fmt.Errorf("%w: неверный список правил", ErrInvalidRule)
+		}
+		seen[id] = true
+	}
+	if err := s.st.ReorderRules(ctx, ids); err != nil {
+		return err
+	}
+	_ = s.addJournal(ctx, "rule", 0, "Изменён порядок правил", "")
+	return nil
+}
+
 // CreateRule создаёт правило.
 func (s *Service) CreateRule(ctx context.Context, in RuleInput) (RuleView, error) {
 	if err := s.validateRule(ctx, in); err != nil {

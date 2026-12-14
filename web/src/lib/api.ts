@@ -156,6 +156,12 @@ export interface AutoresponderConfig {
   since: number
 }
 
+export interface SenderListsConfig {
+  deny: string[]
+  allow: string[]
+  since: number
+}
+
 export interface Contact {
   address: string
   name: string
@@ -278,6 +284,9 @@ export const api = {
   settings: () => request<Settings>('/settings'),
   contacts: (query: string, limit = 8) =>
     request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
+  senderLists: () => request<SenderListsConfig>('/sender-lists'),
+  saveSenderLists: (payload: Partial<SenderListsConfig>) =>
+    request<SenderListsConfig>('/sender-lists', { method: 'PUT', body: JSON.stringify(payload) }),
   autoresponder: () => request<AutoresponderConfig>('/autoresponder'),
   saveAutoresponder: (payload: Partial<AutoresponderConfig>) =>
     request<AutoresponderConfig>('/autoresponder', { method: 'PUT', body: JSON.stringify(payload) }),

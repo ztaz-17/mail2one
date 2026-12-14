@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "Стандартная",
-  "version": "2.12.0",
+  "version": "2.13.0",
   "author": "mail2one",
   "description": "Светлая и тёмная тема, три плотности, раскладки 123 и 12+3.",
   "css": "theme.css",
@@ -68,6 +68,7 @@
     "settings-templates": "templates/settings-templates.html",
     "hotkeys-help": "templates/hotkeys-help.html",
     "welcome": "templates/welcome.html",
-    "settings-autoresponder": "templates/settings-autoresponder.html"
+    "settings-autoresponder": "templates/settings-autoresponder.html",
+    "settings-senderlists": "templates/settings-senderlists.html"
   }
 }

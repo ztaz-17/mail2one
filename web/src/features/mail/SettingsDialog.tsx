@@ -7,7 +7,7 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, AutoresponderConfig, Folder, Label, MailTemplate, Settings, Signature, VirtualFolder } from '../../lib/api'
+import type { Account, AutoresponderConfig, Folder, Label, MailTemplate, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
@@ -74,6 +74,9 @@ export function SettingsDialog({
   const [autoStart, setAutoStart] = useState('')
   const [autoEnd, setAutoEnd] = useState('')
   const [autoBusy, setAutoBusy] = useState(false)
+  const [listsDeny, setListsDeny] = useState('')
+  const [listsAllow, setListsAllow] = useState('')
+  const [listsBusy, setListsBusy] = useState(false)
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -146,6 +149,27 @@ export function SettingsDialog({
       onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
     } finally {
       setAutoBusy(false)
+    }
+  }
+
+  const applySenderLists = (cfg: SenderListsConfig) => {
+    setListsDeny((cfg.deny ?? []).join('\n'))
+    setListsAllow((cfg.allow ?? []).join('\n'))
+  }
+
+  const splitLines = (value: string): string[] =>
+    value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)
+
+  const saveSenderLists = async () => {
+    setListsBusy(true)
+    try {
+      const cfg = await api.saveSenderLists({ deny: splitLines(listsDeny), allow: splitLines(listsAllow) })
+      applySenderLists(cfg)
+      onMessage(t('lists.saved'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setListsBusy(false)
     }
   }
 
@@ -429,6 +453,12 @@ export function SettingsDialog({
       .autoresponder()
       .then((cfg) => {
         if (alive) applyAutoresponder(cfg)
+      })
+      .catch(() => undefined)
+    api
+      .senderLists()
+      .then((cfg) => {
+        if (alive) applySenderLists(cfg)
       })
       .catch(() => undefined)
     return () => {
@@ -1443,6 +1473,35 @@ export function SettingsDialog({
     </section>
   )
 
+  const senderListsSection = templates['settings-senderlists'] ? (
+    <ThemeTemplate
+      html={templates['settings-senderlists']}
+      t={t}
+      data={{
+        listsDeny,
+        listsAllow,
+        listsBusy,
+        listsSaveLabel: listsBusy ? t('common.loading') : t('lists.save')
+      }}
+      models={{
+        listsDeny: { value: listsDeny, onChange: setListsDeny },
+        listsAllow: { value: listsAllow, onChange: setListsAllow }
+      }}
+      actions={{
+        saveSenderLists: () => void saveSenderLists()
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="senderlists">
+      <h3>{t('lists.title')}</h3>
+      <p className="dialog-hint">{t('lists.hint')}</p>
+      <label className="field"><span>{t('lists.deny')}</span><textarea rows={5} value={listsDeny} onChange={(event) => setListsDeny(event.target.value)} /></label>
+      <label className="field"><span>{t('lists.allow')}</span><textarea rows={5} value={listsAllow} onChange={(event) => setListsAllow(event.target.value)} /></label>
+      <p className="dialog-hint">{t('lists.rules')}</p>
+      <div className="rule-inline"><button type="button" className="primary-button" disabled={listsBusy} onClick={() => void saveSenderLists()}>{listsBusy ? t('common.loading') : t('lists.save')}</button></div>
+    </section>
+  )
+
   const sectionsContent = (
     <>
 {appearanceSection}
@@ -1459,6 +1518,8 @@ export function SettingsDialog({
 {templatesSection}
 
 {autoresponderSection}
+
+{senderListsSection}
 
 {labelsSection}
 
@@ -1486,6 +1547,7 @@ export function SettingsDialog({
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],
+              ['senderlists', 'lists.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],
@@ -1537,6 +1599,7 @@ export function SettingsDialog({
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],
+              ['senderlists', 'lists.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],

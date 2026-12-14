@@ -66,7 +66,7 @@ id `default`. Установка, включение, опции, скачива
 `settings-password`, `settings-theme`, `settings-accounts`,
 `settings-labels`, `settings-virtual`, `settings-storage`, `settings-about`,
 `settings-signatures`, `settings-templates`, `settings-autoresponder`,
-`hotkeys-help`, `welcome`.
+`settings-senderlists`, `hotkeys-help`, `welcome`.
 
 Если шаблона в теме нет, компонент показывает запасной React-вариант.
 Слоты используются только для вложения шаблонов друг в друга: область

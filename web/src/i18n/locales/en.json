@@ -389,5 +389,13 @@
   "autoresponder.end": "End (optional)",
   "autoresponder.rules": "{subject} in the subject is replaced with the incoming subject. Protection: no replies to auto-replies, bulk mail, lists, own addresses, and at most once per day per sender.",
   "autoresponder.save": "Save auto-responder",
-  "autoresponder.saved": "Auto-responder saved"
+  "autoresponder.saved": "Auto-responder saved",
+  "lists.title": "Sender lists",
+  "lists.hint": "Black and white lists for new messages. Address or domain, one per line.",
+  "lists.deny": "Black list: move to Junk",
+  "lists.allow": "White list: move to Inbox",
+  "lists.placeholder": "user@example.org or example.org",
+  "lists.rules": "The white list overrides the black list. Applies to messages received after saving; existing messages stay put. A domain includes subdomains.",
+  "lists.save": "Save lists",
+  "lists.saved": "Lists saved"
 }

@@ -1,0 +1,16 @@
+<section class="dialog-section" data-section="senderlists">
+  <h3 data-i18n="lists.title"></h3>
+  <p class="dialog-hint" data-i18n="lists.hint"></p>
+  <label class="field">
+    <span data-i18n="lists.deny"></span>
+    <textarea rows="5" data-model="listsDeny" data-i18n-placeholder="lists.placeholder"></textarea>
+  </label>
+  <label class="field">
+    <span data-i18n="lists.allow"></span>
+    <textarea rows="5" data-model="listsAllow" data-i18n-placeholder="lists.placeholder"></textarea>
+  </label>
+  <p class="dialog-hint" data-i18n="lists.rules"></p>
+  <div class="rule-inline">
+    <button type="button" class="primary-button" data-action="saveSenderLists" data-disabled-if="listsBusy" data-field="listsSaveLabel"></button>
+  </div>
+</section>

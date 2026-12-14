@@ -2931,6 +2931,7 @@ svg {
 .settings-content[data-active='signatures'] [data-section='signatures'],
 .settings-content[data-active='templates'] [data-section='templates'],
 .settings-content[data-active='autoresponder'] [data-section='autoresponder'],
+.settings-content[data-active='senderlists'] [data-section='senderlists'],
 .settings-content[data-active='labels'] [data-section='labels'],
 .settings-content[data-active='virtual'] [data-section='virtual'],
 .settings-content[data-active='storage'] [data-section='storage'],

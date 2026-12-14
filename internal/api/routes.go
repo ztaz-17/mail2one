@@ -29,6 +29,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/templates", s.authRequired(s.wrap(s.handleSaveTemplates)))
 	mux.HandleFunc("GET /api/v1/autoresponder", s.authRequired(s.wrap(s.handleAutoresponder)))
 	mux.HandleFunc("PUT /api/v1/autoresponder", s.authRequired(s.wrap(s.handleSaveAutoresponder)))
+	mux.HandleFunc("GET /api/v1/sender-lists", s.authRequired(s.wrap(s.handleSenderLists)))
+	mux.HandleFunc("PUT /api/v1/sender-lists", s.authRequired(s.wrap(s.handleSaveSenderLists)))
 	mux.HandleFunc("POST /api/v1/themes/install", s.authRequired(s.wrap(s.handleInstallTheme)))
 	mux.HandleFunc("PUT /api/v1/themes/active", s.authRequired(s.wrap(s.handleActivateTheme)))
 	mux.HandleFunc("PUT /api/v1/themes/options", s.authRequired(s.wrap(s.handleThemeOptions)))

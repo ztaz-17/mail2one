@@ -143,6 +143,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "signature.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidTemplate):
 		writeError(w, http.StatusBadRequest, "template.invalid", err.Error())
+	case errors.Is(err, core.ErrInvalidSenderList):
+		writeError(w, http.StatusBadRequest, "lists.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidAutoresponder):
 		writeError(w, http.StatusBadRequest, "autoresponder.invalid", err.Error())
 	case errors.Is(err, core.ErrAttachmentBlocked):

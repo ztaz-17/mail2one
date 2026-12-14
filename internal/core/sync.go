@@ -105,6 +105,7 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 	// Новые письма сразу проходят через включённые правила и автоответчик.
 	s.ApplyEnabledRules(ctx)
 	s.processAutoresponder(ctx)
+	s.processSenderLists(ctx)
 }
 
 func (s *Service) syncAccount(ctx context.Context, account store.Account) error {

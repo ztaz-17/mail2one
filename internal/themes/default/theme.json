@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "Стандартная",
-  "version": "2.18.0",
+  "version": "2.19.0",
   "author": "mail2one",
   "description": "Светлая и тёмная тема, три плотности, раскладки 123 и 12+3.",
   "css": "theme.css",

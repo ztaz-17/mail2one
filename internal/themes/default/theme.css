@@ -4178,7 +4178,7 @@ html[data-layout='three-panes'] .reading-subject {
 }
 
 .settings-page .settings-content {
-  padding: var(--spacing-xl) var(--spacing-2xl) var(--spacing-4xl);
+  padding: var(--spacing-2xl);
   overflow: visible;
 }
 
@@ -4194,7 +4194,7 @@ html[data-layout='three-panes'] .reading-subject {
   }
 
   .settings-page .settings-content {
-    padding: var(--spacing-lg) var(--spacing-lg) var(--spacing-3xl);
+    padding: var(--spacing-lg);
   }
 
   .settings-page-top {
@@ -4242,7 +4242,7 @@ html[data-layout='three-panes'] .reading-subject {
   margin: 2px 0 var(--spacing-md);
 }
 
-.settings-page .dialog-section > *:not(h3):not(.dialog-hint):not(.settings-row) {
+.settings-page .dialog-section > *:not(h3):not(.dialog-hint):not(.settings-row):not(.settings-card) {
   margin-top: var(--spacing-md);
 }
 
@@ -4566,12 +4566,16 @@ html[data-layout='three-panes'] .reading-subject {
 
 /* Общие: плитки с отступом, заголовки как подписи в теме */
 .settings-page .settings-content .dialog-section.settings-stack {
-  gap: 20px;
+  gap: var(--spacing-2xl);
   padding: 0;
   border: none;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+}
+
+.settings-page .dialog-section > .settings-card {
+  margin-top: 0;
 }
 
 .settings-page .settings-card {
@@ -4587,8 +4591,8 @@ html[data-layout='three-panes'] .reading-subject {
 .settings-card-title {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-semibold);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
   letter-spacing: var(--letter-spacing-wide);
   text-transform: uppercase;
 }
@@ -4734,6 +4738,10 @@ html[data-layout='three-panes'] .reading-subject {
 }
 
 @media (max-width: 720px) {
+  .settings-page .settings-content .dialog-section.settings-stack {
+    gap: var(--spacing-lg);
+  }
+
   .settings-page .settings-card {
     padding: var(--spacing-lg);
   }
@@ -4772,4 +4780,78 @@ html[data-layout='three-panes'] .reading-subject {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: var(--shadow-focus);
+}
+
+/* Сайдбар: иконки в шапке, шестерёнка у ящиков, раздел «Сервис» */
+.brand {
+  gap: var(--spacing-sm);
+}
+
+.brand-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.sidebar-icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  transition: background var(--transition-base), color var(--transition-base);
+}
+
+.sidebar-icon-button:hover {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+
+.sidebar-icon-button.is-active {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.sidebar-icon-button-sm {
+  width: 24px;
+  height: 24px;
+}
+
+.nav-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-xs);
+  padding-right: 4px;
+}
+
+.nav-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+@media (max-width: 720px) {
+  .app-sidebar {
+    padding-bottom: 12px;
+  }
+}
+
+.brand-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.brand-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

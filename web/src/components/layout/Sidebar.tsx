@@ -7,7 +7,6 @@ import { labelDisplayName } from '../../lib/labels'
 import { useTheme } from '../../theme'
 import { useAppShell } from './AppShell'
 import { ThemeTemplate } from '../../theme/Template'
-import type { ThemeMode } from '../../theme'
 
 const FOLDER_ICONS: Record<string, IconName> = {
   inbox: 'inbox',
@@ -19,12 +18,6 @@ const FOLDER_ICONS: Record<string, IconName> = {
 }
 
 const ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
-
-const THEME_OPTIONS: Array<{ mode: ThemeMode; icon: IconName; labelKey: string }> = [
-  { mode: 'light', icon: 'sun', labelKey: 'theme.light' },
-  { mode: 'dark', icon: 'moon', labelKey: 'theme.dark' },
-  { mode: 'system', icon: 'monitor', labelKey: 'theme.system' }
-]
 
 interface SidebarProps {
   accounts: Account[]
@@ -98,7 +91,7 @@ export function Sidebar({
   const appShell = useAppShell()
 
   const { t } = useI18n()
-  const { mode, setMode, templates } = useTheme()
+  const { resolved, setMode, templates } = useTheme()
   const [expandedAccounts, setExpandedAccounts] = useState<ReadonlySet<number>>(new Set())
 
   const toggleAccount = (accountID: number) => {
@@ -158,11 +151,11 @@ export function Sidebar({
     })),
     labelsEmpty: labels.length === 0,
     accounts: accountsView,
-    themeButtons: THEME_OPTIONS.map((option) => ({
-      mode: option.mode,
-      icon: option.icon,
-      active: mode === option.mode
-    }))
+    night: resolved === 'dark',
+    themeIcon: resolved === 'dark' ? 'sun' : 'moon',
+    themeTitle: resolved === 'dark' ? t('theme.day') : t('theme.night'),
+    logoutTitle: t('actions.logout'),
+    settingsTitle: t('actions.settings')
   }
 
   const closeMobile = () => appShell.closeSidebar()
@@ -176,9 +169,8 @@ export function Sidebar({
     rules: () => { closeMobile(); onOpenRules() },
     journal: () => { closeMobile(); onOpenJournal() },
     help: () => { closeMobile(); onOpenHelp() },
-    collapse: () => appShell.openSidebar(),
     logout: () => onLogout(),
-    setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode)
+    toggleTheme: () => setMode(resolved === 'dark' ? 'light' : 'dark')
   }
 
   if (templates.sidebar) {
@@ -208,6 +200,26 @@ export function Sidebar({
           <span className="brand-title">{brandTitle || t('app.title')}</span>
           <span className="brand-subtitle">{accounts[0]?.email ?? t('app.subtitle')}</span>
         </span>
+        <div className="brand-actions">
+          <button
+            type="button"
+            className="sidebar-icon-button"
+            title={resolved === 'dark' ? t('theme.day') : t('theme.night')}
+            aria-label={resolved === 'dark' ? t('theme.day') : t('theme.night')}
+            onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
+          >
+            <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={16} />
+          </button>
+          <button
+            type="button"
+            className="sidebar-icon-button"
+            title={t('actions.logout')}
+            aria-label={t('actions.logout')}
+            onClick={onLogout}
+          >
+            <Icon name="logout" size={16} />
+          </button>
+        </div>
       </div>
 
       <button type="button" className="compose-button" onClick={onCompose}>
@@ -259,7 +271,20 @@ export function Sidebar({
         </div>
 
         <div className="nav-section">
-          <div className="nav-heading">{t('nav.mailbox')}</div>
+          <div className="nav-heading nav-heading-row">
+            <span>{t('nav.mailbox')}</span>
+            <span className="nav-heading-actions">
+              <button
+                type="button"
+                className={'sidebar-icon-button sidebar-icon-button-sm' + (settingsOpen ? ' is-active' : '')}
+                title={t('actions.settings')}
+                aria-label={t('actions.settings')}
+                onClick={() => { closeMobile(); onOpenSettings() }}
+              >
+                <Icon name="settings" size={14} />
+              </button>
+            </span>
+          </div>
           {accounts.map((account) => {
             const open = expandedAccounts.has(account.id)
             const { unread, total } = accountCounts(folders, account.id)
@@ -322,50 +347,21 @@ export function Sidebar({
             )
           })}
         </div>
-      </div>
 
-      <div className="sidebar-actions">
-        <button type="button" className={'sidebar-action' + (settingsOpen ? ' is-active' : '')} onClick={() => { closeMobile(); onOpenSettings() }} title={t('actions.settings')}>
-          <Icon name="settings" size={16} />
-          <span>{t('actions.settings')}</span>
-        </button>
-        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
-          <Icon name="filter" size={16} />
-          <span>{t('actions.rules')}</span>
-        </button>
-        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
-          <Icon name="journal" size={16} />
-          <span>{t('actions.journal')}</span>
-        </button>
-        <button type="button" className="sidebar-action sidebar-collapse" onClick={() => appShell.openSidebar()} title={t('actions.collapse_sidebar')}>
-          <Icon name="menu" size={16} />
-          <span>{t('actions.collapse_sidebar')}</span>
-        </button>
-        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
-          <Icon name="help" size={16} />
-          <span>{t('actions.help')}</span>
-        </button>
-        <button type="button" className="sidebar-action" onClick={onLogout} title={t('actions.logout')}>
-          <Icon name="logout" size={16} />
-          <span>{t('actions.logout')}</span>
-        </button>
-      </div>
-
-      <div className="sidebar-footer">
-        <div className="segmented" role="group" aria-label={t('theme.label')}>
-          {THEME_OPTIONS.map((option) => (
-            <button
-              key={option.mode}
-              type="button"
-              className={mode === option.mode ? 'is-active' : ''}
-              aria-pressed={mode === option.mode}
-              aria-label={t(option.labelKey)}
-              title={t(option.labelKey)}
-              onClick={() => setMode(option.mode)}
-            >
-              <Icon name={option.icon} size={15} />
-            </button>
-          ))}
+        <div className="nav-section">
+          <div className="nav-heading">{t('nav.service')}</div>
+          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
+            <span className="nav-icon"><Icon name="filter" size={16} /></span>
+            <span className="nav-label">{t('actions.rules')}</span>
+          </button>
+          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
+            <span className="nav-icon"><Icon name="journal" size={16} /></span>
+            <span className="nav-label">{t('actions.journal')}</span>
+          </button>
+          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
+            <span className="nav-icon"><Icon name="help" size={16} /></span>
+            <span className="nav-label">{t('actions.help')}</span>
+          </button>
         </div>
       </div>
     </aside>

@@ -248,7 +248,7 @@
   "virtual.save": "Save",
   "virtual.saved": "Query saved",
   "theme.section": "Theme",
-  "theme.hint": "Theme package controls layout, styles and options. Installation from ZIP, day and night stay on the main screen.",
+  "theme.hint": "The theme package defines layout, styles and options. ZIP install, day and night are switched in the sidebar.",
   "theme.active": "active",
   "theme.activate": "Enable",
   "theme.download": "Download",
@@ -485,5 +485,8 @@
   "settings.unit.min": "min",
   "settings.unit.hour": "h",
   "settings.amount": "Amount",
-  "settings.unit": "Unit"
+  "settings.unit": "Unit",
+  "nav.service": "Service",
+  "theme.day": "Day mode",
+  "theme.night": "Night mode"
 }

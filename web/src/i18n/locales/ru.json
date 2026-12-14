@@ -248,7 +248,7 @@
   "virtual.save": "Сохранить",
   "virtual.saved": "Запрос сохранён",
   "theme.section": "Тема",
-  "theme.hint": "Пакет темы задаёт макет, стили и настройки. Установка из ZIP, день и ночь переключаются на главном экране.",
+  "theme.hint": "Пакет темы задаёт макет, стили и настройки. Установка из ZIP, день и ночь переключаются в сайдбаре.",
   "theme.active": "включена",
   "theme.activate": "Включить",
   "theme.download": "Скачать",
@@ -485,5 +485,8 @@
   "settings.unit.min": "мин",
   "settings.unit.hour": "ч",
   "settings.amount": "Сколько",
-  "settings.unit": "Единица"
+  "settings.unit": "Единица",
+  "nav.service": "Сервис",
+  "theme.day": "Дневной режим",
+  "theme.night": "Ночной режим"
 }

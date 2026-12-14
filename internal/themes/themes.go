@@ -265,7 +265,7 @@ func (m *Manager) List() ([]Theme, string, map[string]any, error) {
 		if err != nil {
 			continue
 		}
-		item := Theme{Manifest: manifest, CSSURL: "/api/v1/themes/" + manifest.ID + "/files/" + manifest.CSS}
+		item := Theme{Manifest: manifest, CSSURL: "/api/v1/themes/" + manifest.ID + "/files/" + manifest.CSS + "?v=" + manifest.Version}
 		item.Active = manifest.ID == m.state.Active
 		if manifest.Preview != "" {
 			item.PreviewURL = "/api/v1/themes/" + manifest.ID + "/files/" + manifest.Preview
@@ -313,7 +313,7 @@ func (m *Manager) Active() (Theme, map[string]any, error) {
 			return Theme{}, nil, err
 		}
 	}
-	item := Theme{Manifest: manifest, CSSURL: "/api/v1/themes/" + manifest.ID + "/files/" + manifest.CSS, Active: true}
+	item := Theme{Manifest: manifest, CSSURL: "/api/v1/themes/" + manifest.ID + "/files/" + manifest.CSS + "?v=" + manifest.Version, Active: true}
 	if manifest.Preview != "" {
 		item.PreviewURL = "/api/v1/themes/" + manifest.ID + "/files/" + manifest.Preview
 	}

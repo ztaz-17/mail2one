@@ -780,29 +780,6 @@ export function SettingsDialog({
         </section>
   )
 
-  const themeInstallSlot = (
-    <label className="ghost-button theme-install-button">
-      <Icon name="folder" size={15} />
-      {themeBusy ? t('common.loading') : t('theme.install')}
-      <input
-        type="file"
-        accept=".zip,application/zip"
-        hidden
-        onChange={(event) => {
-          const file = event.target.files?.[0] ?? null
-          event.target.value = ''
-          if (!file) return
-          setThemeBusy(true)
-          setThemeError('')
-          install(file)
-            .then(() => onMessage(t('theme.installed')))
-            .catch(() => setThemeError(t('theme.install_error')))
-            .finally(() => setThemeBusy(false))
-        }}
-      />
-    </label>
-  )
-
   const themeSection = templates['settings-theme'] ? (
     <ThemeTemplate
       html={templates['settings-theme']}
@@ -818,6 +795,7 @@ export function SettingsDialog({
           downloadURL: api.themeDownloadURL(item.id)
         })),
         themeError,
+        installLabel: themeBusy ? t('common.loading') : t('theme.install'),
         hasOptions: Boolean(manifest?.options && Object.keys(manifest.options).length > 0),
         optionRows: Object.entries(manifest?.options ?? {}).map(([key, option]) => ({
           key,
@@ -841,9 +819,20 @@ export function SettingsDialog({
             .catch(() => onMessage(t('common.error')))
         },
         changeOption: (_event, key) => void setOption(key, (_event.target as HTMLSelectElement).value),
-        toggleOption: (_event, key) => void setOption(key, (_event.target as HTMLInputElement).checked)
+        toggleOption: (_event, key) => void setOption(key, (_event.target as HTMLInputElement).checked),
+        installTheme: (event) => {
+          const input = event.target as HTMLInputElement
+          const file = input.files?.[0] ?? null
+          input.value = ''
+          if (!file) return
+          setThemeBusy(true)
+          setThemeError('')
+          install(file)
+            .then(() => onMessage(t('theme.installed')))
+            .catch(() => setThemeError(t('theme.install_error')))
+            .finally(() => setThemeBusy(false))
+        }
       }}
-      slots={{ install: themeInstallSlot }}
     />
   ) : (
         <section className="dialog-section" data-section="theme">

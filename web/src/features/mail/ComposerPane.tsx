@@ -148,72 +148,6 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   }
 
   if (templates.composer) {
-    const attachmentsSlot = (
-      <div className="file-row">
-        <span>{t('compose.files')}</span>
-        <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
-          <Icon name="paperclip" size={15} />
-          {t('compose.files')}
-        </button>
-        <input
-          ref={fileInput}
-          type="file"
-          multiple
-          hidden
-          onChange={(event) => {
-            setFiles(Array.from(event.target.files ?? []))
-            markDirty()
-          }}
-        />
-        {files.length > 0 ? (
-          <ul className="compose-files">
-            {files.map((file, index) => (
-              <li className="compose-file" key={file.name + index}>
-                <Icon name="file" size={13} />
-                <span className="compose-file-name">{file.name}</span>
-                <span className="compose-file-size">
-                  {file.size > 1024 * 1024
-                    ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
-                    : Math.max(1, Math.round(file.size / 1024)) + ' KB'}
-                </span>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('actions.remove')}
-                  onClick={() => {
-                    setFiles((current) => current.filter((_, i) => i !== index))
-                    markDirty()
-                  }}
-                >
-                  <Icon name="x" size={12} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    )
-    const sendLaterSlot = (
-      <details className="send-later">
-        <summary className="icon-button" title={t('compose.send_later')} aria-label={t('compose.send_later')}>
-          <Icon name="calendar" size={16} />
-        </summary>
-        <div className="send-later-popup">
-          <label className="field">
-            <span>{t('compose.send_later')}</span>
-            <input
-              type="datetime-local"
-              value={sendLater}
-              min={new Date(Date.now() + 60_000).toISOString().slice(0, 16)}
-              onChange={(event) => setSendLater(event.target.value)}
-            />
-          </label>
-          <button type="button" className="primary-button" onClick={() => void sendAt()}>
-            {t('compose.schedule')}
-          </button>
-        </div>
-      </details>
-    )
     const data = {
       multiAccount: available.length > 1,
       accounts: available.map((item) => ({ id: item.id, email: item.email })),
@@ -225,7 +159,18 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       error,
       saveState: saving ? t('compose.saving') : savedAt ? t('compose.saved_at', { time: savedAt }) : '',
       sendDisabled: busy || !hasContent,
-      sendLabel: busy ? t('common.loading') : t('actions.send')
+      sendLabel: busy ? t('common.loading') : t('actions.send'),
+      attachLabel: t('compose.files'),
+      hasFiles: files.length > 0,
+      files: files.map((file, index) => ({
+        index,
+        name: file.name,
+        sizeText: file.size > 1024 * 1024
+          ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+          : Math.max(1, Math.round(file.size / 1024)) + ' KB'
+      })),
+      sendLater,
+      minDateTime: new Date(Date.now() + 60_000).toISOString().slice(0, 16)
     }
     const models = {
       accountID: {
@@ -245,7 +190,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       fromAddr: { value: fromAddr, onChange: (value: string) => { setFromAddr(value); markDirty() } },
       to: { value: to, onChange: (value: string) => { setTo(value); markDirty() } },
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
-      text: { value: text, onChange: (value: string) => { setText(value); markDirty() } }
+      text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
+      sendLater: { value: sendLater, onChange: setSendLater }
     }
     return (
       <ThemeTemplate
@@ -255,9 +201,19 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
         models={models}
         actions={{
           close: () => void close(),
-          send: (event) => void send(event as React.FormEvent)
+          send: (event) => void send(event as React.FormEvent),
+          pickFiles: (event) => {
+            const input = event.target as HTMLInputElement
+            setFiles(Array.from(input.files ?? []))
+            input.value = ''
+            markDirty()
+          },
+          removeFile: (_event, index) => {
+            setFiles((current) => current.filter((_, i) => i !== Number(index)))
+            markDirty()
+          },
+          sendLater: () => void sendAt()
         }}
-        slots={{ attachments: attachmentsSlot, sendLater: sendLaterSlot }}
       />
     )
   }

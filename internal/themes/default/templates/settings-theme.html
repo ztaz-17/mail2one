@@ -18,7 +18,13 @@
       </li>
     </div>
   </ul>
-  <div class="theme-install" data-slot="install"></div>
+  <div class="theme-install">
+    <label class="ghost-button theme-install-button">
+      <span data-icon="folder" data-icon-size="15"></span>
+      <span data-field="installLabel"></span>
+      <input type="file" accept=".zip,application/zip" hidden data-change-action="installTheme" />
+    </label>
+  </div>
   <span class="dialog-error" data-if="themeError" data-field="themeError"></span>
   <div class="theme-options" data-if="hasOptions">
     <h4 data-i18n="theme.options"></h4>

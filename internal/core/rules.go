@@ -161,7 +161,7 @@ func (s *Service) PreviewRule(ctx context.Context, id int64) (RulePreview, error
 }
 
 // ApplyRule применяет правило к подходящим письмам.
-// Перед массовым прогоном снимается бэкап базы (ADR-017).
+// Массовый прогон идёт по локальной копии (ADR-017).
 func (s *Service) ApplyRule(ctx context.Context, id int64) (RuleApplyResult, error) {
 	rule, err := s.rule(ctx, id)
 	if err != nil {

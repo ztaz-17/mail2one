@@ -15,7 +15,7 @@ import (
 var ErrSyncRunning = errors.New("core: синхронизация уже идёт")
 
 // StartBackground запускает начальную синхронизацию, периодический досмотр
-// и суточный бэкап. Останавливается по отмене контекста.
+// Останавливается по отмене контекста.
 func (s *Service) StartBackground(ctx context.Context) {
 	s.StartOutboxWorker(ctx)
 	go func() {

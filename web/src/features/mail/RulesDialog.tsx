@@ -222,6 +222,8 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
     })
   }
 
+  const displayName = (label: Label): string => label.name || t('label.' + (label.system_key ?? ''))
+
   const ruleEditor = draft ? (
           <form className="rule-form" onSubmit={save}>
             <label className="field">
@@ -365,6 +367,69 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
           </form>
   ) : null
 
+  const ruleEditorNode = draft && templates['rule-editor'] ? (
+    <ThemeTemplate
+      html={templates['rule-editor']}
+      t={t}
+      data={{
+        name: draft.name,
+        enabled: draft.enabled,
+        stop: draft.stop,
+        accountID: String(draft.accountID ?? 0),
+        from: draft.from,
+        subject: draft.subject,
+        text: draft.text,
+        attach: draft.attach || 'any',
+        fromPlaceholder: t('rules.from'),
+        subjectPlaceholder: t('rules.subject'),
+        textPlaceholder: t('rules.text'),
+        accounts: accounts.map((account) => ({ id: account.id, email: account.email })),
+        actionTypes: ACTION_TYPES.map((type) => ({ optValue: type, optLabel: t('rules.action.' + type) })),
+        labelOptions: labels.map((label) => ({ optValue: label.id, optLabel: displayName(label) })),
+        folderOptions: folders.map((folder) => ({ optValue: folder.id, optLabel: folderName(folder.id) })),
+        actionRows: draft.actions.map((action, index) => ({
+          index,
+          type: action.type,
+          labelID: action.label_id,
+          folderID: action.folder_id,
+          isLabel: action.type.startsWith('label_'),
+          isMove: action.type === 'move'
+        })),
+        busy,
+        saveLabel: busy ? t('common.loading') : t('rules.save')
+      }}
+      models={{
+        name: { value: draft.name, onChange: (value) => setDraft({ ...draft, name: value }) },
+        enabled: { value: 'false', onChange: (value) => setDraft({ ...draft, enabled: value === 'true' }) },
+        stop: { value: 'false', onChange: (value) => setDraft({ ...draft, stop: value === 'true' }) },
+        accountID: { value: String(draft.accountID ?? 0), onChange: (value) => setDraft({ ...draft, accountID: Number(value) }) },
+        from: { value: draft.from, onChange: (value) => setDraft({ ...draft, from: value }) },
+        subject: { value: draft.subject, onChange: (value) => setDraft({ ...draft, subject: value }) },
+        text: { value: draft.text, onChange: (value) => setDraft({ ...draft, text: value }) }
+      }}
+      actions={{
+        save: (event) => void save(event as React.FormEvent),
+        cancelEdit: () => setDraft(null),
+        addAction: () => setDraft({ ...draft, actions: [...draft.actions, { type: 'mark_read', label_id: 0, folder_id: 0 }] }),
+        removeAction: (_event, index) => setDraft({ ...draft, actions: draft.actions.filter((_, i) => i !== Number(index)) }),
+        changeAttach: (event) => setDraft({ ...draft, attach: (event.target as HTMLSelectElement).value }),
+        changeActionType: (event, index) => {
+          const i = Number(index)
+          const action = draft.actions[i]
+          if (!action) return
+          const type = (event.target as HTMLSelectElement).value
+          updateAction(i, {
+            type,
+            label_id: type.startsWith('label_') ? action.label_id : 0,
+            folder_id: type === 'move' ? action.folder_id : 0
+          })
+        },
+        changeLabel: (event, index) => updateAction(Number(index), { label_id: Number((event.target as HTMLSelectElement).value) }),
+        changeFolder: (event, index) => updateAction(Number(index), { folder_id: Number((event.target as HTMLSelectElement).value) })
+      }}
+    />
+  ) : ruleEditor
+
   if (templates.rules) {
     const previewSamples = preview
       ? preview.data.samples.slice(0, 5).map((sample) => ({ id: sample.id, subject: sample.subject || t('list.no_subject') }))
@@ -414,7 +479,7 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
             if (rule) void apply(rule)
           }
         }}
-        slots={{ editor: ruleEditor }}
+        slots={{ editor: ruleEditorNode }}
       />
     )
   }

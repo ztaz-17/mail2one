@@ -133,7 +133,7 @@ func (s *Service) RenameFolder(ctx context.Context, folderID int64, name string)
 }
 
 // DeleteFolder удаляет папку на сервере. Непустую папку удаляем только
-// с явным подтверждением и после бэкапа базы.
+// с явным подтверждением.
 func (s *Service) DeleteFolder(ctx context.Context, folderID int64, allowNonEmpty bool) error {
 	folder, err := s.st.GetFolder(ctx, folderID)
 	if err != nil {

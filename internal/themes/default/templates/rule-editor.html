@@ -1,0 +1,62 @@
+<form class="rule-form" data-action="save">
+  <label class="field">
+    <span data-i18n="rules.name"></span>
+    <input data-model="name" required />
+  </label>
+  <div class="rule-inline">
+    <label class="check-row">
+      <input type="checkbox" data-model="enabled" />
+      <span data-i18n="rules.enabled"></span>
+    </label>
+    <label class="check-row">
+      <input type="checkbox" data-model="stop" />
+      <span data-i18n="rules.stop"></span>
+    </label>
+    <select data-model="accountID" aria-label="Ящик">
+      <option value="0" data-i18n="rules.all_accounts"></option>
+      <option data-repeat="accounts" data-attr-value="id" data-field="email"></option>
+    </select>
+  </div>
+
+  <fieldset class="rule-fields">
+    <legend data-i18n="rules.conditions"></legend>
+    <div class="rule-inline">
+      <input data-model="from" data-attr-placeholder="fromPlaceholder" />
+      <input data-model="subject" data-attr-placeholder="subjectPlaceholder" />
+      <input data-model="text" data-attr-placeholder="textPlaceholder" />
+      <select data-value-field="attach" data-change-action="changeAttach" aria-label="Вложение">
+        <option value="any" data-i18n="rules.any"></option>
+        <option value="yes" data-i18n="rules.yes"></option>
+        <option value="no" data-i18n="rules.no"></option>
+      </select>
+    </div>
+  </fieldset>
+
+  <fieldset class="rule-fields">
+    <legend data-i18n="rules.actions"></legend>
+    <div data-repeat="actionRows">
+      <div class="rule-action-row">
+        <select data-value-field="type" data-change-action="changeActionType" data-action-arg-field="index" aria-label="Действие">
+          <option data-repeat="actionTypes" data-attr-value="optValue" data-field="optLabel"></option>
+        </select>
+        <select data-if="isLabel" data-value-field="labelID" data-change-action="changeLabel" data-action-arg-field="index" aria-label="Метка">
+          <option value="0">—</option>
+          <option data-repeat="labelOptions" data-attr-value="optValue" data-field="optLabel"></option>
+        </select>
+        <select data-if="isMove" data-value-field="folderID" data-change-action="changeFolder" data-action-arg-field="index" aria-label="Папка">
+          <option value="0">—</option>
+          <option data-repeat="folderOptions" data-attr-value="optValue" data-field="optLabel"></option>
+        </select>
+        <button type="button" class="icon-button" data-action="removeAction" data-action-arg-field="index" aria-label="Убрать действие">
+          <span data-icon="x" data-icon-size="14"></span>
+        </button>
+      </div>
+    </div>
+    <button type="button" class="ghost-button" data-action="addAction" data-i18n="rules.add_action"></button>
+  </fieldset>
+
+  <footer class="dialog-foot">
+    <button type="button" class="ghost-button" data-action="cancelEdit" data-i18n="rules.cancel"></button>
+    <button type="submit" class="primary-button" data-disabled-if="busy" data-field="saveLabel"></button>
+  </footer>
+</form>

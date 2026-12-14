@@ -4002,3 +4002,25 @@ html[data-layout='12+3'] .reading-back {
   line-height: 1.5;
   text-align: center;
 }
+
+/* Сворачивание сайдбара */
+.app-shell[data-sidebar='collapsed'],
+.app-shell.is-sidebar-collapsed {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.app-shell[data-sidebar='collapsed'] .app-sidebar-slot,
+.app-shell.is-sidebar-collapsed .app-sidebar {
+  display: none;
+}
+
+.app-shell[data-sidebar='collapsed'] .mobile-menu-button,
+.app-shell.is-sidebar-collapsed .mobile-menu-button {
+  display: grid;
+}
+
+@media (max-width: 900px) {
+  .sidebar-collapse {
+    display: none;
+  }
+}

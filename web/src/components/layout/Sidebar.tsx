@@ -5,6 +5,7 @@ import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { labelDisplayName } from '../../lib/labels'
 import { useTheme } from '../../theme'
+import { useAppShell } from './AppShell'
 import { ThemeTemplate } from '../../theme/Template'
 import type { ThemeMode } from '../../theme'
 
@@ -88,6 +89,8 @@ export function Sidebar({
   onOpenHelp,
   onLogout
 }: SidebarProps) {
+  const appShell = useAppShell()
+
   const { t, locale, setLocale } = useI18n()
   const { mode, setMode, templates } = useTheme()
   const [expandedAccounts, setExpandedAccounts] = useState<ReadonlySet<number>>(new Set())
@@ -166,6 +169,7 @@ export function Sidebar({
     rules: () => onOpenRules(),
     journal: () => onOpenJournal(),
     help: () => onOpenHelp(),
+    collapse: () => appShell.openSidebar(),
     logout: () => onLogout(),
     setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode),
     setLocale: (_event: React.SyntheticEvent, arg: string) => setLocale(arg === 'en' ? 'en' : 'ru')
@@ -320,6 +324,10 @@ export function Sidebar({
         <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
           <Icon name="journal" size={16} />
           <span>{t('actions.journal')}</span>
+        </button>
+        <button type="button" className="sidebar-action sidebar-collapse" onClick={() => appShell.openSidebar()} title={t('actions.collapse_sidebar')}>
+          <Icon name="menu" size={16} />
+          <span>{t('actions.collapse_sidebar')}</span>
         </button>
         <button type="button" className="sidebar-action" onClick={onOpenHelp} title={t('actions.help')}>
           <Icon name="help" size={16} />

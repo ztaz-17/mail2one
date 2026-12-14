@@ -51,3 +51,14 @@ export function readOnboarded(): boolean {
 export function saveOnboarded(): void {
   localStorage.setItem(ONBOARDED_KEY, '1')
 }
+
+
+const SIDEBAR_COLLAPSED_KEY = 'mail2one.sidebarCollapsed'
+
+export function readSidebarCollapsed(): boolean {
+  return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
+}
+
+export function saveSidebarCollapsed(collapsed: boolean): void {
+  localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0')
+}

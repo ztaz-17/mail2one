@@ -436,5 +436,6 @@
   "compose.attachments_partial": "Не все вложения удалось перенести",
   "list.thread_count": "Писем в теме: {count}",
   "rules.move_up": "Выше",
-  "rules.move_down": "Ниже"
+  "rules.move_down": "Ниже",
+  "actions.collapse_sidebar": "Свернуть меню"
 }

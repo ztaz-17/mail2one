@@ -436,5 +436,6 @@
   "compose.attachments_partial": "Some attachments could not be carried over",
   "list.thread_count": "Messages in thread: {count}",
   "rules.move_up": "Move up",
-  "rules.move_down": "Move down"
+  "rules.move_down": "Move down",
+  "actions.collapse_sidebar": "Collapse sidebar"
 }

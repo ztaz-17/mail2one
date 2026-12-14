@@ -16,6 +16,7 @@ export interface ComposerInitial {
   cc?: string
   subject: string
   text: string
+  attachments?: { filename: string; url: string; content_type: string }[]
 }
 
 interface ComposerPaneProps {
@@ -44,6 +45,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState('')
   const [error, setError] = useState('')
+  const [inheritedLoading, setInheritedLoading] = useState(Boolean(initial?.attachments?.length))
+  const inheritedRef = useRef(false)
   const [sendLater, setSendLater] = useState('')
   const [signatures, setSignatures] = useState<Signature[]>([])
   const [suggestions, setSuggestions] = useState<Contact[]>([])
@@ -134,6 +137,40 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
         setText((current) => (current ? current + '\n\n' + chosen.body : chosen.body))
       })
       .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  // Перенесённые вложения (пересылка): скачиваем по ссылке и кладём в файлы.
+  useEffect(() => {
+    const list = initial?.attachments ?? []
+    if (inheritedRef.current || list.length === 0) return
+    inheritedRef.current = true
+    let alive = true
+    const load = async () => {
+      const loaded: File[] = []
+      for (const item of list) {
+        try {
+          const response = await fetch(item.url)
+          if (!response.ok) continue
+          const blob = await response.blob()
+          loaded.push(new File([blob], item.filename || 'attachment', {
+            type: item.content_type || blob.type || 'application/octet-stream'
+          }))
+        } catch {
+          // вложение не скачалось, сообщим ниже
+        }
+      }
+      if (!alive) return
+      if (loaded.length > 0) {
+        setFiles((current) => [...current, ...loaded])
+        markDirty()
+      }
+      if (loaded.length < list.length) setError(t('compose.attachments_partial'))
+      setInheritedLoading(false)
+    }
+    void load()
     return () => {
       alive = false
     }
@@ -258,7 +295,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       text,
       error,
       saveState: saving ? t('compose.saving') : savedAt ? t('compose.saved_at', { time: savedAt }) : '',
-      sendDisabled: busy || !hasContent,
+      sendDisabled: busy || !hasContent || inheritedLoading,
       sendLabel: busy ? t('common.loading') : t('actions.send'),
       attachLabel: t('compose.files'),
       hasFiles: files.length > 0,

@@ -84,6 +84,7 @@ interface ReadingPaneProps {
   onSnooze: (message: MessageFull, until: number) => void
   onLoadImages: (message: MessageFull) => void
   onSaveAsTemplate: (message: MessageFull) => Promise<void>
+  onForwardAttachment: (message: MessageFull) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -113,6 +114,7 @@ export function ReadingPane({
   onSnooze,
   onLoadImages,
   onSaveAsTemplate,
+  onForwardAttachment,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -357,6 +359,7 @@ export function ReadingPane({
           reply: () => onReply(message),
           replyAll: () => onReplyAll(message),
           forward: () => onForward(message),
+          forwardAttachment: () => onForwardAttachment(message),
           unsubscribe: () => {
             const links = unsubscribeLinks(message)
             onUnsubscribe(message, links.url, links.mailto)

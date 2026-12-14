@@ -431,5 +431,7 @@
   "templates.saved_from_mail": "Письмо сохранено как шаблон",
   "templates.already": "Такой шаблон уже есть",
   "templates.empty_body": "В письме нет текста для шаблона",
-  "templates.untitled": "Шаблон из письма"
+  "templates.untitled": "Шаблон из письма",
+  "read.forward_attachment": "Переслать как вложение",
+  "compose.attachments_partial": "Не все вложения удалось перенести"
 }

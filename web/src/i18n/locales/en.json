@@ -431,5 +431,7 @@
   "templates.saved_from_mail": "Message saved as a template",
   "templates.already": "Such a template already exists",
   "templates.empty_body": "This message has no text for a template",
-  "templates.untitled": "Template from message"
+  "templates.untitled": "Template from message",
+  "read.forward_attachment": "Forward as attachment",
+  "compose.attachments_partial": "Some attachments could not be carried over"
 }

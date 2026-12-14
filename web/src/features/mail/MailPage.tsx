@@ -768,6 +768,33 @@ export function MailPage() {
     setComposeOpen(true)
   }
 
+  const forwardAttachments = (message: MessageFull) =>
+    message.attachments
+      .filter((item) => !item.blocked)
+      .map((item) => ({
+        filename: item.filename || 'attachment',
+        url: item.url,
+        content_type: item.content_type
+      }))
+
+  const openForwardAttachment = (message: MessageFull) => {
+    const account = accounts.find((item) => item.id === message.account_id) ?? accounts[0]
+    if (!account) return
+    const base = (message.subject || 'message').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 80) || 'message'
+    setComposerInitial({
+      message_id: '',
+      account_id: account.id,
+      from_name: account.name || account.email,
+      from_addr: account.email,
+      to: '',
+      cc: '',
+      subject: 'Fwd: ' + (message.subject || ''),
+      text: '',
+      attachments: [{ filename: base + '.eml', url: api.messageRawURL(message.id), content_type: 'message/rfc822' }]
+    })
+    setComposeOpen(true)
+  }
+
   const openReply = (message: MessageFull, mode: 'reply' | 'replyAll' | 'forward') => {
     const account = accounts.find((item) => item.id === message.account_id) ?? accounts[0]
     if (!account) return
@@ -819,8 +846,10 @@ export function MailPage() {
       from_name: account.name || account.email,
       from_addr: account.email,
       to,
+      cc: '',
       subject,
-      text
+      text,
+      attachments: mode === 'forward' ? forwardAttachments(message) : []
     })
     setComposeOpen(true)
   }
@@ -983,6 +1012,7 @@ export function MailPage() {
             onSnooze={(message, until) => void snoozeMessage(message, until)}
             onLoadImages={(message) => void loadImages(message)}
             onSaveAsTemplate={saveAsTemplate}
+            onForwardAttachment={openForwardAttachment}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

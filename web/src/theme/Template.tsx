@@ -149,6 +149,18 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   const disabledIf = element.getAttribute('data-disabled-if')
   if (disabledIf) props.disabled = truthy(valueOf(ctx.data, disabledIf))
 
+  for (const attr of Array.from(element.attributes)) {
+    if (attr.name.startsWith('data-attr-')) {
+      const target = attr.name.slice('data-attr-'.length)
+      const value = valueOf(ctx.data, attr.value)
+      if (value != null) props[target] = String(value)
+    }
+  }
+  const checkedField = element.getAttribute('data-checked-field')
+  if (checkedField && tag === 'input') {
+    props.checked = truthy(valueOf(ctx.data, checkedField))
+  }
+
   const model = element.getAttribute('data-model')
   if (model && ctx.models && ctx.models[model] && tag === 'input') {
     const binding = ctx.models[model]
@@ -183,7 +195,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
       name: iconName as IconName,
       size,
       className: props.className as string | undefined,
-      filled: element.hasAttribute('data-icon-filled')
+      filled: element.hasAttribute('data-icon-filled') || truthy(valueOf(ctx.data, element.getAttribute('data-icon-filled-field') ?? ''))
     })
   }
 

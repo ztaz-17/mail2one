@@ -5,6 +5,8 @@ import { absoluteURL } from '../../lib/api'
 import type { Folder, Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 
 type Mode = 'html' | 'text' | 'headers'
 
@@ -53,6 +55,7 @@ export function ReadingPane({
   onDelete
 }: ReadingPaneProps) {
   const { t, locale } = useI18n()
+  const { templates } = useTheme()
   const [mode, setMode] = useState<Mode>('html')
   const pickerRef = useRef<HTMLDetailsElement>(null)
 
@@ -85,6 +88,139 @@ export function ReadingPane({
   const moveTargets = folders.filter(
     (folder) => folder.id !== message.folder_id
   )
+
+  if (templates.reading) {
+    const labelPicker = (
+      <details className="label-picker" ref={pickerRef}>
+        <summary className="icon-button label-picker-toggle" title={t('labels.add')} aria-label={t('labels.add')}>
+          <Icon name="tag" size={17} />
+        </summary>
+        <div className="label-picker-list">
+          {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
+          {labels.map((label) => {
+            const on = attached.has(label.id)
+            return (
+              <button
+                key={label.id}
+                type="button"
+                className={'label-picker-item' + (on ? ' is-on' : '')}
+                onClick={() => {
+                  if (on) onSetLabels([], [label.id])
+                  else onSetLabels([label.id], [])
+                  if (pickerRef.current) pickerRef.current.open = false
+                }}
+              >
+                <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                <span>{label.name}</span>
+                {on ? <Icon name="x" size={13} /> : null}
+              </button>
+            )
+          })}
+        </div>
+      </details>
+    )
+    const movePicker = (
+      <details className="label-picker">
+        <summary className="icon-button label-picker-toggle" title={t('actions.move_to')} aria-label={t('actions.move_to')}>
+          <Icon name="folder" size={16} />
+        </summary>
+        <div className="label-picker-list">
+          {moveTargets.map((folder) => (
+            <button key={folder.id} type="button" className="label-picker-item" onClick={() => onMove(folder.id)}>
+              <Icon name="folder" size={14} />
+              <span>{folderLabel(folder, t)}</span>
+            </button>
+          ))}
+        </div>
+      </details>
+    )
+    const body = (
+      <>
+        {mode === 'html' ? (
+          message.html ? <HtmlBody html={message.html} /> : <pre className="mail-text">{message.text}</pre>
+        ) : null}
+        {mode === 'text' ? <pre className="mail-text">{message.text}</pre> : null}
+        {mode === 'headers' ? (
+          <table className="headers-table">
+            <tbody>
+              {message.headers.map((header, index) => (
+                <tr key={index}>
+                  <th scope="row">{header.name}</th>
+                  <td>{header.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null}
+      </>
+    )
+    const attachmentCards = (
+      <div className="attachment-grid">
+        {message.attachments.map((attachment) => (
+          <a
+            key={attachment.index}
+            className="attachment-card"
+            href={absoluteURL(attachment.url)}
+            target="_blank"
+            rel="noopener noreferrer"
+            download={attachment.filename || undefined}
+          >
+            <span className="attachment-card-icon" aria-hidden="true">
+              <Icon name="file" size={17} />
+            </span>
+            <span className="attachment-card-info">
+              <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+              <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+            </span>
+            <Icon name="download" size={15} className="attachment-card-dl" />
+          </a>
+        ))}
+      </div>
+    )
+    const recipients = message.to
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .map((value) => ({ value }))
+    const data = {
+      subject: message.subject || t('list.no_subject'),
+      fromName: message.from_name || message.from_addr,
+      fromAddr: message.from_name && message.from_addr ? '<' + message.from_addr + '>' : '',
+      initials: initialsOf(message.from_name || message.from_addr),
+      date: formatFullDate(message.date, locale),
+      to: message.to,
+      recipients,
+      hasRecipients: recipients.length > 0,
+      imagesBlocked: !message.images_allowed,
+      flagged: message.flagged,
+      starClass: message.flagged ? 'is-starred' : '',
+      seenIcon: message.seen ? 'circle' : 'inbox',
+      labels: message.labels.map((label) => ({ id: label.id, name: label.name, colorClass: 'color-' + label.color })),
+      hasLabels: message.labels.length > 0,
+      hasAttachments: message.attachments.length > 0,
+      modes: (['html', 'text', 'headers'] as Mode[]).map((item) => ({
+        id: item,
+        label: t('read.mode.' + item),
+        active: mode === item
+      }))
+    }
+    return (
+      <ThemeTemplate
+        html={templates.reading}
+        t={t}
+        data={data}
+        actions={{
+          back: () => onBack(),
+          toggleStar: () => onToggleFlagged(!message.flagged),
+          toggleSeen: () => onToggleSeen(!message.seen),
+          delete: () => onDelete(message.folder_role === 'trash'),
+          setMode: (_event, arg) => setMode(arg as Mode),
+          removeLabel: (_event, arg) => onSetLabels([], [Number(arg)])
+        }}
+        slots={{ labelPicker, movePicker, body, attachments: attachmentCards }}
+      />
+    )
+  }
 
   return (
     <section className="reading-pane">

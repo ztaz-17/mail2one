@@ -3392,3 +3392,12 @@ svg {
   flex: 1;
   height: 100%;
 }
+
+.toolbar-slot {
+  display: contents;
+}
+
+.segmented > div,
+.reading-labels > div {
+  display: contents;
+}

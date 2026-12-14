@@ -1,0 +1,55 @@
+<section class="reading-pane">
+  <button type="button" class="reading-back" data-action="back" data-i18n="read.back"></button>
+  <header class="reading-head">
+    <h1 class="reading-subject" data-field="subject"></h1>
+    <div class="reading-sender">
+      <span class="reading-avatar" aria-hidden="true" data-field="initials"></span>
+      <span class="reading-sender-info">
+        <span class="reading-sender-line">
+          <strong data-field="fromName"></strong>
+          <span class="reading-sender-addr" data-if="fromAddr" data-field="fromAddr"></span>
+        </span>
+        <span class="reading-meta-line" data-field="date"></span>
+        <details class="reading-recipients" data-if="hasRecipients">
+          <summary><span data-i18n="read.recipients"></span>: <span data-field="to"></span></summary>
+          <div class="reading-recipients-list" data-repeat="recipients">
+            <span data-field="value"></span>
+          </div>
+        </details>
+      </span>
+    </div>
+    <div class="reading-toolbar">
+      <button type="button" class="icon-button" data-class-field="starClass" data-action="toggleStar" title="">
+        <span data-icon="star" data-icon-size="17" data-icon-filled-field="flagged"></span>
+      </button>
+      <button type="button" class="icon-button" data-action="toggleSeen" title="">
+        <span data-icon-field="seenIcon" data-icon-size="17"></span>
+      </button>
+      <span class="toolbar-slot" data-slot="labelPicker"></span>
+      <span class="reading-toolbar-spacer"></span>
+      <span class="toolbar-slot" data-slot="movePicker"></span>
+      <button type="button" class="icon-button delete-button" data-action="delete" title="">
+        <span data-icon="trash" data-icon-size="16"></span>
+      </button>
+      <div class="segmented reading-modes" role="group">
+        <div data-repeat="modes">
+          <button type="button" class="mode-button" data-class-extra="is-active" data-class-if="active" data-action="setMode" data-action-arg-field="id" data-field="label"></button>
+        </div>
+      </div>
+    </div>
+    <span class="reading-note" data-if="imagesBlocked" data-i18n="read.images_blocked"></span>
+    <div class="reading-labels" data-if="hasLabels">
+      <div data-repeat="labels">
+        <span class="label-chip">
+          <span class="label-dot" data-class-field="colorClass" aria-hidden="true"></span>
+          <span data-field="name"></span>
+          <button type="button" class="label-chip-remove" data-action="removeLabel" data-action-arg-field="id" title="">
+            <span data-icon="x" data-icon-size="11"></span>
+          </button>
+        </span>
+      </div>
+    </div>
+  </header>
+  <div class="reading-body" data-slot="body"></div>
+  <div class="reading-attachments" data-if="hasAttachments" data-slot="attachments"></div>
+</section>

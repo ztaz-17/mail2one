@@ -1,0 +1,48 @@
+<li class="mail-row" data-class-field="rowClass" data-attr-data-message-id="id">
+  <input
+    type="checkbox"
+    class="row-check"
+    data-checked-field="checked"
+    data-action="toggleSelect"
+    aria-label=""
+  />
+  <span class="row-bars" data-repeat="labels" aria-hidden="true">
+    <span class="row-bar" data-class-field="colorClass" title=""></span>
+  </span>
+  <button type="button" class="row-main" data-action="select">
+    <span class="row-dot" aria-hidden="true"></span>
+    <span class="row-content">
+      <span class="row-line">
+        <span class="row-from" data-field="fromName"></span>
+        <span class="row-addr" data-if="fromAddr" data-field="fromAddr"></span>
+        <span class="row-attach" data-if="hasAttach" title="Вложения">
+          <span data-icon="paperclip" data-icon-size="13"></span>
+        </span>
+        <span
+          class="row-label"
+          data-repeat="labels"
+          data-class-field="colorClass"
+          data-field="name"
+          title=""
+        ></span>
+      </span>
+      <span class="row-subject" data-field="subject"></span>
+      <span class="row-snippet" data-field="snippet"></span>
+    </span>
+  </button>
+  <span class="row-side">
+    <span class="row-account" data-field="accountEmail"></span>
+    <span class="row-time" data-field="time"></span>
+    <span class="row-actions">
+      <button type="button" class="row-action" data-class-field="starClass" data-action="toggleStar" title="">
+        <span data-icon-field="starIcon" data-icon-filled-field="checked" data-icon-size="15"></span>
+      </button>
+      <button type="button" class="row-action" data-action="toggleSeen" title="">
+        <span data-icon-field="seenIcon" data-icon-size="15"></span>
+      </button>
+      <button type="button" class="row-action row-action-danger" data-action="delete" title="">
+        <span data-icon="trash" data-icon-size="15"></span>
+      </button>
+    </span>
+  </span>
+</li>

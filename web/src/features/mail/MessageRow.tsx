@@ -1,3 +1,5 @@
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
 import type { Account, MessageSummary } from '../../lib/api'
@@ -28,9 +30,42 @@ export function MessageRow({
   onDelete
 }: MessageRowProps) {
   const { t, locale } = useI18n()
+  const { templates } = useTheme()
   const fromName = message.from_name || message.from_addr || t('list.no_subject')
   const time = formatRelativeDate(message.date, locale)
   const label = `${message.seen ? '' : t('list.unread') + ' '}${message.subject || t('list.no_subject')} — ${fromName}`
+
+  if (templates['message-row']) {
+    const rowClass = [
+      message.seen ? '' : 'is-unread',
+      selected ? 'is-selected' : '',
+      checked ? 'is-checked' : ''
+    ].filter(Boolean).join(' ')
+    const data = {
+      id: message.id,
+      rowClass,
+      checked,
+      fromName,
+      fromAddr: message.from_addr ? '<' + message.from_addr + '>' : '',
+      subject: message.subject || t('list.no_subject'),
+      snippet: message.snippet,
+      accountEmail: account?.email ?? '',
+      time,
+      hasAttach: message.has_attach,
+      labels: message.labels.map((item) => ({ id: item.id, name: item.name, colorClass: 'color-' + item.color })),
+      starIcon: 'star',
+      starClass: message.flagged ? 'is-on' : '',
+      seenIcon: message.seen ? 'circle' : 'inbox'
+    }
+    const actions = {
+      select: () => onSelect(message.id),
+      toggleSelect: () => onToggleSelect(message.id),
+      toggleStar: () => onToggleStar(message),
+      toggleSeen: () => onToggleSeen(message),
+      delete: () => onDelete(message)
+    }
+    return <ThemeTemplate html={templates['message-row']} t={t} data={data} actions={actions} />
+  }
 
   return (
     <li data-message-id={message.id} className={'mail-row' + (message.seen ? '' : ' is-unread') + (selected ? ' is-selected' : '') + (checked ? ' is-checked' : '')}>

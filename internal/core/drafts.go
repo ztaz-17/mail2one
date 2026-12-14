@@ -258,6 +258,10 @@ func (s *Service) StartOutboxWorker(ctx context.Context) {
 }
 
 func (s *Service) processOutbox(ctx context.Context) {
+	// Очередь могут дёрнуть воркер и немедленная отправка: не даём им
+	// отправить один черновик дважды.
+	s.outboxMu.Lock()
+	defer s.outboxMu.Unlock()
 	items, err := s.st.ListDueOutbox(ctx, time.Now())
 	if err != nil {
 		s.log.Error("очередь отправки", "error", err)

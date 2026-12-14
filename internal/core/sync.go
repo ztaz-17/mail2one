@@ -18,6 +18,7 @@ var ErrSyncRunning = errors.New("core: синхронизация уже идё�
 // Останавливается по отмене контекста.
 func (s *Service) StartBackground(ctx context.Context) {
 	s.StartOutboxWorker(ctx)
+	s.startIdleLoop(ctx)
 	go func() {
 		s.backfillSearch(ctx)
 		s.runSync(ctx)
@@ -37,6 +38,20 @@ func (s *Service) StartBackground(ctx context.Context) {
 // TriggerSync запускает синхронизацию в фоне и сразу возвращает управление.
 func (s *Service) TriggerSync() {
 	go s.runSync(context.Background())
+}
+
+// TriggerAccountSync запускает синхронизацию одного ящика. Если в этот момент
+// идёт общая синхронизация, несколько раз пробует дождаться её конца.
+func (s *Service) TriggerAccountSync(id int64) {
+	go func() {
+		for attempt := 0; attempt < 10; attempt++ {
+			err := s.SyncAccountNow(context.Background(), id)
+			if err == nil || !errors.Is(err, ErrSyncRunning) {
+				return
+			}
+			time.Sleep(3 * time.Second)
+		}
+	}()
 }
 
 // SyncStatus отдаёт состояние последнего прохода.
@@ -106,6 +121,7 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 	s.ApplyEnabledRules(ctx)
 	s.processAutoresponder(ctx)
 	s.processSenderLists(ctx)
+	s.BroadcastEvent("sync")
 }
 
 func (s *Service) syncAccount(ctx context.Context, account store.Account) error {

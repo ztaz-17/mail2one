@@ -216,6 +216,49 @@ export function MailPage() {
     return () => window.clearInterval(timer)
   }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
 
+  // Живые события: IDLE на сервере присылает mail/sync, плюс запасной
+  // опрос статуса синхронизации, если поток SSE через прокси не проходит.
+  const syncAtRef = useRef(sync.last_at)
+  syncAtRef.current = sync.last_at
+  useEffect(() => {
+    let timer: number | undefined
+    let disposed = false
+    const refresh = () => {
+      if (disposed) return
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        void Promise.all([loadFolders(), loadLabels(), loadVirtual()])
+          .then(async () => {
+            if (selection) await loadPage(selection, 0)
+          })
+          .catch(() => undefined)
+      }, 500)
+    }
+    let source: EventSource | null = null
+    if (typeof EventSource !== 'undefined') {
+      source = new EventSource(`${import.meta.env.BASE_URL}api/v1/events`)
+      source.addEventListener('mail', refresh)
+      source.addEventListener('sync', refresh)
+    }
+    const poll = window.setInterval(async () => {
+      try {
+        const status = await api.syncStatus()
+        if (status.last_at && status.last_at !== syncAtRef.current) {
+          syncAtRef.current = status.last_at
+          refresh()
+        }
+      } catch {
+        // сеть недоступна: следующий опрос повторит
+      }
+    }, 7000)
+    return () => {
+      disposed = true
+      source?.close()
+      window.clearInterval(poll)
+      if (timer) window.clearTimeout(timer)
+    }
+  }, [selection, loadFolders, loadLabels, loadVirtual, loadPage])
+
   const searchFolderID = selection?.kind === 'folder' ? selection.id : 0
 
   useEffect(() => {

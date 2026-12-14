@@ -11,6 +11,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	libimap "github.com/emersion/go-imap/v2"
@@ -30,6 +31,9 @@ type Session struct {
 	client     *imapclient.Client
 	selected   string
 	selectedRW bool
+
+	watchMu sync.Mutex
+	watchCh chan struct{}
 }
 
 // Open подключается и проходит аутентификацию.
@@ -39,9 +43,26 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 	}
 	addr := net.JoinHostPort(account.IMAP.Host, strconv.Itoa(account.IMAP.Port))
 	tlsConfig := &tls.Config{ServerName: account.IMAP.Host, MinVersion: tls.VersionTLS12}
+	sess := &Session{}
 	options := &imapclient.Options{
 		TLSConfig: tlsConfig,
 		Dialer:    &net.Dialer{Timeout: dialTimeout},
+		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
+			Mailbox: func(data *imapclient.UnilateralDataMailbox) {
+				if data == nil || data.NumMessages == nil {
+					return
+				}
+				sess.watchMu.Lock()
+				ch := sess.watchCh
+				sess.watchMu.Unlock()
+				if ch != nil {
+					select {
+					case ch <- struct{}{}:
+					default:
+					}
+				}
+			},
+		},
 	}
 	var (
 		client *imapclient.Client
@@ -62,7 +83,8 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 		_ = client.Close()
 		return nil, fmt.Errorf("imap: вход %s: %w", account.IMAP.User, err)
 	}
-	return &Session{client: client}, nil
+	sess.client = client
+	return sess, nil
 }
 
 // CreateFolder создаёт папку на сервере.
@@ -592,6 +614,53 @@ func (s *Session) findInFolder(ctx context.Context, folder, messageID string) (b
 		}
 	}
 	return false, nil
+}
+
+// Watch открывает папку и ждёт через IDLE нового письма или изменения.
+// Возвращает nil, когда сервер сообщил об обновлении.
+func (s *Session) Watch(ctx context.Context, folder string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.client.Select(folder, &libimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+		return fmt.Errorf("imap: наблюдение за %s: %w", folder, err)
+	}
+	s.selected = folder
+	s.selectedRW = false
+	updates := make(chan struct{}, 1)
+	s.watchMu.Lock()
+	s.watchCh = updates
+	s.watchMu.Unlock()
+	defer func() {
+		s.watchMu.Lock()
+		if s.watchCh == updates {
+			s.watchCh = nil
+		}
+		s.watchMu.Unlock()
+	}()
+	cmd, err := s.client.Idle()
+	if err != nil {
+		return fmt.Errorf("imap: IDLE: %w", err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	closeIdle := func() {
+		_ = cmd.Close()
+		<-done
+	}
+	select {
+	case <-ctx.Done():
+		closeIdle()
+		return ctx.Err()
+	case <-updates:
+		closeIdle()
+		return nil
+	case err := <-done:
+		if err == nil {
+			return nil
+		}
+		return fmt.Errorf("imap: IDLE: %w", err)
+	}
 }
 
 // Close вежливо закрывает соединение.

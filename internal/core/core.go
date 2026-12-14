@@ -52,6 +52,8 @@ type MailSession interface {
 	DeleteByMessageID(ctx context.Context, folder, messageID string) error
 	// SetKeywordsByMessageID меняет keywords у письма по Message-ID.
 	SetKeywordsByMessageID(ctx context.Context, folder, messageID string, add, remove []string) error
+	// Watch ждёт изменения папки через IMAP IDLE и возвращает nil при обновлении.
+	Watch(ctx context.Context, folder string) error
 	Close() error
 }
 
@@ -93,11 +95,15 @@ type Service struct {
 
 	syncMu    sync.Mutex
 	syncState SyncStatus
+
+	events *eventHub
+
+	outboxMu sync.Mutex
 }
 
 // New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
-	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender}
+	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, events: newEventHub()}
 	ctx := context.Background()
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")

@@ -259,5 +259,7 @@
   "theme.delete": "Удалить тему",
   "theme.delete_confirm": "Удалить тему",
   "theme.deleted": "Тема удалена",
-  "settings.sync": "Синхронизация"
+  "settings.sync": "Синхронизация",
+  "compose.from_name": "Имя отправителя",
+  "compose.from_addr": "Адрес отправителя"
 }

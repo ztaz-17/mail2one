@@ -98,6 +98,28 @@ func (s *Session) DeleteFolder(ctx context.Context, name string) error {
 	return nil
 }
 
+// Append кладёт готовое письмо в папку.
+func (s *Session) Append(ctx context.Context, folder string, raw []byte, flags []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	options := &libimap.AppendOptions{}
+	for _, flag := range flags {
+		options.Flags = append(options.Flags, libimap.Flag(flag))
+	}
+	cmd := s.client.Append(folder, int64(len(raw)), options)
+	if _, err := cmd.Write(raw); err != nil {
+		return fmt.Errorf("imap: запись письма в %s: %w", folder, err)
+	}
+	if err := cmd.Close(); err != nil {
+		return fmt.Errorf("imap: конец письма в %s: %w", folder, err)
+	}
+	if _, err := cmd.Wait(); err != nil {
+		return fmt.Errorf("imap: добавление в %s: %w", folder, err)
+	}
+	return nil
+}
+
 // ListFolders отдаёт папки ящика с ролями.
 func (s *Session) ListFolders(ctx context.Context) ([]contracts.FolderInfo, error) {
 	if err := ctx.Err(); err != nil {
@@ -169,7 +191,11 @@ func (s *Session) allUIDs(ctx context.Context) ([]libimap.UID, error) {
 	}
 	search, err := s.client.UIDSearch(&libimap.SearchCriteria{}, &libimap.SearchOptions{ReturnAll: true}).Wait()
 	if err != nil {
-		return nil, fmt.Errorf("imap: поиск писем: %w", err)
+		// Не все серверы поддерживают ESEARCH RETURN, пробуем обычный SEARCH.
+		search, err = s.client.UIDSearch(&libimap.SearchCriteria{}, nil).Wait()
+		if err != nil {
+			return nil, fmt.Errorf("imap: поиск писем: %w", err)
+		}
 	}
 	uids, ok := search.All.(libimap.UIDSet)
 	if !ok {

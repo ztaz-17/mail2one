@@ -12,12 +12,14 @@ interface ComposeDialogProps {
 
 const MAX_TOTAL = 25 * 1024 * 1024
 
-/** Форма нового письма. На первом этапе получатель только свой адрес. */
+/** Форма нового письма: ящик, редактируемый отправитель, получатели. */
 export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps) {
   const { t } = useI18n()
   const available = accounts.filter((item) => item.enabled)
   const [accountID, setAccountID] = useState((available[0] ?? accounts[0])?.id ?? 0)
   const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
+  const [fromName, setFromName] = useState(account?.name || account?.email || '')
+  const [fromAddr, setFromAddr] = useState(account?.email ?? '')
   const [to, setTo] = useState(account?.email ?? '')
   const [subject, setSubject] = useState('')
   const [text, setText] = useState('')
@@ -38,6 +40,8 @@ export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps)
     setError('')
     const form = new FormData()
     form.append('account_id', String(accountID))
+    form.append('from_name', fromName)
+    form.append('from_addr', fromAddr)
     form.append('to', to)
     form.append('subject', subject)
     form.append('text', text)
@@ -46,9 +50,7 @@ export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps)
       await api.send(form)
       onSent()
     } catch (err) {
-      if (err instanceof ApiError && err.code === 'send.only_self') {
-        setError(t('compose.self_only'))
-      } else if (err instanceof ApiError) {
+      if (err instanceof ApiError) {
         setError(t('compose.failed', { error: err.message }))
       } else {
         setError(t('common.error'))
@@ -76,7 +78,11 @@ export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps)
               const id = Number(event.target.value)
               setAccountID(id)
               const next = accounts.find((item) => item.id === id)
-              if (next && to === account?.email) setTo(next.email)
+              if (next) {
+                if (to === account?.email) setTo(next.email)
+                if (fromAddr === account?.email) setFromAddr(next.email)
+                if (fromName === (account?.name || account?.email)) setFromName(next.name || next.email)
+              }
             }}>
               {available.map((item) => (
                 <option key={item.id} value={item.id}>{item.email}</option>
@@ -85,8 +91,16 @@ export function ComposeDialog({ accounts, onClose, onSent }: ComposeDialogProps)
           </label>
         ) : null}
         <label className="field">
+          <span>{t('compose.from_name')}</span>
+          <input value={fromName} onChange={(event) => setFromName(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>{t('compose.from_addr')}</span>
+          <input type="email" value={fromAddr} onChange={(event) => setFromAddr(event.target.value)} />
+        </label>
+        <label className="field">
           <span>{t('compose.to')}</span>
-          <input type="email" value={to} onChange={(event) => setTo(event.target.value)} required />
+          <input value={to} onChange={(event) => setTo(event.target.value)} required />
         </label>
         <label className="field">
           <span>{t('compose.subject')}</span>

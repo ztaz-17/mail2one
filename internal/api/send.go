@@ -22,6 +22,8 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) error {
 	}
 	in := core.SendInput{
 		AccountID: accountID,
+		FromName:  r.FormValue("from_name"),
+		FromAddr:  r.FormValue("from_addr"),
 		To:        r.FormValue("to"),
 		Subject:   r.FormValue("subject"),
 		Text:      r.FormValue("text"),

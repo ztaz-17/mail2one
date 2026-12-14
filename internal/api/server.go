@@ -135,6 +135,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "folder.exists", "папка уже есть")
 	case errors.Is(err, core.ErrInvalidFolder):
 		writeError(w, http.StatusBadRequest, "folder.invalid", err.Error())
+	case errors.Is(err, core.ErrInvalidFrom):
+		writeError(w, http.StatusBadRequest, "send.invalid_from", err.Error())
 	case errors.Is(err, core.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account.exists", "ящик уже подключён")
 	case errors.Is(err, core.ErrAccountInvalid):
@@ -156,8 +158,6 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "delete.already_trash", err.Error())
 	case errors.Is(err, core.ErrLabelExists):
 		writeError(w, http.StatusConflict, "label.exists", "метка уже есть")
-	case errors.Is(err, core.ErrOnlySelf):
-		writeError(w, http.StatusBadRequest, "send.only_self", err.Error())
 	default:
 		var invalid *invalidRequest
 		if errors.As(err, &invalid) {

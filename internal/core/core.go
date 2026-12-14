@@ -46,6 +46,8 @@ type MailSession interface {
 	RenameFolder(ctx context.Context, oldName, newName string) error
 	// DeleteFolder удаляет папку на сервере.
 	DeleteFolder(ctx context.Context, name string) error
+	// Append кладёт готовое письмо в папку.
+	Append(ctx context.Context, folder string, raw []byte, flags []string) error
 	Close() error
 }
 

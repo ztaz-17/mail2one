@@ -259,5 +259,7 @@
   "theme.delete": "Delete theme",
   "theme.delete_confirm": "Delete theme",
   "theme.deleted": "Theme deleted",
-  "settings.sync": "Sync every"
+  "settings.sync": "Sync every",
+  "compose.from_name": "Sender name",
+  "compose.from_addr": "Sender address"
 }

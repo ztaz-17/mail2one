@@ -5,16 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	netmail "net/mail"
 	"strings"
 	"time"
 
 	"github.com/emersion/go-message/mail"
-
-	"mail2one/internal/contracts"
 )
-
-// ErrOnlySelf отправка на первом этапе разрешена только себе.
-var ErrOnlySelf = errors.New("core: на первом этапе письма можно отправлять только себе")
 
 // MaxAttachmentBytes общий лимит вложений в одном письме.
 const MaxAttachmentBytes = 25 << 20
@@ -29,15 +25,28 @@ type SendAttachment struct {
 // SendInput данные формы отправки.
 type SendInput struct {
 	AccountID   int64
+	FromName    string
+	FromAddr    string
 	To          string
 	Subject     string
 	Text        string
 	Attachments []SendAttachment
 }
 
-// Send собирает письмо и отправляет его через SMTP.
+// ErrInvalidFrom неверный адрес отправителя.
+var ErrInvalidFrom = errors.New("core: неверный адрес отправителя")
+
+// Send собирает письмо и отправляет его через SMTP. После успешной отправки
+// кладёт копию в «Отправленные», если эта папка назначена.
 func (s *Service) Send(ctx context.Context, in SendInput) error {
-	cfg, err := s.AccountConfig(ctx, in.AccountID)
+	account, err := s.st.GetAccount(ctx, in.AccountID)
+	if err != nil {
+		return err
+	}
+	if !account.Enabled {
+		return fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
+	}
+	cfg, err := s.accountConfig(ctx, account)
 	if err != nil {
 		return err
 	}
@@ -45,9 +54,9 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 	if to == "" {
 		return errors.New("core: не указан получатель")
 	}
-	// На первом этапе отправляем только себе: так безопасно проверять отправку.
-	if !strings.EqualFold(to, cfg.Email) {
-		return ErrOnlySelf
+	recipients, err := parseRecipients(to)
+	if err != nil {
+		return err
 	}
 	if strings.TrimSpace(in.Subject) == "" && strings.TrimSpace(in.Text) == "" {
 		return errors.New("core: пустое письмо")
@@ -60,22 +69,92 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		return fmt.Errorf("core: вложения больше %d МБ", MaxAttachmentBytes>>20)
 	}
 
-	raw, err := buildMessage(cfg, to, in)
+	fromName := strings.TrimSpace(in.FromName)
+	fromAddr := strings.TrimSpace(in.FromAddr)
+	if fromAddr == "" {
+		fromAddr = cfg.Email
+	}
+	parsedFrom, err := netmail.ParseAddress(fromAddr)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrInvalidFrom, err)
+	}
+	fromAddr = parsedFrom.Address
+	if fromName == "" {
+		fromName = cfg.Name
+	}
+
+	raw, err := buildMessage(fromName, fromAddr, recipients, in)
 	if err != nil {
 		return err
 	}
-	if err := s.sender.Send(ctx, cfg.SMTP, cfg.Email, []string{to}, raw); err != nil {
+	if err := s.sender.Send(ctx, cfg.SMTP, fromAddr, recipients, raw); err != nil {
 		_ = s.addJournal(ctx, journalSendKind, cfg.ID, "Ошибка отправки письма", err.Error())
 		return err
 	}
-	_ = s.addJournal(ctx, journalSendKind, cfg.ID, "Письмо отправлено: "+to, in.Subject)
+	_ = s.addJournal(ctx, journalSendKind, cfg.ID,
+		"Письмо отправлено: "+strings.Join(recipients, ", "), in.Subject)
+	s.appendSentCopy(ctx, cfg.ID, raw)
 	return nil
 }
 
-func buildMessage(cfg contracts.AccountConfig, to string, in SendInput) ([]byte, error) {
+func parseRecipients(raw string) ([]string, error) {
+	parts := strings.FieldsFunc(raw, func(char rune) bool {
+		return char == ',' || char == ';' || char == '\n'
+	})
+	var out []string
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		address, err := netmail.ParseAddress(part)
+		if err != nil {
+			return nil, fmt.Errorf("core: неверный получатель %q: %w", part, err)
+		}
+		out = append(out, address.Address)
+	}
+	if len(out) == 0 {
+		return nil, errors.New("core: не указан получатель")
+	}
+	return out, nil
+}
+
+// appendSentCopy кладёт копию в папку «Отправленные», если она есть.
+// Ошибку не возвращаем: письмо уже ушло, копия вторична.
+func (s *Service) appendSentCopy(ctx context.Context, accountID int64, raw []byte) {
+	folders, err := s.st.ListFolders(ctx, accountID)
+	if err != nil {
+		return
+	}
+	var sentName string
+	for _, folder := range folders {
+		if folder.Role == "sent" {
+			sentName = folder.Name
+			break
+		}
+	}
+	if sentName == "" {
+		return
+	}
+	session, err := s.openAccountSession(ctx, accountID)
+	if err != nil {
+		s.log.Warn("копия в отправленные", "error", err)
+		return
+	}
+	defer session.Close()
+	if err := session.Append(ctx, sentName, raw, []string{"\\Seen"}); err != nil {
+		s.log.Warn("копия в отправленные", "error", err)
+	}
+}
+
+func buildMessage(fromName, fromAddr string, recipients []string, in SendInput) ([]byte, error) {
 	var header mail.Header
-	header.SetAddressList("From", []*mail.Address{{Name: cfg.Name, Address: cfg.Email}})
-	header.SetAddressList("To", []*mail.Address{{Address: to}})
+	header.SetAddressList("From", []*mail.Address{{Name: fromName, Address: fromAddr}})
+	addresses := make([]*mail.Address, 0, len(recipients))
+	for _, address := range recipients {
+		addresses = append(addresses, &mail.Address{Address: address})
+	}
+	header.SetAddressList("To", addresses)
 	header.SetSubject(in.Subject)
 	header.SetDate(time.Now())
 	if err := header.GenerateMessageID(); err != nil {

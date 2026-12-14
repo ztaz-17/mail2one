@@ -40,3 +40,14 @@ export function saveIdleLockMinutes(minutes: number): void {
   localStorage.setItem(IDLE_LOCK_KEY, String(minutes))
   window.dispatchEvent(new Event('mail2one:idle-lock'))
 }
+
+
+const ONBOARDED_KEY = 'mail2one.onboarded'
+
+export function readOnboarded(): boolean {
+  return localStorage.getItem(ONBOARDED_KEY) === '1'
+}
+
+export function saveOnboarded(): void {
+  localStorage.setItem(ONBOARDED_KEY, '1')
+}

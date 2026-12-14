@@ -15,7 +15,7 @@ import type {
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
-import { readPageSize, readSendDelay } from '../../lib/preferences'
+import { readOnboarded, readPageSize, readSendDelay, saveOnboarded } from '../../lib/preferences'
 import { formatFullDate } from '../../lib/format'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
@@ -24,6 +24,8 @@ import { PendingSendDialog } from './PendingSendDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
+import { HotkeysHelpDialog } from './HotkeysHelpDialog'
+import { WelcomeDialog } from './WelcomeDialog'
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
@@ -63,6 +65,8 @@ export function MailPage() {
   const [pendingSend, setPendingSend] = useState<Draft | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [composerInitial, setComposerInitial] = useState<ComposerInitial | null>(null)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [welcomeOpen, setWelcomeOpen] = useState(() => !readOnboarded())
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
@@ -309,12 +313,20 @@ export function MailPage() {
     }
   }
 
+  const pickNextAfter = (id: number): number | null => {
+    const list = searchResults ?? messages
+    const index = list.findIndex((item) => item.id === id)
+    if (index < 0) return null
+    return (list[index + 1] ?? list[index - 1] ?? null)?.id ?? null
+  }
+
   const moveMessage = async (folderId: number) => {
     if (!full) return
     try {
+      const next = pickNextAfter(full.id)
       await api.moveMessage(full.id, folderId)
       showToast(t('actions.moved'))
-      setSelectedId(null)
+      setSelectedId(next)
       setFull(null)
       setBusy(true)
       setSync((previous) => ({ ...previous, running: true }))
@@ -331,9 +343,10 @@ export function MailPage() {
     const question = permanent ? t('confirm.delete_forever') : t('confirm.delete')
     if (!window.confirm(question)) return
     try {
+      const next = pickNextAfter(full.id)
       await api.deleteMessage(full.id, permanent)
       showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
-      setSelectedId(null)
+      setSelectedId(next)
       setFull(null)
       setBusy(true)
       setSync((previous) => ({ ...previous, running: true }))
@@ -448,8 +461,10 @@ export function MailPage() {
 
   const quickDelete = async (message: MessageSummary) => {
     try {
+      const next = pickNextAfter(message.id)
       await api.deleteMessage(message.id, false)
       showToast(t('actions.deleted'))
+      if (selectedId === message.id) setSelectedId(next)
       setMessages((current) => current.filter((item) => item.id !== message.id))
       setSearchResults((current) => (current ? current.filter((item) => item.id !== message.id) : current))
       void loadFolders()
@@ -461,12 +476,16 @@ export function MailPage() {
   const hotkeys = useRef({
     messages: [] as MessageSummary[],
     selectedId: null as number | null,
-    dialogsOpen: false
+    dialogsOpen: false,
+    helpOpen: false,
+    welcomeOpen: false
   })
   hotkeys.current = {
     messages: displayedMessages,
     selectedId,
-    dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen
+    dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || welcomeOpen,
+    helpOpen,
+    welcomeOpen
   }
   const hotkeyActions = useRef({
     select: (id: number | null) => setSelectedId(id),
@@ -499,6 +518,22 @@ export function MailPage() {
         target.tagName === 'TEXTAREA' ||
         (target.tagName === 'INPUT' && inputType !== 'checkbox' && inputType !== 'radio' && inputType !== 'button' && inputType !== 'submit')
       )
+      if (event.key === '?' && !typing && !hotkeys.current.dialogsOpen && !hotkeys.current.helpOpen && !hotkeys.current.welcomeOpen) {
+        event.preventDefault()
+        setHelpOpen(true)
+        return
+      }
+      if (event.key === 'Escape' && hotkeys.current.helpOpen) {
+        event.preventDefault()
+        setHelpOpen(false)
+        return
+      }
+      if (event.key === 'Escape' && hotkeys.current.welcomeOpen) {
+        event.preventDefault()
+        setWelcomeOpen(false)
+        saveOnboarded()
+        return
+      }
       if (typing || hotkeys.current.dialogsOpen) return
       const list = hotkeys.current.messages
       const current = hotkeys.current.selectedId
@@ -582,9 +617,10 @@ export function MailPage() {
 
   const snoozeMessage = async (message: MessageFull, until: number) => {
     try {
+      const next = pickNextAfter(message.id)
       await api.snoozeMessage(message.id, until)
       showToast(t('read.snoozed'))
-      setSelectedId(null)
+      setSelectedId(next)
       setMessages((prev) => prev.filter((item) => item.id !== message.id))
       setSearchResults((prev) => (prev ? prev.filter((item) => item.id !== message.id) : prev))
       if (selection) await loadPage(selection, 0)
@@ -759,6 +795,7 @@ export function MailPage() {
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenHelp={() => setHelpOpen(true)}
           onLogout={() => void logout()}
         />
       }
@@ -830,6 +867,8 @@ export function MailPage() {
         )}
       </div>
 
+      {helpOpen ? <HotkeysHelpDialog onClose={() => setHelpOpen(false)} /> : null}
+      {welcomeOpen ? <WelcomeDialog onClose={() => { setWelcomeOpen(false); saveOnboarded() }} /> : null}
       {settingsOpen ? (
         <SettingsDialog
           accounts={accounts}

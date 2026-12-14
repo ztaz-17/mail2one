@@ -40,6 +40,7 @@ interface SidebarProps {
   onOpenSettings: () => void
   onOpenJournal: () => void
   onOpenRules: () => void
+  onOpenHelp: () => void
   onLogout: () => void
 }
 
@@ -84,6 +85,7 @@ export function Sidebar({
   onOpenSettings,
   onOpenJournal,
   onOpenRules,
+  onOpenHelp,
   onLogout
 }: SidebarProps) {
   const { t, locale, setLocale } = useI18n()
@@ -163,6 +165,7 @@ export function Sidebar({
     settings: () => onOpenSettings(),
     rules: () => onOpenRules(),
     journal: () => onOpenJournal(),
+    help: () => onOpenHelp(),
     logout: () => onLogout(),
     setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode),
     setLocale: (_event: React.SyntheticEvent, arg: string) => setLocale(arg === 'en' ? 'en' : 'ru')
@@ -317,6 +320,10 @@ export function Sidebar({
         <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
           <Icon name="journal" size={16} />
           <span>{t('actions.journal')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={onOpenHelp} title={t('actions.help')}>
+          <Icon name="help" size={16} />
+          <span>{t('actions.help')}</span>
         </button>
         <button type="button" className="sidebar-action" onClick={onLogout} title={t('actions.logout')}>
           <Icon name="logout" size={16} />

@@ -2,19 +2,20 @@ package core
 
 import (
 	"context"
+	"strings"
 
 	"mail2one/internal/messages"
 )
 
-// Search ищет письма по локальному индексу FTS5.
-func (s *Service) Search(ctx context.Context, query string, limit int) ([]MessageView, error) {
+// Search ищет письма по локальному индексу FTS5 с операторами.
+func (s *Service) Search(ctx context.Context, query string, folderID int64, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
-	if query == "" {
+	if strings.TrimSpace(query) == "" {
 		return []MessageView{}, nil
 	}
-	list, err := s.st.SearchMessages(ctx, query, limit)
+	list, err := s.st.SearchMessagesFiltered(ctx, query, folderID, limit)
 	if err != nil {
 		return nil, err
 	}

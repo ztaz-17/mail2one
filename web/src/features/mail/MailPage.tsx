@@ -199,6 +199,8 @@ export function MailPage() {
     return () => window.clearInterval(timer)
   }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
 
+  const searchFolderID = selection?.kind === 'folder' ? selection.id : 0
+
   useEffect(() => {
     const needle = query.trim()
     if (needle.length < 2) {
@@ -208,7 +210,7 @@ export function MailPage() {
     let alive = true
     const timer = window.setTimeout(() => {
       api
-        .search(needle, 50)
+        .search(needle, 50, searchFolderID)
         .then((result) => {
           if (alive) setSearchResults(result.messages)
         })
@@ -220,7 +222,7 @@ export function MailPage() {
       alive = false
       window.clearTimeout(timer)
     }
-  }, [query, showToast, t])
+  }, [query, selection, searchFolderID, showToast, t])
 
   useEffect(() => {
     if (!toast) return
@@ -347,7 +349,7 @@ export function MailPage() {
     const needle = query.trim()
     if (needle.length < 2) return
     try {
-      const result = await api.search(needle, 50)
+      const result = await api.search(needle, 50, searchFolderID)
       setSearchResults(result.messages)
     } catch {
       // список поиска обновится следующим запросом

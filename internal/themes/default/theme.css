@@ -3673,3 +3673,47 @@ html[data-layout='12+3'] .reading-back {
 .signature-row textarea {
   resize: vertical;
 }
+
+/* Подсказки адресов в композере */
+.contact-suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: calc(-1 * var(--spacing-xs));
+  padding: var(--spacing-xs);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.contact-suggestion {
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-xs);
+  width: 100%;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.contact-suggestion:hover,
+.contact-suggestion:focus-visible {
+  background: var(--color-surface-hover);
+}
+
+.contact-suggestion-name {
+  font-weight: var(--font-weight-medium);
+}
+
+.contact-suggestion-address {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

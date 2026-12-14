@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Draft, Signature } from '../../lib/api'
+import type { Account, Contact, Draft, Signature } from '../../lib/api'
 import { readSendDelay } from '../../lib/preferences'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -44,9 +44,11 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [error, setError] = useState('')
   const [sendLater, setSendLater] = useState('')
   const [signatures, setSignatures] = useState<Signature[]>([])
+  const [suggestions, setSuggestions] = useState<Contact[]>([])
   const [signatureID, setSignatureID] = useState('')
   const signatureAppliedRef = useRef(false)
   const appliedSignatureRef = useRef('')
+  const contactsTimer = useRef<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
   const stateRef = useRef({ accountID, fromName, fromAddr, to, subject, text, files, draftID })
   stateRef.current = { accountID, fromName, fromAddr, to, subject, text, files, draftID }
@@ -125,6 +127,35 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       alive = false
     }
   }, [])
+
+  const handleToChange = (value: string) => {
+    setTo(value)
+    markDirty()
+    const fragment = value.split(/[,;]/).pop()?.trim() ?? ''
+    if (contactsTimer.current) window.clearTimeout(contactsTimer.current)
+    if (fragment.length < 2) {
+      setSuggestions([])
+      return
+    }
+    contactsTimer.current = window.setTimeout(() => {
+      api
+        .contacts(fragment, 8)
+        .then((result) => setSuggestions(result.contacts))
+        .catch(() => undefined)
+    }, 200)
+  }
+
+  const pickContact = (address: string) => {
+    const contact = suggestions.find((item) => item.address === address)
+    if (!contact) return
+    const parts = to.split(/[,;]/)
+    parts.pop()
+    const prefix = parts.map((part) => part.trim()).filter(Boolean).join(', ')
+    const formatted = contact.name ? contact.name + ' <' + contact.address + '>' : contact.address
+    setTo(prefix ? prefix + ', ' + formatted : formatted)
+    setSuggestions([])
+    markDirty()
+  }
 
   const applySignature = (id: string) => {
     const chosen = signatures.find((sig) => sig.id === id)
@@ -222,6 +253,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       })),
       sendLater,
       minDateTime: new Date(Date.now() + 60_000).toISOString().slice(0, 16),
+      hasSuggestions: suggestions.length > 0,
+      suggestions: suggestions.map((item) => ({ address: item.address, name: item.name })),
       hasSignatures: signatures.length > 0,
       signatureOptions: signatures.map((sig) => ({
         id: sig.id,
@@ -244,7 +277,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       },
       fromName: { value: fromName, onChange: (value: string) => { setFromName(value); markDirty() } },
       fromAddr: { value: fromAddr, onChange: (value: string) => { setFromAddr(value); markDirty() } },
-      to: { value: to, onChange: (value: string) => { setTo(value); markDirty() } },
+      to: { value: to, onChange: handleToChange },
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
       text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
       sendLater: { value: sendLater, onChange: setSendLater },
@@ -269,7 +302,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
             setFiles((current) => current.filter((_, i) => i !== Number(index)))
             markDirty()
           },
-          sendLater: () => void sendAt()
+          sendLater: () => void sendAt(),
+          pickContact: (_event, address) => pickContact(address)
         }}
       />
     )

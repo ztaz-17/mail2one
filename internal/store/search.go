@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 )
 
 // IndexMessage обновляет полнотекстовый индекс письма.
@@ -59,16 +60,133 @@ ORDER BY m.id LIMIT ?`, limit)
 
 // SearchMessages ищет письма по индексу FTS5.
 func (s *Store) SearchMessages(ctx context.Context, query string, limit int) ([]Message, error) {
-	match := sanitizeSearchQuery(query)
-	if match == "" {
+	return s.SearchMessagesFiltered(ctx, query, 0, limit)
+}
+
+// SearchMessagesFiltered ищет письма с операторами from:, to:, subject:,
+// in:, is:, has:, before:, after:. folderID ограничивает поиск одной папкой.
+func (s *Store) SearchMessagesFiltered(ctx context.Context, query string, folderID int64, limit int) ([]Message, error) {
+	fts, where, args := parseSearchQuery(query, folderID)
+	if fts == "" && len(where) == 0 {
 		return nil, nil
 	}
-	sqlQuery := messageListSelect + `
+	sqlQuery := messageListSelect
+	order := " ORDER BY m.msg_date DESC, m.id DESC"
+	if fts != "" {
+		sqlQuery += `
 JOIN (SELECT CAST(message_id AS INTEGER) AS id, rank FROM messages_fts WHERE messages_fts MATCH ?) ft
-	ON ft.id = m.id
-ORDER BY ft.rank, m.msg_date DESC
-LIMIT ?`
-	return s.queryMessages(ctx, sqlQuery, match, limit)
+	ON ft.id = m.id`
+		args = append([]any{fts}, args...)
+		order = " ORDER BY ft.rank, m.msg_date DESC"
+	}
+	if len(where) > 0 {
+		sqlQuery += " WHERE " + strings.Join(where, " AND ")
+	}
+	sqlQuery += order + " LIMIT ?"
+	args = append(args, limit)
+	return s.queryMessages(ctx, sqlQuery, args...)
+}
+
+// parseSearchQuery раскладывает строку на FTS-часть и SQL-фильтры.
+func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
+	var ftsParts []string
+	var where []string
+	var args []any
+	if folderID > 0 {
+		where = append(where, "m.folder_id = ?")
+		args = append(args, folderID)
+	}
+	for _, token := range splitSearchTokens(query) {
+		key, value, ok := strings.Cut(token, ":")
+		if !ok || value == "" {
+			ftsParts = append(ftsParts, ftsQuote(token))
+			continue
+		}
+		key = strings.ToLower(key)
+		switch key {
+		case "from":
+			term := ftsQuote(value)
+			ftsParts = append(ftsParts, "(from_addr:"+term+" OR from_name:"+term+")")
+		case "to":
+			where = append(where, "m.to_addrs LIKE ? ESCAPE '\\'")
+			args = append(args, "%"+escapeLike(value)+"%")
+		case "subject":
+			ftsParts = append(ftsParts, "subject:"+ftsQuote(value))
+		case "in":
+			where = append(where, "(f.name LIKE ? ESCAPE '\\' OR f.role = ?)")
+			args = append(args, "%"+escapeLike(value)+"%", strings.ToLower(value))
+		case "is":
+			switch strings.ToLower(value) {
+			case "unread":
+				where = append(where, "m.seen = 0")
+			case "read", "seen":
+				where = append(where, "m.seen = 1")
+			case "flagged", "starred":
+				where = append(where, "m.flagged = 1")
+			case "unflagged":
+				where = append(where, "m.flagged = 0")
+			default:
+				ftsParts = append(ftsParts, ftsQuote(token))
+			}
+		case "has":
+			if strings.ToLower(value) == "attachment" || strings.ToLower(value) == "attach" {
+				where = append(where, "m.has_attach = 1")
+			} else {
+				ftsParts = append(ftsParts, ftsQuote(token))
+			}
+		case "before", "after":
+			date, err := time.Parse("2006-01-02", value)
+			if err != nil {
+				ftsParts = append(ftsParts, ftsQuote(token))
+				continue
+			}
+			if key == "before" {
+				where = append(where, "m.msg_date < ?")
+			} else {
+				where = append(where, "m.msg_date >= ?")
+			}
+			args = append(args, date.Unix())
+		default:
+			ftsParts = append(ftsParts, ftsQuote(token))
+		}
+	}
+	return strings.Join(ftsParts, " AND "), where, args
+}
+
+// ftsQuote оформляет значение как фразу FTS5.
+func ftsQuote(value string) string {
+	return `"` + strings.ReplaceAll(value, `"`, `""`) + `"`
+}
+
+// splitSearchTokens делит строку по пробелам, сохраняя значения в кавычках.
+func splitSearchTokens(query string) []string {
+	var out []string
+	var current strings.Builder
+	quoted := false
+	for _, r := range query {
+		switch {
+		case r == '"':
+			quoted = !quoted
+		case (r == ' ' || r == '\t' || r == '\n') && !quoted:
+			if current.Len() > 0 {
+				out = append(out, current.String())
+				current.Reset()
+			}
+		default:
+			current.WriteRune(r)
+		}
+	}
+	if current.Len() > 0 {
+		out = append(out, current.String())
+	}
+	return out
+}
+
+func escapeLike(value string) string {
+	value = strings.ReplaceAll(value, `\`, `\\`)
+	value = strings.ReplaceAll(value, `%`, `\%`)
+	value = strings.ReplaceAll(value, `_`, `\_`)
+	return value
 }
 
 // sanitizeSearchQuery превращает пользовательскую строку в безопасный запрос FTS5:

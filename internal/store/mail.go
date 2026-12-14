@@ -451,3 +451,34 @@ func (s *Store) DeleteMessage(ctx context.Context, id int64) error {
 		return nil
 	})
 }
+
+// AddressHistory запись адресов из писем для автодополнения.
+type AddressHistory struct {
+	FromAddr string
+	FromName string
+	ToAddrs  string
+}
+
+// ListAddressHistory отдаёт последние адреса отправителей и получателей.
+func (s *Store) ListAddressHistory(ctx context.Context, limit int) ([]AddressHistory, error) {
+	if limit <= 0 || limit > 10000 {
+		limit = 5000
+	}
+	rows, err := s.read.QueryContext(ctx, `
+SELECT from_addr, from_name, to_addrs FROM messages
+WHERE from_addr <> '' OR to_addrs <> ''
+ORDER BY msg_date DESC, id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("store: история адресов: %w", err)
+	}
+	defer rows.Close()
+	out := make([]AddressHistory, 0, limit)
+	for rows.Next() {
+		var item AddressHistory
+		if err := rows.Scan(&item.FromAddr, &item.FromName, &item.ToAddrs); err != nil {
+			return nil, fmt.Errorf("store: история адресов: %w", err)
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

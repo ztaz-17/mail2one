@@ -16,8 +16,11 @@ func TestSearchMessages(t *testing.T) {
 
 	accountID, _ := st.InsertAccount(ctx, Account{Email: "s@example.org", IMAPHost: "h", IMAPPort: 993, SMTPHost: "h", SMTPPort: 465})
 	folderID, _ := st.UpsertFolder(ctx, Folder{AccountID: accountID, Name: "INBOX", Role: "inbox", UIDValidity: 1})
-	m1, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: folderID, UID: 1, Subject: "Счёт за ноябрь"})
-	m2, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: folderID, UID: 2, Subject: "Новость"})
+	m1, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: folderID, UID: 1, Subject: "Счёт за ноябрь", FromName: "Бухгалтерия", FromAddr: "buh@example.org", ToAddrs: "boss@example.org"})
+	m2, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: folderID, UID: 2, Subject: "Новость", FromName: "Редакция", FromAddr: "news@example.org"})
+	if err := st.SetBody(ctx, m1, []byte("raw"), "оплатите счёт", true); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.IndexMessage(ctx, m1, "Счёт за ноябрь", "Оплатите счёт до пятницы", "Бухгалтерия", "buh@example.org"); err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +29,43 @@ func TestSearchMessages(t *testing.T) {
 	}
 
 	cases := map[string]int64{
-		"счёт":        m1,
-		"github":      0,
-		"погода":      m2,
-		"buh@example": m1,
-		"Оплатите":    m1,
+		"счёт":                      m1,
+		"github":                    0,
+		"погода":                    m2,
+		"buh@example":               m1,
+		"Оплатите":                  m1,
+		"from:buh":                  m1,
+		"from:бухгалтерия":          m1,
+		"to:boss":                   m1,
+		"subject:счёт":              m1,
+		"has:attachment":            m1,
+		"is:unread subject:новость": m2,
+		"from:nobody":               0,
+	}
+	got, err := st.SearchMessagesFiltered(ctx, "in:inbox", 0, 10)
+	if err != nil {
+		t.Fatalf("in:inbox: %v", err)
+	}
+	if len(got) != 2 {
+		t.Errorf("in:inbox: ожидали два письма, получили %d", len(got))
+	}
+	got, err = st.SearchMessagesFiltered(ctx, "in:архив", 0, 10)
+	if err != nil || len(got) != 0 {
+		t.Errorf("in:архив: ожидали пусто, получили %v err=%v", got, err)
+	}
+	got, err = st.SearchMessagesFiltered(ctx, "погода", folderID, 10)
+	if err != nil {
+		t.Fatalf("поиск по папке: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != m2 {
+		t.Errorf("поиск по папке: ожидали m2, получили %+v", got)
+	}
+	got, err = st.SearchMessagesFiltered(ctx, "погода", folderID+1, 10)
+	if err != nil {
+		t.Fatalf("поиск по чужой папке: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("поиск по чужой папке: ожидали пусто, получили %+v", got)
 	}
 	for query, wantID := range cases {
 		got, err := st.SearchMessages(ctx, query, 10)

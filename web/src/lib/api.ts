@@ -144,6 +144,12 @@ export interface Settings {
   db_size: number
 }
 
+export interface Contact {
+  address: string
+  name: string
+  count: number
+}
+
 export interface Signature {
   id: string
   title: string
@@ -251,6 +257,8 @@ export const api = {
       body: JSON.stringify({ current, next })
     }),
   settings: () => request<Settings>('/settings'),
+  contacts: (query: string, limit = 8) =>
+    request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
   signatures: () => request<{ signatures: Signature[] }>('/signatures'),
   saveSignatures: (signatures: Signature[]) =>
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
@@ -287,9 +295,9 @@ export const api = {
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
-  search: (query: string, limit = 50) =>
+  search: (query: string, limit = 50, folderID = 0) =>
     request<{ messages: MessageSummary[] }>(
-      `/search?q=${encodeURIComponent(query)}&limit=${limit}`
+      `/search?q=${encodeURIComponent(query)}&limit=${limit}${folderID ? `&folder_id=${folderID}` : ''}`
     ),
   themes: () => request<ThemesResponse>('/themes'),
   installTheme: (file: File) => {

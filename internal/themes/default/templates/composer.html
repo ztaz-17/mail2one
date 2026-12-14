@@ -25,8 +25,16 @@
     </div>
     <label class="field">
       <span data-i18n="compose.to"></span>
-      <input data-model="to" />
+      <input data-model="to" autocomplete="off" />
     </label>
+    <div class="contact-suggestions" data-if="hasSuggestions">
+      <div data-repeat="suggestions">
+        <button type="button" class="contact-suggestion" data-action="pickContact" data-action-arg-field="address">
+          <span class="contact-suggestion-name" data-field="name"></span>
+          <span class="contact-suggestion-address" data-field="address"></span>
+        </button>
+      </div>
+    </div>
     <label class="field">
       <span data-i18n="compose.subject"></span>
       <input data-model="subject" />

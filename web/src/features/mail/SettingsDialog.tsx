@@ -5,6 +5,7 @@ import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
+import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Folder, Label, Settings, VirtualFolder } from '../../lib/api'
 import { readPageSize, readSendDelay, savePageSize, saveSendDelay } from '../../lib/preferences'
@@ -54,7 +55,7 @@ export function SettingsDialog({
   onPageSizeChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
-  const { themes, manifest, options, install, activate, setOption, refresh } = useTheme()
+  const { themes, manifest, options, install, activate, setOption, refresh, templates } = useTheme()
   const { logout } = useAuth()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [current, setCurrent] = useState('')
@@ -383,42 +384,8 @@ export function SettingsDialog({
     }
   }
 
-  return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <div className="dialog settings-dialog">
-        <header className="dialog-head">
-          <h2>{t('settings.title')}</h2>
-          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
-            <Icon name="x" size={18} />
-          </button>
-        </header>
-
-        <div className="settings-body">
-          <nav className="settings-nav" aria-label={t('settings.title')}>
-            {([
-              ['appearance', 'settings.appearance'],
-              ['theme', 'theme.section'],
-              ['password', 'settings.password'],
-              ['accounts', 'settings.account'],
-              ['labels', 'labels.title'],
-              ['virtual', 'virtual.title'],
-              ['storage', 'settings.storage'],
-              ['about', 'settings.about']
-            ] as const).map(([id, labelKey]) => (
-              <button
-                key={id}
-                type="button"
-                className={section === id ? 'is-active' : ''}
-                aria-pressed={section === id}
-                onClick={() => setSection(id)}
-              >
-                {t(labelKey)}
-              </button>
-            ))}
-          </nav>
-          <div className="settings-content" data-active={section}>
+  const sectionsContent = (
+    <>
         <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
           <div className="settings-row">
@@ -901,6 +868,89 @@ export function SettingsDialog({
             <span className="settings-value">{t('about.security_text')}</span>
           </div>
         </section>
+    </>
+  )
+
+  if (templates.settings) {
+    return (
+      <>
+        <ThemeTemplate
+          html={templates.settings}
+          t={t}
+          data={{
+            section,
+            sections: [
+              ['appearance', 'settings.appearance'],
+              ['theme', 'theme.section'],
+              ['password', 'settings.password'],
+              ['accounts', 'settings.account'],
+              ['labels', 'labels.title'],
+              ['virtual', 'virtual.title'],
+              ['storage', 'settings.storage'],
+              ['about', 'settings.about']
+            ].map(([id, labelKey]) => ({ id, label: t(labelKey), active: section === id }))
+          }}
+          actions={{
+            close: () => onClose(),
+            backdrop: (event) => {
+              if (event.target === event.currentTarget) onClose()
+            },
+            logout: () => void logout(),
+            selectSection: (_event, id) => setSection(id)
+          }}
+          slots={{ content: sectionsContent }}
+        />
+        {foldersAccount ? (
+          <FoldersDialog
+            account={foldersAccount}
+            folders={folders}
+            onClose={() => setFoldersAccount(null)}
+            onMessage={onMessage}
+            onChanged={onAccountsChanged}
+          />
+        ) : null}
+      </>
+    )
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <div className="dialog settings-dialog">
+        <header className="dialog-head">
+          <h2>{t('settings.title')}</h2>
+          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+
+        <div className="settings-body">
+          <nav className="settings-nav" aria-label={t('settings.title')}>
+            {([
+              ['appearance', 'settings.appearance'],
+              ['theme', 'theme.section'],
+              ['password', 'settings.password'],
+              ['accounts', 'settings.account'],
+              ['labels', 'labels.title'],
+              ['virtual', 'virtual.title'],
+              ['storage', 'settings.storage'],
+              ['about', 'settings.about']
+            ] as const).map(([id, labelKey]) => (
+              <button
+                key={id}
+                type="button"
+                className={section === id ? 'is-active' : ''}
+                aria-pressed={section === id}
+                onClick={() => setSection(id)}
+              >
+                {t(labelKey)}
+              </button>
+            ))}
+          </nav>
+          <div className="settings-content" data-active={section}>
+        {sectionsContent}
+
           </div>
         </div>
 

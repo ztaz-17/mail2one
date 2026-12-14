@@ -93,9 +93,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   }
 
   const slotName = element.getAttribute('data-slot')
-  if (slotName && ctx.slots && slotName in ctx.slots) {
-    return createElement(tag, { key, className: element.className || undefined }, ctx.slots[slotName])
-  }
+  const slotContent = slotName && ctx.slots && slotName in ctx.slots ? ctx.slots[slotName] : undefined
 
   const props: Record<string, unknown> = { key }
   for (const attr of Array.from(element.attributes)) {
@@ -209,6 +207,9 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
     return createElement(tag, props, ctx.t ? ctx.t(i18nKey) : i18nKey)
   }
 
+  if (slotContent !== undefined) {
+    return createElement(tag, props, slotContent)
+  }
   const children: ReactNode[] = []
   Array.from(element.childNodes).forEach((child, index) => {
     const rendered = renderNode(child, ctx, key + '-' + index)

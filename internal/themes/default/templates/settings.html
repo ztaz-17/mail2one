@@ -1,0 +1,25 @@
+<div class="dialog-backdrop" role="presentation" data-action="backdrop">
+  <div class="dialog settings-dialog">
+    <header class="dialog-head">
+      <h2 data-i18n="settings.title"></h2>
+      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+        <span data-icon="x" data-icon-size="18"></span>
+      </button>
+    </header>
+    <div class="settings-body">
+      <nav class="settings-nav" aria-label="Настройки">
+        <div data-repeat="sections">
+          <button type="button" data-class-extra="is-active" data-class-if="active" data-action="selectSection" data-action-arg-field="id" data-field="label"></button>
+        </div>
+      </nav>
+      <div class="settings-content" data-attr-data-active="section" data-slot="content"></div>
+    </div>
+    <footer class="dialog-foot">
+      <button type="button" class="ghost-button" data-action="logout">
+        <span data-icon="logout" data-icon-size="15"></span>
+        <span data-i18n="settings.logout"></span>
+      </button>
+      <button type="button" class="primary-button" data-action="close" data-i18n="actions.close"></button>
+    </footer>
+  </div>
+</div>

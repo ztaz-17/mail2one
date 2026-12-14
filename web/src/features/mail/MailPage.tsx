@@ -3,6 +3,7 @@ import { AppShell } from '../../components/layout/AppShell'
 import { Sidebar } from '../../components/layout/Sidebar'
 import { useAuth } from '../../app/AuthProvider'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
 import { api } from '../../lib/api'
 import type {
   Account,
@@ -15,7 +16,7 @@ import type {
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
-import { readOnboarded, readPageSize, readSendDelay, saveOnboarded } from '../../lib/preferences'
+import { ACCOUNT_DENSITY_EVENT, readAccountDensities, readOnboarded, readPageSize, readSendDelay, saveOnboarded } from '../../lib/preferences'
 import { formatFullDate } from '../../lib/format'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
@@ -47,6 +48,7 @@ type Selection =
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
   const { t, locale } = useI18n()
+  const { options: themeOptions } = useTheme()
   const { logout } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
@@ -67,6 +69,7 @@ export function MailPage() {
   const [composerInitial, setComposerInitial] = useState<ComposerInitial | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
   const [welcomeOpen, setWelcomeOpen] = useState(() => !readOnboarded())
+  const [accountDensities, setAccountDensities] = useState<Record<string, string>>(readAccountDensities)
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
@@ -215,6 +218,22 @@ export function MailPage() {
     }, 2000)
     return () => window.clearInterval(timer)
   }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
+
+  // Плотность на аккаунт: у открытой папки или письма свой override.
+  const densityAccountID = full?.account_id ?? (selection?.kind === 'folder'
+    ? folders.find((folder) => folder.id === selection.id)?.account_id
+    : undefined)
+  useEffect(() => {
+    const override = densityAccountID ? accountDensities[String(densityAccountID)] : ''
+    const global = String(themeOptions.density ?? '')
+    if (override || global) document.documentElement.dataset.density = override || global
+  }, [densityAccountID, accountDensities, themeOptions.density])
+
+  useEffect(() => {
+    const update = () => setAccountDensities(readAccountDensities())
+    window.addEventListener(ACCOUNT_DENSITY_EVENT, update)
+    return () => window.removeEventListener(ACCOUNT_DENSITY_EVENT, update)
+  }, [])
 
   // Живые события: IDLE на сервере присылает mail/sync, плюс запасной
   // опрос статуса синхронизации, если поток SSE через прокси не проходит.

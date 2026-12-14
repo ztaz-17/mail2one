@@ -1,0 +1,15 @@
+<section class="dialog-section" data-section="accountdensity">
+  <h3 data-i18n="accountDensity.title"></h3>
+  <p class="dialog-hint" data-i18n="accountDensity.hint"></p>
+  <div data-repeat="densityAccounts">
+    <div class="settings-row">
+      <span class="settings-label" data-field="email"></span>
+      <select data-value-field="density" data-change-action="changeAccountDensity" data-action-arg-field="id" aria-label="Плотность">
+        <option value="" data-i18n="accountDensity.inherit"></option>
+        <option value="normal" data-i18n="accountDensity.normal"></option>
+        <option value="compact" data-i18n="accountDensity.compact"></option>
+        <option value="spacious" data-i18n="accountDensity.spacious"></option>
+      </select>
+    </div>
+  </div>
+</section>

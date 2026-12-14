@@ -9,6 +9,7 @@ import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
 import type { Account, AccountCheck, AutoresponderConfig, DiagnosticsView, Folder, Label, MailTemplate, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
+import { readAccountDensities, saveAccountDensities } from '../../lib/preferences'
 import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
@@ -81,6 +82,7 @@ export function SettingsDialog({
   const [diag, setDiag] = useState<DiagnosticsView | null>(null)
   const [diagChecks, setDiagChecks] = useState<Record<number, AccountCheck>>({})
   const [diagChecking, setDiagChecking] = useState<Record<number, boolean>>({})
+  const [accountDensities, setAccountDensities] = useState<Record<string, string>>(readAccountDensities)
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -1540,6 +1542,53 @@ export function SettingsDialog({
     </section>
   )
 
+  const accountDensitySection = templates['settings-account-density'] ? (
+    <ThemeTemplate
+      html={templates['settings-account-density']}
+      t={t}
+      data={{
+        densityAccounts: accounts.map((account) => ({
+          id: String(account.id),
+          email: account.email,
+          density: accountDensities[String(account.id)] ?? ''
+        }))
+      }}
+      actions={{
+        changeAccountDensity: (event, id) => {
+          const value = (event.target as HTMLSelectElement).value
+          const next = { ...accountDensities }
+          if (value) next[String(id)] = value
+          else delete next[String(id)]
+          setAccountDensities(next)
+          saveAccountDensities(next)
+        }
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="accountdensity">
+      <h3>{t('accountDensity.title')}</h3>
+      <p className="dialog-hint">{t('accountDensity.hint')}</p>
+      {accounts.map((account) => (
+        <div className="settings-row" key={account.id}>
+          <span className="settings-label">{account.email}</span>
+          <select value={accountDensities[String(account.id)] ?? ''} onChange={(event) => {
+            const value = event.target.value
+            const next = { ...accountDensities }
+            if (value) next[String(account.id)] = value
+            else delete next[String(account.id)]
+            setAccountDensities(next)
+            saveAccountDensities(next)
+          }}>
+            <option value="">{t('accountDensity.inherit')}</option>
+            <option value="normal">{t('accountDensity.normal')}</option>
+            <option value="compact">{t('accountDensity.compact')}</option>
+            <option value="spacious">{t('accountDensity.spacious')}</option>
+          </select>
+        </div>
+      ))}
+    </section>
+  )
+
   const diagnosticsSection = templates['settings-diagnostics'] ? (
     <ThemeTemplate
       html={templates['settings-diagnostics']}
@@ -1631,6 +1680,8 @@ export function SettingsDialog({
 
 {senderListsSection}
 
+{accountDensitySection}
+
 {diagnosticsSection}
 
 {labelsSection}
@@ -1656,6 +1707,7 @@ export function SettingsDialog({
               ['theme', 'theme.section'],
               ['password', 'settings.password'],
               ['accounts', 'settings.account'],
+              ['accountdensity', 'accountDensity.title'],
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],
@@ -1709,6 +1761,7 @@ export function SettingsDialog({
               ['theme', 'theme.section'],
               ['password', 'settings.password'],
               ['accounts', 'settings.account'],
+              ['accountdensity', 'accountDensity.title'],
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],

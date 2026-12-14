@@ -438,5 +438,12 @@
   "rules.move_up": "Выше",
   "rules.move_down": "Ниже",
   "actions.collapse_sidebar": "Свернуть меню",
-  "read.collapse": "Свернуть письмо"
+  "read.collapse": "Свернуть письмо",
+  "accountDensity.title": "Плотность по ящикам",
+  "accountDensity.hint": "Для папок и писем выбранного ящика можно включить свою плотность интерфейса; остальные берут значение из темы.",
+  "accountDensity.inherit": "Как в теме",
+  "accountDensity.normal": "Обычная",
+  "accountDensity.compact": "Компактная",
+  "accountDensity.spacious": "Просторная",
+  "theme.option.density": "Плотность интерфейса"
 }

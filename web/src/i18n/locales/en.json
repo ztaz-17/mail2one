@@ -438,5 +438,12 @@
   "rules.move_up": "Move up",
   "rules.move_down": "Move down",
   "actions.collapse_sidebar": "Collapse sidebar",
-  "read.collapse": "Collapse message"
+  "read.collapse": "Collapse message",
+  "accountDensity.title": "Density per account",
+  "accountDensity.hint": "Folders and messages of an account can use their own interface density; others follow the theme setting.",
+  "accountDensity.inherit": "Theme default",
+  "accountDensity.normal": "Normal",
+  "accountDensity.compact": "Compact",
+  "accountDensity.spacious": "Spacious",
+  "theme.option.density": "Interface density"
 }

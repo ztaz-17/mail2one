@@ -1,5 +1,6 @@
 <section class="dialog-section" data-section="accounts">
   <h3 data-i18n="settings.account"></h3>
+  <p class="dialog-hint" data-i18n="settings.accounts_hint"></p>
   <p class="dialog-hint" data-if="accountsEmpty" data-i18n="account.no_mailboxes"></p>
   <ul class="label-settings-list">
     <div data-repeat="accounts">
@@ -63,5 +64,5 @@
       <button type="submit" class="primary-button" data-disabled-if="accountBusy" data-field="addLabel"></button>
     </div>
   </form>
-  <button type="button" class="ghost-button" data-if="!showAddAccount" data-action="showAdd" data-i18n="account.add"></button>
+  <button type="button" class="primary-button account-add" data-if="!showAddAccount" data-action="showAdd" data-i18n="account.add"></button>
 </section>

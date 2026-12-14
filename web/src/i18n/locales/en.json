@@ -447,5 +447,21 @@
   "account.detected": "Servers found; review and add the account",
   "account.detect_hint": "The wizard picks IMAP and SMTP by the address domain and checks port availability. Login is verified when the account is added.",
   "settings.subtitle": "Mailboxes, appearance, rules and security",
-  "actions.back_to_mail": "Back to mail"
+  "actions.back_to_mail": "Back to mail",
+  "settings.appearance_hint": "List size, sending and language",
+  "settings.page_size_hint": "How many messages to load at once in the list.",
+  "settings.send_delay_hint": "How many seconds after clicking Send the message is sent.",
+  "settings.idle_lock_hint": "How many minutes of inactivity lock the session.",
+  "settings.hotkeys_hint": "Main shortcuts: j/k, Enter, u, s, Delete, /, ?, Esc.",
+  "settings.language_hint": "Interface language.",
+  "settings.accounts_hint": "Mailbox connections and status.",
+  "settings.labels_hint": "Labels for messages.",
+  "settings.storage_hint": "Disk usage and cache.",
+  "settings.virtual_hint": "Custom folders and views.",
+  "settings.tab.general": "General",
+  "settings.tab.theme": "Themes",
+  "settings.tab.password": "Password",
+  "settings.tab.accounts": "Accounts",
+  "settings.tab.templates": "Templates",
+  "settings.tab.lists": "Lists"
 }

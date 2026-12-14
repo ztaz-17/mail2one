@@ -447,5 +447,21 @@
   "account.detected": "Серверы найдены, проверьте и добавьте ящик",
   "account.detect_hint": "Мастер подберёт IMAP и SMTP по домену адреса и проверит доступность портов. Вход проверится при добавлении ящика.",
   "settings.subtitle": "Почтовые ящики, оформление, правила и безопасность",
-  "actions.back_to_mail": "К почте"
+  "actions.back_to_mail": "К почте",
+  "settings.appearance_hint": "Размер списка, отправка и язык",
+  "settings.page_size_hint": "Сколько писем подгружать за раз в списке.",
+  "settings.send_delay_hint": "Через сколько секунд письмо уйдёт после нажатия «Отправить».",
+  "settings.idle_lock_hint": "Через сколько минут бездействия закрывать сеанс.",
+  "settings.hotkeys_hint": "Основные сочетания: j/k, Enter, u, s, Delete, /, ?, Esc.",
+  "settings.language_hint": "Язык интерфейса.",
+  "settings.accounts_hint": "Подключение и состояние почтовых ящиков.",
+  "settings.labels_hint": "Метки для писем.",
+  "settings.storage_hint": "Место на диске и кэш.",
+  "settings.virtual_hint": "Свои папки и виды писем.",
+  "settings.tab.general": "Общие",
+  "settings.tab.theme": "Темы",
+  "settings.tab.password": "Пароль",
+  "settings.tab.accounts": "Ящики",
+  "settings.tab.templates": "Шаблоны",
+  "settings.tab.lists": "Списки"
 }

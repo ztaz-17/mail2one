@@ -377,5 +377,17 @@
   "read.load_images": "Показать картинки",
   "read.attachment_blocked": "Опасный тип, скачивание заблокировано",
   "journal.export": "Выгрузить CSV",
-  "list.title": "Письма"
+  "list.title": "Письма",
+  "autoresponder.title": "Автоответчик",
+  "autoresponder.hint": "Автоматический ответ на новые письма во «Входящих». Старые письма не затрагиваются.",
+  "autoresponder.enabled": "Включить автоответчик",
+  "autoresponder.account": "Ящик",
+  "autoresponder.all_accounts": "Все ящики",
+  "autoresponder.subject": "Тема ответа",
+  "autoresponder.body": "Текст ответа",
+  "autoresponder.start": "Начало (необязательно)",
+  "autoresponder.end": "Конец (необязательно)",
+  "autoresponder.rules": "В теме {subject} заменяется на тему письма. Защита: не отвечает на автоответы, рассылки и списки, своим адресам и одному отправителю чаще раза в сутки.",
+  "autoresponder.save": "Сохранить автоответчик",
+  "autoresponder.saved": "Автоответчик сохранён"
 }

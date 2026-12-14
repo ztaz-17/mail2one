@@ -7,7 +7,7 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Folder, Label, MailTemplate, Settings, Signature, VirtualFolder } from '../../lib/api'
+import type { Account, AutoresponderConfig, Folder, Label, MailTemplate, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
@@ -67,6 +67,13 @@ export function SettingsDialog({
   const [signatureBusy, setSignatureBusy] = useState(false)
   const [mailTemplates, setMailTemplates] = useState<MailTemplate[]>([])
   const [templateBusy, setTemplateBusy] = useState(false)
+  const [autoEnabled, setAutoEnabled] = useState(false)
+  const [autoAccountID, setAutoAccountID] = useState(0)
+  const [autoSubject, setAutoSubject] = useState('Автоответ: {subject}')
+  const [autoBody, setAutoBody] = useState('')
+  const [autoStart, setAutoStart] = useState('')
+  const [autoEnd, setAutoEnd] = useState('')
+  const [autoBusy, setAutoBusy] = useState(false)
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -99,6 +106,48 @@ export function SettingsDialog({
   const [smtpHost, setSmtpHost] = useState('')
   const [smtpPort, setSmtpPort] = useState('465')
   const [smtpSecurity, setSmtpSecurity] = useState('ssl')
+
+  const toLocalInput = (unix: number): string => {
+    if (!unix) return ''
+    const date = new Date(unix * 1000)
+    const pad = (n: number) => String(n).padStart(2, '0')
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+  }
+
+  const fromLocalInput = (value: string): number => {
+    if (!value) return 0
+    const time = new Date(value).getTime()
+    return Number.isFinite(time) ? Math.floor(time / 1000) : 0
+  }
+
+  const applyAutoresponder = (cfg: AutoresponderConfig) => {
+    setAutoEnabled(cfg.enabled)
+    setAutoAccountID(cfg.account_id ?? 0)
+    setAutoSubject(cfg.subject || 'Автоответ: {subject}')
+    setAutoBody(cfg.body ?? '')
+    setAutoStart(toLocalInput(cfg.start_at ?? 0))
+    setAutoEnd(toLocalInput(cfg.end_at ?? 0))
+  }
+
+  const saveAutoresponder = async () => {
+    setAutoBusy(true)
+    try {
+      const cfg = await api.saveAutoresponder({
+        enabled: autoEnabled,
+        account_id: autoAccountID,
+        subject: autoSubject,
+        body: autoBody,
+        start_at: fromLocalInput(autoStart),
+        end_at: fromLocalInput(autoEnd)
+      })
+      applyAutoresponder(cfg)
+      onMessage(t('autoresponder.saved'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setAutoBusy(false)
+    }
+  }
 
   const changePageSize = (value: number) => {
     setPageSize(value)
@@ -374,6 +423,12 @@ export function SettingsDialog({
       .templates()
       .then((data) => {
         if (alive) setMailTemplates(data.templates)
+      })
+      .catch(() => undefined)
+    api
+      .autoresponder()
+      .then((cfg) => {
+        if (alive) applyAutoresponder(cfg)
       })
       .catch(() => undefined)
     return () => {
@@ -1338,6 +1393,56 @@ export function SettingsDialog({
     </section>
   )
 
+  const autoresponderSection = templates['settings-autoresponder'] ? (
+    <ThemeTemplate
+      html={templates['settings-autoresponder']}
+      t={t}
+      data={{
+        autoAccounts: accounts.map((account) => ({ id: account.id, email: account.email })),
+        autoEnabled,
+        autoAccountID: String(autoAccountID),
+        autoSubject,
+        autoBody,
+        autoStart,
+        autoEnd,
+        autoBusy,
+        autoSaveLabel: autoBusy ? t('common.loading') : t('autoresponder.save')
+      }}
+      models={{
+        autoEnabled: { value: 'false', onChange: (value: string) => setAutoEnabled(value === 'true') },
+        autoAccountID: { value: String(autoAccountID), onChange: (value: string) => setAutoAccountID(Number(value) || 0) },
+        autoSubject: { value: autoSubject, onChange: setAutoSubject },
+        autoBody: { value: autoBody, onChange: setAutoBody },
+        autoStart: { value: autoStart, onChange: setAutoStart },
+        autoEnd: { value: autoEnd, onChange: setAutoEnd }
+      }}
+      actions={{
+        saveAutoresponder: () => void saveAutoresponder()
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="autoresponder">
+      <h3>{t('autoresponder.title')}</h3>
+      <p className="dialog-hint">{t('autoresponder.hint')}</p>
+      <label className="check-row">
+        <input type="checkbox" checked={autoEnabled} onChange={(event) => setAutoEnabled(event.target.checked)} />
+        {t('autoresponder.enabled')}
+      </label>
+      <label className="field"><span>{t('autoresponder.account')}</span>
+        <select value={autoAccountID} onChange={(event) => setAutoAccountID(Number(event.target.value))}>
+          <option value={0}>{t('autoresponder.all_accounts')}</option>
+          {accounts.map((account) => <option key={account.id} value={account.id}>{account.email}</option>)}
+        </select>
+      </label>
+      <label className="field"><span>{t('autoresponder.subject')}</span><input value={autoSubject} onChange={(event) => setAutoSubject(event.target.value)} /></label>
+      <label className="field"><span>{t('autoresponder.body')}</span><textarea rows={5} value={autoBody} onChange={(event) => setAutoBody(event.target.value)} /></label>
+      <label className="field"><span>{t('autoresponder.start')}</span><input type="datetime-local" value={autoStart} onChange={(event) => setAutoStart(event.target.value)} /></label>
+      <label className="field"><span>{t('autoresponder.end')}</span><input type="datetime-local" value={autoEnd} onChange={(event) => setAutoEnd(event.target.value)} /></label>
+      <p className="dialog-hint">{t('autoresponder.rules')}</p>
+      <div className="rule-inline"><button type="button" className="primary-button" disabled={autoBusy} onClick={() => void saveAutoresponder()}>{autoBusy ? t('common.loading') : t('autoresponder.save')}</button></div>
+    </section>
+  )
+
   const sectionsContent = (
     <>
 {appearanceSection}
@@ -1352,6 +1457,8 @@ export function SettingsDialog({
 {signaturesSection}
 
 {templatesSection}
+
+{autoresponderSection}
 
 {labelsSection}
 
@@ -1378,6 +1485,7 @@ export function SettingsDialog({
               ['accounts', 'settings.account'],
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
+              ['autoresponder', 'autoresponder.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],
@@ -1428,6 +1536,7 @@ export function SettingsDialog({
               ['accounts', 'settings.account'],
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
+              ['autoresponder', 'autoresponder.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],

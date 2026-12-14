@@ -146,6 +146,16 @@ export interface Settings {
   db_size: number
 }
 
+export interface AutoresponderConfig {
+  enabled: boolean
+  account_id: number
+  subject: string
+  body: string
+  start_at: number
+  end_at: number
+  since: number
+}
+
 export interface Contact {
   address: string
   name: string
@@ -268,6 +278,9 @@ export const api = {
   settings: () => request<Settings>('/settings'),
   contacts: (query: string, limit = 8) =>
     request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
+  autoresponder: () => request<AutoresponderConfig>('/autoresponder'),
+  saveAutoresponder: (payload: Partial<AutoresponderConfig>) =>
+    request<AutoresponderConfig>('/autoresponder', { method: 'PUT', body: JSON.stringify(payload) }),
   templates: () => request<{ templates: MailTemplate[] }>('/templates'),
   saveTemplates: (templates: MailTemplate[]) =>
     request<{ templates: MailTemplate[] }>('/templates', { method: 'PUT', body: JSON.stringify({ templates }) }),

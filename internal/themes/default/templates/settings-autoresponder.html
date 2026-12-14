@@ -1,0 +1,39 @@
+<section class="dialog-section" data-section="autoresponder">
+  <h3 data-i18n="autoresponder.title"></h3>
+  <p class="dialog-hint" data-i18n="autoresponder.hint"></p>
+  <label class="check-row">
+    <input type="checkbox" data-model="autoEnabled" />
+    <span data-i18n="autoresponder.enabled"></span>
+  </label>
+  <div class="compose-row">
+    <label class="field">
+      <span data-i18n="autoresponder.account"></span>
+      <select data-model="autoAccountID">
+        <option value="0" data-i18n="autoresponder.all_accounts"></option>
+        <option data-repeat="autoAccounts" data-attr-value="id" data-field="email"></option>
+      </select>
+    </label>
+    <label class="field">
+      <span data-i18n="autoresponder.subject"></span>
+      <input data-model="autoSubject" />
+    </label>
+  </div>
+  <label class="field">
+    <span data-i18n="autoresponder.body"></span>
+    <textarea rows="5" data-model="autoBody"></textarea>
+  </label>
+  <div class="compose-row">
+    <label class="field">
+      <span data-i18n="autoresponder.start"></span>
+      <input type="datetime-local" data-model="autoStart" />
+    </label>
+    <label class="field">
+      <span data-i18n="autoresponder.end"></span>
+      <input type="datetime-local" data-model="autoEnd" />
+    </label>
+  </div>
+  <p class="dialog-hint" data-i18n="autoresponder.rules"></p>
+  <div class="rule-inline">
+    <button type="button" class="primary-button" data-action="saveAutoresponder" data-disabled-if="autoBusy" data-field="autoSaveLabel"></button>
+  </div>
+</section>

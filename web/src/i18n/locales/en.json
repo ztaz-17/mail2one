@@ -377,5 +377,17 @@
   "read.load_images": "Load images",
   "read.attachment_blocked": "Dangerous type, download blocked",
   "journal.export": "Export CSV",
-  "list.title": "Mail"
+  "list.title": "Mail",
+  "autoresponder.title": "Auto-responder",
+  "autoresponder.hint": "Automatic reply to new messages in Inbox. Existing messages are not affected.",
+  "autoresponder.enabled": "Enable auto-responder",
+  "autoresponder.account": "Account",
+  "autoresponder.all_accounts": "All accounts",
+  "autoresponder.subject": "Reply subject",
+  "autoresponder.body": "Reply text",
+  "autoresponder.start": "Start (optional)",
+  "autoresponder.end": "End (optional)",
+  "autoresponder.rules": "{subject} in the subject is replaced with the incoming subject. Protection: no replies to auto-replies, bulk mail, lists, own addresses, and at most once per day per sender.",
+  "autoresponder.save": "Save auto-responder",
+  "autoresponder.saved": "Auto-responder saved"
 }

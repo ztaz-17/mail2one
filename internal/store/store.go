@@ -25,7 +25,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "10"
+const schemaVersion = "11"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -183,6 +183,14 @@ CREATE TABLE IF NOT EXISTS rule_runs (
 );
 
 CREATE INDEX IF NOT EXISTS rule_runs_rule_idx ON rule_runs(rule_id, message_id);
+
+CREATE TABLE IF NOT EXISTS auto_replies (
+	message_id INTEGER PRIMARY KEY,
+	sender TEXT NOT NULL DEFAULT '',
+	replied_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS auto_replies_sender_idx ON auto_replies(sender, replied_at);
 
 CREATE TABLE IF NOT EXISTS journal (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

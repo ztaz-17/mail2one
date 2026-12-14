@@ -32,7 +32,7 @@ mail2one/
       logging/
       secrets/
   tools/checkdeps/       линтер границ модулей
-  tools/wmimport/        перенос ящика из прототипа прототипа (одноразовая утилита)
+  tools/wmimport/        перенос ящика из прототипа (одноразовая утилита)
   web/                   React-фронт: theme, styles, components, features, scripts
   deploy/                systemd-юниты и порядок развёртывания
   docs/                  эта документация

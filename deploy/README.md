@@ -7,7 +7,7 @@
 ## 1. Сборка
 
 ```bash
-cd /home/user/mail2one
+cd <каталог проекта>
 go build -trimpath -o bin/mail2one ./cmd/mail2one
 cd web && npm ci && npm run build
 ```
@@ -36,15 +36,16 @@ rm -f /tmp/mail2one-setup.json
 ```
 
 Файл настройки содержит пароли в открытом виде: удалить сразу после запуска,
-в git и бэкапы он не попадает.
+в git он не попадает.
 
 Повторный `setup` с уже заданным паролем не пройдёт: пароль меняется в
 настройках интерфейса.
 
 ## 3. systemd
 
-Юниты лежат в `deploy/systemd/`. Имена и пути рассчитаны на `/home/user/mail2one`,
-для другой машины поправить `WorkingDirectory` и `ExecStart`.
+Юниты лежат в `deploy/systemd/`. Пути в них заданы через `%h` (домашний каталог
+пользователя) и рассчитаны на проект в `~/mail2one`. Если проект лежит в другом
+месте, поправьте `WorkingDirectory` и `ExecStart`.
 
 ```bash
 cp deploy/systemd/mail2one.service deploy/systemd/mail2one-web.service ~/.config/systemd/user/
@@ -56,8 +57,6 @@ systemctl --user enable --now mail2one.service mail2one-web.service
 
 - `MAIL2ONE_DATA` — каталог базы и вложений, права 0700;
 - `MAIL2ONE_BASE_PATH` — внешний путь, по умолчанию `/mail2one`;
-- `MAIL2ONE_BACKUP_DIR` — каталог бэкапов вне каталога данных;
-- `MAIL2ONE_BACKUP_KEEP` — сколько копий хранить;
 - `MAIL2ONE_SYNC_EVERY` — период фоновой синхронизации.
 
 ## 4. nginx
@@ -95,7 +94,7 @@ systemctl --user status mail2one.service mail2one-web.service
 ## 6. Обновление
 
 ```bash
-cd /home/user/mail2one
+cd <каталог проекта>
 go build -trimpath -o bin/mail2one ./cmd/mail2one
 cd web && npm run build
 systemctl --user restart mail2one.service mail2one-web.service

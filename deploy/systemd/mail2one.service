@@ -4,13 +4,12 @@ After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/mail2one
-Environment=PATH=/home/user/.local/go/bin:/home/user/.local/node/bin:/usr/local/bin:/usr/bin:/bin
-Environment=MAIL2ONE_DATA=/home/user/mail2one/data
+WorkingDirectory=%h/mail2one
+Environment=PATH=%h/.local/go/bin:%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAIL2ONE_DATA=%h/mail2one/data
 Environment=MAIL2ONE_BASE_PATH=/mail2one
-Environment=MAIL2ONE_BACKUP_KEEP=7
 Environment=MAIL2ONE_SYNC_EVERY=10m
-ExecStart=/home/user/mail2one/bin/mail2one -mode all -addr 127.0.0.1:8090 -data /home/user/mail2one/data
+ExecStart=%h/mail2one/bin/mail2one -mode all -addr 127.0.0.1:8090 -data %h/mail2one/data
 Restart=on-failure
 RestartSec=3
 

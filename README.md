@@ -78,11 +78,11 @@ npm run build      # собранная статика отдаётся web/scri
 - [MODULES.md](docs/MODULES.md) - дерево, скелет модуля, правила импортов.
 - [SECURITY.md](docs/SECURITY.md) - модель угроз, меры, чек-лист релиза.
 - [I18N.md](docs/I18N.md) - локали, ключи, фолбэк, как добавить язык.
-- [THEMES.md](docs/THEMES.md) - режимы темы, токены, палитры, правила оформления.
+- [THEMES.md](docs/THEMES.md) - пакеты тем, HTML-шаблоны, опции, день и ночь.
 - [LICENSE-POLICY.md](docs/LICENSE-POLICY.md) - какие лицензии зависимостей можно.
 - [DECISIONS.md](docs/DECISIONS.md) - принятые решения и их причины.
 - [FEATURES.md](docs/FEATURES.md) - реестр фич и приоритеты.
-- [PROVIDERS.md](docs/PROVIDERS.md) - разбор веб-клиентов провайдеров.
+- [PROVIDERS.md](docs/PROVIDERS.md) - совместимость с почтовыми серверами, общие правила интеграции.
 - [THIRD-PARTY.md](docs/THIRD-PARTY.md) - зависимости и их лицензии.
 
 ## Лицензия

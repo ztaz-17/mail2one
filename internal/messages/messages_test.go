@@ -6,7 +6,7 @@ import (
 )
 
 const sampleRaw = "From: Пользователь <user@example.org>\r\n" +
-	"To: user@example.org\r\n" +
+	"To: example@example.org\r\n" +
 	"Subject: =?UTF-8?B?0J/RgNC40LLQtdGC?=\r\n" +
 	"Date: Mon, 01 Dec 2025 10:00:00 +0300\r\n" +
 	"Content-Type: text/plain; charset=utf-8\r\n" +

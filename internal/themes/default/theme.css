@@ -753,7 +753,7 @@ svg {
   }
 }
 
-/* Сайдбар в духе прототипа прототипа/ */
+/* Сайдбар в духе прототипа */
 .app-sidebar .compose-button {
   height: 36px;
   margin: var(--spacing-xs) var(--spacing-md) var(--spacing-md);
@@ -1234,7 +1234,7 @@ svg {
   cursor: pointer;
 }
 
-/* Строки списка в духе прототипа прототипа/ */
+/* Строки списка в духе прототипа */
 .mail-list-pane .mail-list {
   padding: 0;
 }
@@ -1538,7 +1538,7 @@ svg {
   }
 }
 
-/* Верхняя полоса в духе прототипа/ */
+/* Верхняя полоса в духе прототипа */
 .topbar {
   height: var(--topbar-height);
   padding: var(--spacing-xs) var(--spacing-lg);
@@ -2012,7 +2012,7 @@ svg {
   background: var(--color-danger-soft);
 }
 
-/* Панель чтения в духе прототипа прототипа/ */
+/* Панель чтения в духе прототипа */
 .reading-head {
   padding: var(--spacing-xl) var(--spacing-xl) 0;
   border-bottom: none;

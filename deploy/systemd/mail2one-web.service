@@ -4,12 +4,12 @@ After=network.target mail2one.service
 
 [Service]
 Type=simple
-WorkingDirectory=/home/user/mail2one/web
-Environment=PATH=/home/user/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/mail2one/web
+Environment=PATH=%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
 Environment=MAIL2ONE_BASE_PATH=/mail2one
 Environment=MAIL2ONE_WEB_PORT=5174
 Environment=MAIL2ONE_WEB_HOST=127.0.0.1
-ExecStart=/home/user/.local/node/bin/node /home/user/mail2one/web/scripts/serve.mjs
+ExecStart=%h/.local/node/bin/node %h/mail2one/web/scripts/serve.mjs
 Restart=on-failure
 RestartSec=3
 

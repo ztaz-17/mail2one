@@ -413,6 +413,9 @@ export function ReadingPane({
         {t('read.back')}
       </button>
       <header className="reading-head">
+        <button type="button" className="reading-collapse icon-button" title={t('read.collapse')} aria-label={t('read.collapse')} onClick={onBack}>
+          <Icon name="chevron-right" size={18} />
+        </button>
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
         {(thread?.length ?? 0) > 1 ? (
           <div className="reading-thread">

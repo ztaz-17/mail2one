@@ -4024,3 +4024,31 @@ html[data-layout='12+3'] .reading-back {
     display: none;
   }
 }
+
+/* Сворачивание панели чтения в раскладке 123 */
+html[data-layout='three-panes'] .mail-workspace:not(.has-selection):not(.is-composing) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+html[data-layout='three-panes'] .mail-workspace:not(.has-selection):not(.is-composing) .reading-pane {
+  display: none;
+}
+
+.reading-head {
+  position: relative;
+}
+
+.reading-collapse {
+  display: none;
+  position: absolute;
+  top: var(--spacing-md);
+  right: var(--spacing-lg);
+}
+
+html[data-layout='three-panes'] .reading-collapse {
+  display: inline-grid;
+}
+
+html[data-layout='three-panes'] .reading-subject {
+  padding-right: 42px;
+}

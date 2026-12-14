@@ -437,5 +437,6 @@
   "list.thread_count": "Messages in thread: {count}",
   "rules.move_up": "Move up",
   "rules.move_down": "Move down",
-  "actions.collapse_sidebar": "Collapse sidebar"
+  "actions.collapse_sidebar": "Collapse sidebar",
+  "read.collapse": "Collapse message"
 }

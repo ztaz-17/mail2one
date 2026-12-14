@@ -185,16 +185,35 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
     }
   }
 
+  const argField = element.getAttribute('data-action-arg-field')
+  const actionArg = () => argField ? String(valueOf(ctx.data, argField) ?? '') : (element.getAttribute('data-action-arg') ?? '')
   const actionName = element.getAttribute('data-action')
   if (actionName && ctx.actions && ctx.actions[actionName]) {
     const handler = ctx.actions[actionName]
-    const argField = element.getAttribute('data-action-arg-field')
-    const arg = argField ? String(valueOf(ctx.data, argField) ?? '') : (element.getAttribute('data-action-arg') ?? '')
+    const arg = actionArg()
     if (tag === 'form') {
       props.onSubmit = (event: React.FormEvent) => handler(event, arg)
     } else {
       props.onClick = (event: React.MouseEvent) => handler(event, arg)
     }
+  }
+  for (const [attrName, propName] of [['data-change-action', 'onChange'], ['data-blur-action', 'onBlur'], ['data-input-action', 'onInput']] as const) {
+    const name = element.getAttribute(attrName)
+    if (name && ctx.actions && ctx.actions[name]) {
+      const handler = ctx.actions[name]
+      const arg = actionArg()
+      props[propName] = (event: React.SyntheticEvent) => handler(event, arg)
+    }
+  }
+  const valueField = element.getAttribute('data-value-field')
+  if (valueField) {
+    const value = valueOf(ctx.data, valueField)
+    if (value != null) props.value = String(value)
+  }
+  const defaultValueField = element.getAttribute('data-default-value-field')
+  if (defaultValueField) {
+    const value = valueOf(ctx.data, defaultValueField)
+    if (value != null) props.defaultValue = String(value)
   }
 
   const iconField = element.getAttribute('data-icon-field')

@@ -1,0 +1,35 @@
+<section class="dialog-section" data-section="labels">
+  <h3 data-i18n="labels.title"></h3>
+  <form class="label-create" data-action="createLabel">
+    <input data-model="labelName" placeholder="Название" aria-label="Название" />
+    <select data-model="labelColor" aria-label="Цвет">
+      <option data-repeat="colors" data-attr-value="value" data-field="label"></option>
+    </select>
+    <button type="submit" class="ghost-button" data-disabled-if="labelCreateDisabled" data-field="createLabelText"></button>
+  </form>
+  <p class="dialog-hint" data-if="labelsEmpty" data-i18n="labels.empty"></p>
+  <ul class="label-settings-list">
+    <div data-repeat="labels">
+      <li class="label-settings-row">
+        <span class="label-dot" data-class-field="dotClass" aria-hidden="true"></span>
+        <input
+          class="account-name-input label-name-input"
+          data-if="system"
+          data-default-value-field="name"
+          data-attr-placeholder="placeholder"
+          data-blur-action="renameLabel"
+          data-action-arg-field="id"
+          aria-label="Название"
+        />
+        <span class="label-settings-name" data-if="!system" data-field="name"></span>
+        <code class="label-settings-key" data-field="keyword"></code>
+        <select data-value-field="color" data-change-action="changeLabelColor" data-action-arg-field="id" aria-label="Цвет">
+          <option data-repeat="colors" data-attr-value="value" data-field="label"></option>
+        </select>
+        <button type="button" class="icon-button" data-if="!system" data-action="deleteLabel" data-action-arg-field="id" title="Удалить">
+          <span data-icon="trash" data-icon-size="15"></span>
+        </button>
+      </li>
+    </div>
+  </ul>
+</section>

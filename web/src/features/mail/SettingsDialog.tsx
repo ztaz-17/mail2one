@@ -529,6 +529,257 @@ export function SettingsDialog({
         </section>
   )
 
+  const labelsSection = templates['settings-labels'] ? (
+    <ThemeTemplate
+      html={templates['settings-labels']}
+      t={t}
+      data={{
+        colors: LABEL_COLORS.map((color) => ({ value: color, label: t('color.' + color) })),
+        labels: labels.map((label) => ({
+          id: label.id,
+          name: labelDisplayName(label, t),
+          keyword: label.keyword,
+          color: label.color,
+          dotClass: 'color-' + label.color,
+          system: Boolean(label.system_key),
+          placeholder: labelDisplayName(label, t)
+        })),
+        labelsEmpty: labels.length === 0,
+        labelCreateDisabled: labelBusy || !labelName.trim(),
+        createLabelText: t('labels.create')
+      }}
+      models={{
+        labelName: { value: labelName, onChange: setLabelName },
+        labelColor: { value: labelColor, onChange: setLabelColor }
+      }}
+      actions={{
+        createLabel: (event) => void createLabel(event as React.FormEvent),
+        renameLabel: (event, id) => {
+          const value = (event.target as HTMLInputElement).value.trim()
+          const label = labels.find((item) => item.id === Number(id))
+          if (!label || value === label.name) return
+          api.updateLabel(label.id, { name: value })
+            .then(() => onLabelsChanged())
+            .catch(() => onMessage(t('common.error')))
+        },
+        changeLabelColor: (event, id) => {
+          void changeLabelColor(Number(id), (event.target as HTMLSelectElement).value)
+        },
+        deleteLabel: (_event, id) => {
+          const label = labels.find((item) => item.id === Number(id))
+          if (label) void deleteLabel(label)
+        }
+      }}
+    />
+  ) : (
+        <section className="dialog-section" data-section="labels">
+          <h3>{t('labels.title')}</h3>
+          <form className="label-create" onSubmit={createLabel}>
+            <input
+              value={labelName}
+              onChange={(event) => setLabelName(event.target.value)}
+              placeholder={t('labels.name')}
+              aria-label={t('labels.name')}
+            />
+            <select
+              value={labelColor}
+              onChange={(event) => setLabelColor(event.target.value)}
+              aria-label={t('labels.color')}
+            >
+              {LABEL_COLORS.map((color) => (
+                <option key={color} value={color}>{t('color.' + color)}</option>
+              ))}
+            </select>
+            <button type="submit" className="ghost-button" disabled={labelBusy || !labelName.trim()}>
+              {t('labels.create')}
+            </button>
+          </form>
+          {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
+          <ul className="label-settings-list">
+            {labels.map((label) => (
+              <li className="label-settings-row" key={label.id}>
+                <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                {label.system_key ? (
+                  <input
+                    className="account-name-input label-name-input"
+                    defaultValue={label.name}
+                    placeholder={labelDisplayName(label, t)}
+                    aria-label={t('labels.name')}
+                    onBlur={(event) => {
+                      const name = event.target.value.trim()
+                      if (name === label.name) return
+                      api.updateLabel(label.id, { name })
+                        .then(() => onLabelsChanged())
+                        .catch(() => onMessage(t('common.error')))
+                    }}
+                  />
+                ) : (
+                  <span className="label-settings-name">{labelDisplayName(label, t)}</span>
+                )}
+                <code className="label-settings-key">{label.keyword}</code>
+                <select
+                  value={label.color}
+                  aria-label={t('labels.color')}
+                  onChange={(event) => void changeLabelColor(label.id, event.target.value)}
+                >
+                  {LABEL_COLORS.map((color) => (
+                    <option key={color} value={color}>{t('color.' + color)}</option>
+                  ))}
+                </select>
+                {label.system_key ? null : (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('labels.delete')}
+                    aria-label={t('labels.delete')}
+                    onClick={() => void deleteLabel(label)}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+  )
+
+  const virtualSection = templates['settings-virtual'] ? (
+    <ThemeTemplate
+      html={templates['settings-virtual']}
+      t={t}
+      data={{
+        presets: ['all', 'unread', 'important', 'spam', 'trash'].map((preset) => ({
+          id: preset, label: t('preset.' + preset)
+        })),
+        labels: labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t) })),
+        virtualName,
+        virtualScope,
+        virtualLabel,
+        virtualText,
+        virtualUnread,
+        virtualFlagged,
+        virtualAttach,
+        editing: Boolean(virtualEditID),
+        virtualEmpty: customVirtuals.length === 0,
+        virtualList: customVirtuals.map((item) => ({ id: item.id, name: item.name ?? item.id })),
+        submitLabel: virtualEditID ? t('virtual.save') : t('virtual.create'),
+        virtualDisabled: virtualBusy || !virtualName.trim()
+      }}
+      models={{
+        virtualName: { value: virtualName, onChange: setVirtualName },
+        virtualScope: { value: virtualScope, onChange: setVirtualScope },
+        virtualLabel: { value: String(virtualLabel), onChange: (value: string) => setVirtualLabel(Number(value)) },
+        virtualText: { value: virtualText, onChange: setVirtualText },
+        virtualUnread: { value: 'false', onChange: (value: string) => setVirtualUnread(value === 'true') },
+        virtualFlagged: { value: 'false', onChange: (value: string) => setVirtualFlagged(value === 'true') },
+        virtualAttach: { value: 'false', onChange: (value: string) => setVirtualAttach(value === 'true') }
+      }}
+      actions={{
+        addPreset: (_event, preset) => void addPreset(preset),
+        createVirtual: (event) => void createVirtual(event as React.FormEvent),
+        resetVirtual: () => resetVirtual(),
+        editVirtual: (_event, id) => {
+          const item = customVirtuals.find((entry) => entry.id === id)
+          if (item) startEditVirtual(item)
+        },
+        deleteVirtual: (_event, id) => {
+          const item = customVirtuals.find((entry) => entry.id === id)
+          if (item) void deleteVirtual(item)
+        }
+      }}
+    />
+  ) : (
+        <section className="dialog-section" data-section="virtual">
+          <h3>{t('virtual.title')}</h3>
+          <div className="preset-row">
+            {(['all', 'unread', 'important', 'spam', 'trash'] as const).map((preset) => (
+              <button key={preset} type="button" className="ghost-button" onClick={() => void addPreset(preset)}>
+                {t('preset.' + preset)}
+              </button>
+            ))}
+          </div>
+          <form className="virtual-create" onSubmit={createVirtual}>
+            <input
+              value={virtualName}
+              onChange={(event) => setVirtualName(event.target.value)}
+              placeholder={t('virtual.name')}
+              aria-label={t('virtual.name')}
+            />
+            <select
+              value={virtualScope}
+              onChange={(event) => setVirtualScope(event.target.value)}
+              aria-label={t('virtual.scope')}
+            >
+              <option value="inbox">{t('virtual.scope.inbox')}</option>
+              <option value="all">{t('virtual.scope.all')}</option>
+              <option value="any">{t('virtual.scope.any')}</option>
+            </select>
+            <select
+              value={virtualLabel}
+              onChange={(event) => setVirtualLabel(Number(event.target.value))}
+              aria-label={t('virtual.label')}
+            >
+              <option value={0}>{t('virtual.label_any')}</option>
+              {labels.map((label) => (
+                <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
+              ))}
+            </select>
+            <input
+              value={virtualText}
+              onChange={(event) => setVirtualText(event.target.value)}
+              placeholder={t('virtual.text')}
+              aria-label={t('virtual.text')}
+            />
+            <label className="check-row">
+              <input type="checkbox" checked={virtualUnread} onChange={(event) => setVirtualUnread(event.target.checked)} />
+              {t('virtual.only_unread')}
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={virtualFlagged} onChange={(event) => setVirtualFlagged(event.target.checked)} />
+              {t('virtual.only_flagged')}
+            </label>
+            <label className="check-row">
+              <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
+              {t('virtual.only_attach')}
+            </label>
+            <div className="rule-inline">
+              {virtualEditID ? (
+                <button type="button" className="ghost-button" onClick={resetVirtual}>
+                  {t('actions.cancel')}
+                </button>
+              ) : null}
+              <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
+                {virtualEditID ? t('virtual.save') : t('virtual.create')}
+              </button>
+            </div>
+          </form>
+          {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
+          <ul className="label-settings-list">
+            {customVirtuals.map((item) => (
+              <li className="label-settings-row" key={item.id}>
+                <span className="label-settings-name">{item.name ?? item.id}</span>
+                <button
+                  type="button"
+                  className="ghost-button folder-row-action"
+                  onClick={() => startEditVirtual(item)}
+                >
+                  {t('virtual.edit')}
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('virtual.delete')}
+                  aria-label={t('virtual.delete')}
+                  onClick={() => void deleteVirtual(item)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+  )
+
   const sectionsContent = (
     <>
 {appearanceSection}
@@ -754,165 +1005,9 @@ export function SettingsDialog({
           )}
         </section>
 
-        <section className="dialog-section" data-section="labels">
-          <h3>{t('labels.title')}</h3>
-          <form className="label-create" onSubmit={createLabel}>
-            <input
-              value={labelName}
-              onChange={(event) => setLabelName(event.target.value)}
-              placeholder={t('labels.name')}
-              aria-label={t('labels.name')}
-            />
-            <select
-              value={labelColor}
-              onChange={(event) => setLabelColor(event.target.value)}
-              aria-label={t('labels.color')}
-            >
-              {LABEL_COLORS.map((color) => (
-                <option key={color} value={color}>{t('color.' + color)}</option>
-              ))}
-            </select>
-            <button type="submit" className="ghost-button" disabled={labelBusy || !labelName.trim()}>
-              {t('labels.create')}
-            </button>
-          </form>
-          {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
-          <ul className="label-settings-list">
-            {labels.map((label) => (
-              <li className="label-settings-row" key={label.id}>
-                <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                {label.system_key ? (
-                  <input
-                    className="account-name-input label-name-input"
-                    defaultValue={label.name}
-                    placeholder={labelDisplayName(label, t)}
-                    aria-label={t('labels.name')}
-                    onBlur={(event) => {
-                      const name = event.target.value.trim()
-                      if (name === label.name) return
-                      api.updateLabel(label.id, { name })
-                        .then(() => onLabelsChanged())
-                        .catch(() => onMessage(t('common.error')))
-                    }}
-                  />
-                ) : (
-                  <span className="label-settings-name">{labelDisplayName(label, t)}</span>
-                )}
-                <code className="label-settings-key">{label.keyword}</code>
-                <select
-                  value={label.color}
-                  aria-label={t('labels.color')}
-                  onChange={(event) => void changeLabelColor(label.id, event.target.value)}
-                >
-                  {LABEL_COLORS.map((color) => (
-                    <option key={color} value={color}>{t('color.' + color)}</option>
-                  ))}
-                </select>
-                {label.system_key ? null : (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={t('labels.delete')}
-                    aria-label={t('labels.delete')}
-                    onClick={() => void deleteLabel(label)}
-                  >
-                    <Icon name="trash" size={15} />
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
+{labelsSection}
 
-        <section className="dialog-section" data-section="virtual">
-          <h3>{t('virtual.title')}</h3>
-          <div className="preset-row">
-            {(['all', 'unread', 'important', 'spam', 'trash'] as const).map((preset) => (
-              <button key={preset} type="button" className="ghost-button" onClick={() => void addPreset(preset)}>
-                {t('preset.' + preset)}
-              </button>
-            ))}
-          </div>
-          <form className="virtual-create" onSubmit={createVirtual}>
-            <input
-              value={virtualName}
-              onChange={(event) => setVirtualName(event.target.value)}
-              placeholder={t('virtual.name')}
-              aria-label={t('virtual.name')}
-            />
-            <select
-              value={virtualScope}
-              onChange={(event) => setVirtualScope(event.target.value)}
-              aria-label={t('virtual.scope')}
-            >
-              <option value="inbox">{t('virtual.scope.inbox')}</option>
-              <option value="all">{t('virtual.scope.all')}</option>
-              <option value="any">{t('virtual.scope.any')}</option>
-            </select>
-            <select
-              value={virtualLabel}
-              onChange={(event) => setVirtualLabel(Number(event.target.value))}
-              aria-label={t('virtual.label')}
-            >
-              <option value={0}>{t('virtual.label_any')}</option>
-              {labels.map((label) => (
-                <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
-              ))}
-            </select>
-            <input
-              value={virtualText}
-              onChange={(event) => setVirtualText(event.target.value)}
-              placeholder={t('virtual.text')}
-              aria-label={t('virtual.text')}
-            />
-            <label className="check-row">
-              <input type="checkbox" checked={virtualUnread} onChange={(event) => setVirtualUnread(event.target.checked)} />
-              {t('virtual.only_unread')}
-            </label>
-            <label className="check-row">
-              <input type="checkbox" checked={virtualFlagged} onChange={(event) => setVirtualFlagged(event.target.checked)} />
-              {t('virtual.only_flagged')}
-            </label>
-            <label className="check-row">
-              <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
-              {t('virtual.only_attach')}
-            </label>
-            <div className="rule-inline">
-              {virtualEditID ? (
-                <button type="button" className="ghost-button" onClick={resetVirtual}>
-                  {t('actions.cancel')}
-                </button>
-              ) : null}
-              <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
-                {virtualEditID ? t('virtual.save') : t('virtual.create')}
-              </button>
-            </div>
-          </form>
-          {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
-          <ul className="label-settings-list">
-            {customVirtuals.map((item) => (
-              <li className="label-settings-row" key={item.id}>
-                <span className="label-settings-name">{item.name ?? item.id}</span>
-                <button
-                  type="button"
-                  className="ghost-button folder-row-action"
-                  onClick={() => startEditVirtual(item)}
-                >
-                  {t('virtual.edit')}
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('virtual.delete')}
-                  aria-label={t('virtual.delete')}
-                  onClick={() => void deleteVirtual(item)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
+{virtualSection}
 
 {storageSection}
 

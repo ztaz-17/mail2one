@@ -18,6 +18,14 @@
         </details>
       </span>
     </div>
+    <div class="reading-draft" data-if="isDraft">
+      <span class="reading-draft-status" data-field="draftStatusText"></span>
+      <span class="reading-draft-error" data-if="draftError" data-field="draftLastError"></span>
+      <button type="button" class="ghost-button" data-action="editDraft" data-i18n="draft.edit"></button>
+      <button type="button" class="ghost-button" data-if="canCancelDraft" data-action="cancelDraft" data-i18n="draft.cancel_send"></button>
+      <button type="button" class="ghost-button" data-action="sendDraft" data-i18n="draft.send_now"></button>
+      <button type="button" class="ghost-button" data-action="deleteDraft" data-i18n="draft.delete"></button>
+    </div>
     <div class="reading-toolbar">
       <button type="button" class="icon-button" data-class-field="starClass" data-action="toggleStar" title="">
         <span data-icon="star" data-icon-size="17" data-icon-filled-field="flagged"></span>

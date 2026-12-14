@@ -158,6 +158,11 @@ export interface Draft {
   last_error?: string
 }
 
+export interface DraftContent extends Draft {
+  text: string
+  has_attachments: boolean
+}
+
 export interface RuleConditions {
   from: string
   subject: string
@@ -317,6 +322,8 @@ export const api = {
   labels: () => request<{ labels: Label[] }>('/labels'),
   createLabel: (name: string, color: string) =>
     request<Label>('/labels', { method: 'POST', body: JSON.stringify({ name, color }) }),
+  updateLabel: (id: number, payload: { color?: string; name?: string }) =>
+    request<{ ok: boolean }>(`/labels/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   updateLabelColor: (id: number, color: string) =>
     request<{ ok: boolean }>(`/labels/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
   deleteLabel: (id: number) => request<{ ok: boolean }>(`/labels/${id}`, { method: 'DELETE' }),
@@ -352,6 +359,7 @@ export const api = {
     request<{ ok: boolean }>('/send', { method: 'POST', body: form }),
   saveDraft: (form: FormData) => request<Draft>('/drafts/save', { method: 'POST', body: form }),
   drafts: () => request<{ drafts: Draft[] }>('/drafts'),
+  draftContent: (id: string) => request<DraftContent>(`/drafts/${encodeURIComponent(id)}`),
   sendDraft: (id: string, scheduledAt?: number) =>
     request<Draft>(`/drafts/${encodeURIComponent(id)}/send`, {
       method: 'POST',

@@ -5,25 +5,36 @@ import { ApiError, api } from '../../lib/api'
 import type { Account, Draft } from '../../lib/api'
 import { readSendDelay } from '../../lib/preferences'
 
+export interface ComposerInitial {
+  message_id: string
+  account_id: number
+  from_name: string
+  from_addr: string
+  to: string
+  subject: string
+  text: string
+}
+
 interface ComposerPaneProps {
   accounts: Account[]
+  initial?: ComposerInitial
   onClose: () => void
   onScheduled: (draft: Draft) => void
 }
 
 /** Композер в окне чтения: автосохранение, отправка сразу или позже. */
-export function ComposerPane({ accounts, onClose, onScheduled }: ComposerPaneProps) {
+export function ComposerPane({ accounts, initial, onClose, onScheduled }: ComposerPaneProps) {
   const { t } = useI18n()
   const available = accounts.filter((item) => item.enabled)
-  const [accountID, setAccountID] = useState((available[0] ?? accounts[0])?.id ?? 0)
+  const [accountID, setAccountID] = useState(initial?.account_id ?? (available[0] ?? accounts[0])?.id ?? 0)
   const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
-  const [fromName, setFromName] = useState(account?.name || account?.email || '')
-  const [fromAddr, setFromAddr] = useState(account?.email ?? '')
-  const [to, setTo] = useState('')
-  const [subject, setSubject] = useState('')
-  const [text, setText] = useState('')
+  const [fromName, setFromName] = useState(initial?.from_name ?? account?.name ?? account?.email ?? '')
+  const [fromAddr, setFromAddr] = useState(initial?.from_addr ?? account?.email ?? '')
+  const [to, setTo] = useState(initial?.to ?? '')
+  const [subject, setSubject] = useState(initial?.subject ?? '')
+  const [text, setText] = useState(initial?.text ?? '')
   const [files, setFiles] = useState<File[]>([])
-  const [draftID, setDraftID] = useState('')
+  const [draftID, setDraftID] = useState(initial?.message_id ?? '')
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [savedAt, setSavedAt] = useState('')

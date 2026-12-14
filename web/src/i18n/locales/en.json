@@ -289,5 +289,17 @@
   "settings.send_delay.now": "Immediately",
   "settings.send_delay.30": "In 30 seconds",
   "settings.send_delay.60": "In a minute",
-  "settings.send_delay.120": "In 2 minutes"
+  "settings.send_delay.120": "In 2 minutes",
+  "draft.status.pending": "Pending",
+  "draft.status.error": "Error",
+  "draft.status.manual": "Waiting for manual send",
+  "draft.status.sent": "Sent",
+  "draft.status.saved": "Draft",
+  "draft.edit": "Edit",
+  "draft.cancel_send": "Cancel sending",
+  "draft.send_now": "Send",
+  "draft.delete": "Delete draft",
+  "draft.delete_confirm": "Delete draft?",
+  "draft.deleted": "Draft deleted",
+  "draft.edit_attachments": "Draft with attachments cannot be edited yet"
 }

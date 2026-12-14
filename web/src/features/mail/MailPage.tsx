@@ -15,9 +15,10 @@ import type {
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
-import { readPageSize } from '../../lib/preferences'
+import { readPageSize, readSendDelay } from '../../lib/preferences'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
+import type { ComposerInitial } from './ComposerPane'
 import { PendingSendDialog } from './PendingSendDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
@@ -49,6 +50,8 @@ export function MailPage() {
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
   const [pendingSend, setPendingSend] = useState<Draft | null>(null)
+  const [drafts, setDrafts] = useState<Draft[]>([])
+  const [composerInitial, setComposerInitial] = useState<ComposerInitial | null>(null)
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
@@ -81,6 +84,15 @@ export function MailPage() {
     setLabels(result.labels)
   }, [])
 
+  const loadDrafts = useCallback(async () => {
+    try {
+      const result = await api.drafts()
+      setDrafts(result.drafts)
+    } catch {
+      // черновики не критичны для списка
+    }
+  }, [])
+
   const loadVirtual = useCallback(async () => {
     const result = await api.virtualFolders()
     setVirtualFolders(result.virtual)
@@ -106,7 +118,7 @@ export function MailPage() {
 
   useEffect(() => {
     let alive = true
-    Promise.all([loadFolders(), loadLabels(), loadVirtual()])
+    Promise.all([loadFolders(), loadLabels(), loadVirtual(), loadDrafts()])
       .then(() => api.syncStatus())
       .then((status) => {
         if (!alive) return
@@ -119,7 +131,7 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [loadFolders, loadLabels, loadVirtual, showToast, t])
+  }, [loadFolders, loadLabels, loadVirtual, loadDrafts, showToast, t])
 
   useEffect(() => {
     if (!selection) return
@@ -547,6 +559,63 @@ export function MailPage() {
   }, [])
 
 
+  const openDraft = async (draft: Draft) => {
+    try {
+      const content = await api.draftContent(draft.message_id)
+      if (content.has_attachments) {
+        showToast(t('draft.edit_attachments'))
+        return
+      }
+      setComposerInitial({
+        message_id: content.message_id,
+        account_id: content.account_id,
+        from_name: content.from_name,
+        from_addr: content.from_addr,
+        to: content.to,
+        subject: content.subject,
+        text: content.text
+      })
+      setComposeOpen(true)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const cancelDraftSend = async (draft: Draft) => {
+    try {
+      await api.cancelDraft(draft.message_id)
+      showToast(t('compose.send_cancelled'))
+      await loadDrafts()
+      await loadFolders()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const sendDraftNow = async (draft: Draft) => {
+    try {
+      const at = Math.floor(Date.now() / 1000) + readSendDelay()
+      const result = await api.sendDraft(draft.message_id, at)
+      setPendingSend(result)
+      await loadDrafts()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const removeDraft = async (draft: Draft) => {
+    if (!window.confirm(t('draft.delete_confirm'))) return
+    try {
+      await api.deleteDraft(draft.message_id)
+      setSelectedId(null)
+      showToast(t('draft.deleted'))
+      await loadDrafts()
+      await loadFolders()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   return (
     <AppShell
       sidebar={
@@ -573,7 +642,7 @@ export function MailPage() {
             setSearchResults(null)
             setSelection({ kind: 'virtual', id })
           }}
-          onCompose={() => setComposeOpen(true)}
+          onCompose={() => { setComposerInitial(null); setComposeOpen(true) }}
           onOpenSettings={() => setSettingsOpen(true)}
           onOpenJournal={() => setJournalOpen(true)}
           onOpenRules={() => setRulesOpen(true)}
@@ -599,7 +668,7 @@ export function MailPage() {
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
           onQueryChange={setQuery}
           onRefresh={() => void startSync()}
-          onCompose={() => setComposeOpen(true)}
+          onCompose={() => { setComposerInitial(null); setComposeOpen(true) }}
           onSelect={setSelectedId}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
@@ -612,7 +681,8 @@ export function MailPage() {
         {composeOpen ? (
           <ComposerPane
             accounts={accounts}
-            onClose={() => setComposeOpen(false)}
+            initial={composerInitial ?? undefined}
+            onClose={() => { setComposeOpen(false); setComposerInitial(null) }}
             onScheduled={(draft) => {
               setComposeOpen(false)
               setPendingSend(draft)
@@ -631,6 +701,11 @@ export function MailPage() {
             onSetLabels={(add, remove) => void applyLabels(add, remove)}
             onMove={(folderId) => void moveMessage(folderId)}
             onDelete={(permanent) => void deleteMessage(permanent)}
+            draft={drafts.find((item) => item.message_id === full?.message_id)}
+            onEditDraft={(draft) => void openDraft(draft)}
+            onCancelDraftSend={(draft) => void cancelDraftSend(draft)}
+            onSendDraft={(draft) => void sendDraftNow(draft)}
+            onDeleteDraft={(draft) => void removeDraft(draft)}
           />
         )}
       </div>

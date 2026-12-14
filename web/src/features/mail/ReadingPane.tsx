@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName } from '../../lib/labels'
 import { absoluteURL } from '../../lib/api'
-import type { Folder, Label, MessageFull } from '../../lib/api'
+import type { Draft, Folder, Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 import { useTheme } from '../../theme'
@@ -40,6 +40,11 @@ interface ReadingPaneProps {
   onSetLabels: (add: number[], remove: number[]) => void
   onMove: (folderId: number) => void
   onDelete: (permanent: boolean) => void
+  draft?: Draft
+  onEditDraft: (draft: Draft) => void
+  onCancelDraftSend: (draft: Draft) => void
+  onSendDraft: (draft: Draft) => void
+  onDeleteDraft: (draft: Draft) => void
 }
 
 /** Панель чтения: тема, отправитель, режимы, метки, вложения. */
@@ -53,7 +58,12 @@ export function ReadingPane({
   onToggleFlagged,
   onSetLabels,
   onMove,
-  onDelete
+  onDelete,
+  draft,
+  onEditDraft,
+  onCancelDraftSend,
+  onSendDraft,
+  onDeleteDraft
 }: ReadingPaneProps) {
   const { t, locale } = useI18n()
   const { templates } = useTheme()
@@ -199,6 +209,11 @@ export function ReadingPane({
       labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
+      isDraft: Boolean(draft),
+      draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
+      draftError: Boolean(draft?.last_error),
+      draftLastError: draft?.last_error ?? '',
+      canCancelDraft: Boolean(draft && (draft.status === 'pending' || draft.status === 'manual')),
       modes: (['html', 'text', 'headers'] as Mode[]).map((item) => ({
         id: item,
         label: t('read.mode.' + item),
@@ -212,6 +227,10 @@ export function ReadingPane({
         data={data}
         actions={{
           back: () => onBack(),
+          editDraft: () => { if (draft) onEditDraft(draft) },
+          cancelDraft: () => { if (draft) onCancelDraftSend(draft) },
+          sendDraft: () => { if (draft) onSendDraft(draft) },
+          deleteDraft: () => { if (draft) onDeleteDraft(draft) },
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
           delete: () => onDelete(message.folder_role === 'trash'),

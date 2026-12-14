@@ -162,6 +162,9 @@ func buildMessageWithID(fromName, fromAddr string, recipients []string, in SendI
 	header.SetSubject(in.Subject)
 	header.SetDate(time.Now())
 	if messageID != "" {
+		if !strings.HasPrefix(messageID, "<") {
+			messageID = "<" + messageID + ">"
+		}
 		header.Set("Message-Id", messageID)
 	} else if err := header.GenerateMessageID(); err != nil {
 		return nil, fmt.Errorf("core: message-id: %w", err)

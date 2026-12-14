@@ -289,5 +289,17 @@
   "settings.send_delay.now": "Сразу",
   "settings.send_delay.30": "Через 30 секунд",
   "settings.send_delay.60": "Через минуту",
-  "settings.send_delay.120": "Через 2 минуты"
+  "settings.send_delay.120": "Через 2 минуты",
+  "draft.status.pending": "В ожидании",
+  "draft.status.error": "Ошибка",
+  "draft.status.manual": "Ждёт отправки вручную",
+  "draft.status.sent": "Отправлено",
+  "draft.status.saved": "Черновик",
+  "draft.edit": "Редактировать",
+  "draft.cancel_send": "Отменить отправку",
+  "draft.send_now": "Отправить",
+  "draft.delete": "Удалить черновик",
+  "draft.delete_confirm": "Удалить черновик?",
+  "draft.deleted": "Черновик удалён",
+  "draft.edit_attachments": "Черновик с вложениями пока не редактируется"
 }

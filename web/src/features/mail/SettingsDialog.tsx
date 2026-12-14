@@ -738,7 +738,23 @@ export function SettingsDialog({
             {labels.map((label) => (
               <li className="label-settings-row" key={label.id}>
                 <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                <span className="label-settings-name">{labelDisplayName(label, t)}</span>
+                {label.system_key ? (
+                  <input
+                    className="account-name-input label-name-input"
+                    defaultValue={label.name}
+                    placeholder={labelDisplayName(label, t)}
+                    aria-label={t('labels.name')}
+                    onBlur={(event) => {
+                      const name = event.target.value.trim()
+                      if (name === label.name) return
+                      api.updateLabel(label.id, { name })
+                        .then(() => onLabelsChanged())
+                        .catch(() => onMessage(t('common.error')))
+                    }}
+                  />
+                ) : (
+                  <span className="label-settings-name">{labelDisplayName(label, t)}</span>
+                )}
                 <code className="label-settings-key">{label.keyword}</code>
                 <select
                   value={label.color}

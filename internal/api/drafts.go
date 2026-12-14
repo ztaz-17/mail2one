@@ -52,6 +52,16 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// handleDraftContent отдаёт черновик с текстом.
+func (s *Server) handleDraftContent(w http.ResponseWriter, r *http.Request) error {
+	content, err := s.core.GetDraftContent(r.Context(), r.PathValue("id"))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, content)
+	return nil
+}
+
 // handleDrafts отдаёт локальные черновики.
 func (s *Server) handleDrafts(w http.ResponseWriter, r *http.Request) error {
 	list, err := s.core.ListDrafts(r.Context())

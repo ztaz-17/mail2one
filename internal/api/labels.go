@@ -37,7 +37,8 @@ func (s *Server) handleCreateLabel(w http.ResponseWriter, r *http.Request) error
 }
 
 type labelColorRequest struct {
-	Color string `json:"color"`
+	Color string  `json:"color"`
+	Name  *string `json:"name"`
 }
 
 // handleUpdateLabelColor меняет цвет метки.
@@ -50,8 +51,15 @@ func (s *Server) handleUpdateLabelColor(w http.ResponseWriter, r *http.Request) 
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	if err := s.core.UpdateLabelColor(r.Context(), id, req.Color); err != nil {
-		return err
+	if req.Name != nil {
+		if err := s.core.UpdateLabelName(r.Context(), id, *req.Name); err != nil {
+			return err
+		}
+	}
+	if req.Color != "" {
+		if err := s.core.UpdateLabelColor(r.Context(), id, req.Color); err != nil {
+			return err
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil

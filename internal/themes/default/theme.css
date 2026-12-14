@@ -3534,3 +3534,39 @@ svg {
     flex-direction: column;
   }
 }
+
+/* Черновик в панели чтения */
+.reading-draft {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm) 0;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-subtle);
+}
+
+.reading-draft-status {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+}
+
+.reading-draft-error {
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-draft .ghost-button {
+  min-height: 26px;
+  font-size: var(--font-size-xs);
+}
+
+.label-name-input {
+  width: 160px;
+}

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"mail2one/internal/messages"
 	"mail2one/internal/store"
 )
 
@@ -26,6 +27,13 @@ type DraftView struct {
 	Status      string `json:"status,omitempty"`
 	Attempts    int    `json:"attempts"`
 	LastError   string `json:"last_error,omitempty"`
+}
+
+// DraftContent черновик с текстом для редактирования.
+type DraftContent struct {
+	DraftView
+	Text           string `json:"text"`
+	HasAttachments bool   `json:"has_attachments"`
 }
 
 // ErrDraftNotFound черновик не найден.
@@ -95,6 +103,27 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 		return DraftView{}, err
 	}
 	return s.draftView(ctx, messageID)
+}
+
+// GetDraftContent отдаёт черновик с текстом для редактирования.
+func (s *Service) GetDraftContent(ctx context.Context, messageID string) (DraftContent, error) {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return DraftContent{}, ErrDraftNotFound
+		}
+		return DraftContent{}, err
+	}
+	view, err := s.draftView(ctx, messageID)
+	if err != nil {
+		return DraftContent{}, err
+	}
+	content := DraftContent{DraftView: view}
+	if parsed, perr := messages.Parse(draft.Raw); perr == nil {
+		content.Text = parsed.Text
+		content.HasAttachments = len(parsed.Attachments) > 0
+	}
+	return content, nil
 }
 
 // ListDrafts отдаёт локальные черновики.
@@ -366,9 +395,9 @@ func draftAddresses(in DraftInput) (string, string, []string, error) {
 func generateMessageID() string {
 	buf := make([]byte, 12)
 	if _, err := rand.Read(buf); err != nil {
-		return fmt.Sprintf("<%d@mail2one>", time.Now().UnixNano())
+		return fmt.Sprintf("%d@mail2one", time.Now().UnixNano())
 	}
-	return "<" + hex.EncodeToString(buf) + "@mail2one>"
+	return hex.EncodeToString(buf) + "@mail2one"
 }
 
 func (s *Service) folderByRole(ctx context.Context, accountID int64, role string) (store.Folder, error) {

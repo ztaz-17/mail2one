@@ -150,6 +150,12 @@ export interface Contact {
   count: number
 }
 
+export interface MailTemplate {
+  id: string
+  title: string
+  body: string
+}
+
 export interface Signature {
   id: string
   title: string
@@ -259,6 +265,9 @@ export const api = {
   settings: () => request<Settings>('/settings'),
   contacts: (query: string, limit = 8) =>
     request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
+  templates: () => request<{ templates: MailTemplate[] }>('/templates'),
+  saveTemplates: (templates: MailTemplate[]) =>
+    request<{ templates: MailTemplate[] }>('/templates', { method: 'PUT', body: JSON.stringify({ templates }) }),
   signatures: () => request<{ signatures: Signature[] }>('/signatures'),
   saveSignatures: (signatures: Signature[]) =>
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),

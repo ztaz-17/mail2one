@@ -331,5 +331,20 @@
   "read.unsubscribe": "Unsubscribe",
   "read.thread": "Conversation",
   "read.show_quote": "Show quoted text",
-  "read.hide_quote": "Hide quoted text"
+  "read.hide_quote": "Hide quoted text",
+  "templates.title": "Message templates",
+  "templates.hint": "Ready texts for frequent messages. In the composer a template is inserted into the message text.",
+  "templates.name": "Name",
+  "templates.body": "Template text",
+  "templates.add": "Add template",
+  "templates.save": "Save templates",
+  "templates.empty": "No templates yet",
+  "templates.saved": "Templates saved",
+  "compose.template": "Template",
+  "compose.no_template": "No template",
+  "settings.idle_lock": "Auto-lock",
+  "settings.idle_lock.5": "After 5 minutes",
+  "settings.idle_lock.15": "After 15 minutes",
+  "settings.idle_lock.30": "After 30 minutes",
+  "settings.idle_lock.60": "After an hour"
 }

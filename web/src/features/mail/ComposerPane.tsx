@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Contact, Draft, Signature } from '../../lib/api'
+import type { Account, Contact, Draft, MailTemplate, Signature } from '../../lib/api'
 import { readSendDelay } from '../../lib/preferences'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -45,6 +45,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [sendLater, setSendLater] = useState('')
   const [signatures, setSignatures] = useState<Signature[]>([])
   const [suggestions, setSuggestions] = useState<Contact[]>([])
+  const [mailTemplates, setMailTemplates] = useState<MailTemplate[]>([])
   const [signatureID, setSignatureID] = useState('')
   const signatureAppliedRef = useRef(false)
   const appliedSignatureRef = useRef('')
@@ -103,6 +104,12 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   useEffect(() => {
     let alive = true
     api
+      .templates()
+      .then((data) => {
+        if (alive) setMailTemplates(data.templates)
+      })
+      .catch(() => undefined)
+    api
       .signatures()
       .then((data) => {
         if (!alive) return
@@ -154,6 +161,13 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     const formatted = contact.name ? contact.name + ' <' + contact.address + '>' : contact.address
     setTo(prefix ? prefix + ', ' + formatted : formatted)
     setSuggestions([])
+    markDirty()
+  }
+
+  const applyTemplate = (id: string) => {
+    const chosen = mailTemplates.find((item) => item.id === id)
+    if (!chosen) return
+    setText((current) => (current ? current + '\n\n' + chosen.body : chosen.body))
     markDirty()
   }
 
@@ -255,6 +269,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       minDateTime: new Date(Date.now() + 60_000).toISOString().slice(0, 16),
       hasSuggestions: suggestions.length > 0,
       suggestions: suggestions.map((item) => ({ address: item.address, name: item.name })),
+      hasTemplates: mailTemplates.length > 0,
+      templateOptions: mailTemplates.map((item) => ({ id: item.id, title: item.title })),
       hasSignatures: signatures.length > 0,
       signatureOptions: signatures.map((sig) => ({
         id: sig.id,
@@ -281,7 +297,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
       text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
       sendLater: { value: sendLater, onChange: setSendLater },
-      signatureID: { value: signatureID, onChange: (value: string) => applySignature(value) }
+      signatureID: { value: signatureID, onChange: (value: string) => applySignature(value) },
+      templateID: { value: '', onChange: (value: string) => applyTemplate(value) }
     }
     return (
       <ThemeTemplate
@@ -370,6 +387,17 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
               <option value="">{t('compose.no_signature')}</option>
               {signatures.map((sig) => (
                 <option key={sig.id} value={sig.id}>{sig.title || sig.body.split('\n')[0] || t('signatures.untitled')}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {mailTemplates.length > 0 ? (
+          <label className="field">
+            <span>{t('compose.template')}</span>
+            <select value="" onChange={(event) => { applyTemplate(event.target.value); event.target.value = '' }}>
+              <option value="">{t('compose.no_template')}</option>
+              {mailTemplates.map((item) => (
+                <option key={item.id} value={item.id}>{item.title}</option>
               ))}
             </select>
           </label>

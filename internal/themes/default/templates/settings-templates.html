@@ -1,0 +1,28 @@
+<section class="dialog-section" data-section="templates">
+  <h3 data-i18n="templates.title"></h3>
+  <p class="dialog-hint" data-i18n="templates.hint"></p>
+  <p class="dialog-hint" data-if="templatesEmpty" data-i18n="templates.empty"></p>
+  <div class="signature-list">
+    <div data-repeat="templates">
+      <div class="signature-row">
+        <div class="signature-row-head">
+          <label class="field">
+            <span data-i18n="templates.name"></span>
+            <input data-value-field="title" data-input-action="changeTemplateTitle" data-action-arg-field="id" />
+          </label>
+          <button type="button" class="icon-button" data-action="removeTemplate" data-action-arg-field="id" title="Удалить">
+            <span data-icon="trash" data-icon-size="15"></span>
+          </button>
+        </div>
+        <label class="field">
+          <span data-i18n="templates.body"></span>
+          <textarea rows="4" data-value-field="body" data-input-action="changeTemplateBody" data-action-arg-field="id"></textarea>
+        </label>
+      </div>
+    </div>
+  </div>
+  <div class="rule-inline">
+    <button type="button" class="ghost-button" data-action="addTemplate" data-i18n="templates.add"></button>
+    <button type="button" class="primary-button" data-action="saveTemplates" data-disabled-if="templateBusy" data-field="templateSaveLabel"></button>
+  </div>
+</section>

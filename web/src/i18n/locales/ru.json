@@ -331,5 +331,20 @@
   "read.unsubscribe": "Отписаться",
   "read.thread": "Переписка",
   "read.show_quote": "Показать цитату",
-  "read.hide_quote": "Скрыть цитату"
+  "read.hide_quote": "Скрыть цитату",
+  "templates.title": "Шаблоны писем",
+  "templates.hint": "Готовые тексты для частых писем. В композере шаблон вставляется в текст письма.",
+  "templates.name": "Название",
+  "templates.body": "Текст шаблона",
+  "templates.add": "Добавить шаблон",
+  "templates.save": "Сохранить шаблоны",
+  "templates.empty": "Шаблонов пока нет",
+  "templates.saved": "Шаблоны сохранены",
+  "compose.template": "Шаблон",
+  "compose.no_template": "Без шаблона",
+  "settings.idle_lock": "Автоблокировка",
+  "settings.idle_lock.5": "Через 5 минут",
+  "settings.idle_lock.15": "Через 15 минут",
+  "settings.idle_lock.30": "Через 30 минут",
+  "settings.idle_lock.60": "Через час"
 }

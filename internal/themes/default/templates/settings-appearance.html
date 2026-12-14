@@ -10,6 +10,15 @@
     </select>
   </div>
   <div class="settings-row">
+    <span class="settings-label" data-i18n="settings.idle_lock"></span>
+    <select data-model="idleLock" aria-label="Автоблокировка">
+      <option value="5" data-i18n="settings.idle_lock.5"></option>
+      <option value="15" data-i18n="settings.idle_lock.15"></option>
+      <option value="30" data-i18n="settings.idle_lock.30"></option>
+      <option value="60" data-i18n="settings.idle_lock.60"></option>
+    </select>
+  </div>
+  <div class="settings-row">
     <span class="settings-label" data-i18n="settings.page_size"></span>
     <select data-model="pageSize" aria-label="Писем на страницу">
       <option data-repeat="pageSizes" data-attr-value="value" data-field="value"></option>

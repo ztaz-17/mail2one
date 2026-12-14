@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { api, setCSRFToken } from '../lib/api'
+import { readIdleLockMinutes } from '../lib/preferences'
 
 interface AuthValue {
   ready: boolean
@@ -54,6 +55,39 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setAuthenticated(false)
     }
   }, [])
+
+  useEffect(() => {
+    if (!authenticated) return
+    let timer: number | null = null
+    const schedule = () => {
+      if (timer !== null) window.clearTimeout(timer)
+      const minutes = readIdleLockMinutes()
+      if (!Number.isFinite(minutes) || minutes <= 0) {
+        timer = null
+        return
+      }
+      timer = window.setTimeout(() => {
+        void logout()
+      }, minutes * 60_000)
+    }
+    const activity = () => schedule()
+    schedule()
+    const events: Array<[string, AddEventListenerOptions]> = [
+      ['mousemove', { passive: true }],
+      ['mousedown', { passive: true }],
+      ['keydown', { passive: true }],
+      ['touchstart', { passive: true }],
+      ['wheel', { passive: true }],
+      ['scroll', { capture: true, passive: true }]
+    ]
+    for (const [name, options] of events) window.addEventListener(name, activity, options)
+    window.addEventListener('mail2one:idle-lock', schedule)
+    return () => {
+      if (timer !== null) window.clearTimeout(timer)
+      for (const [name, options] of events) window.removeEventListener(name, activity, options)
+      window.removeEventListener('mail2one:idle-lock', schedule)
+    }
+  }, [authenticated, logout])
 
   const value = useMemo(
     () => ({ ready, authenticated, login, logout }),

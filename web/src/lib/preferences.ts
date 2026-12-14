@@ -24,3 +24,19 @@ export function readSendDelay(): number {
 export function saveSendDelay(seconds: number): void {
   localStorage.setItem(SEND_DELAY_KEY, String(Math.max(0, Math.floor(seconds))))
 }
+
+
+const IDLE_LOCK_KEY = 'mail2one.idleLockMinutes'
+export const IDLE_LOCK_OPTIONS = [5, 15, 30, 60]
+
+export function readIdleLockMinutes(): number {
+  const raw = localStorage.getItem(IDLE_LOCK_KEY)
+  if (raw === null) return 15
+  const saved = Number(raw)
+  return Number.isFinite(saved) && saved > 0 ? saved : 15
+}
+
+export function saveIdleLockMinutes(minutes: number): void {
+  localStorage.setItem(IDLE_LOCK_KEY, String(minutes))
+  window.dispatchEvent(new Event('mail2one:idle-lock'))
+}

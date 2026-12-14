@@ -43,6 +43,13 @@
       <span data-i18n="compose.body"></span>
       <textarea rows="12" data-model="text"></textarea>
     </label>
+    <label class="field" data-if="hasTemplates">
+      <span data-i18n="compose.template"></span>
+      <select data-model="templateID">
+        <option value="" data-i18n="compose.no_template"></option>
+        <option data-repeat="templateOptions" data-attr-value="id" data-field="title"></option>
+      </select>
+    </label>
     <label class="field" data-if="hasSignatures">
       <span data-i18n="compose.signature"></span>
       <select data-model="signatureID">

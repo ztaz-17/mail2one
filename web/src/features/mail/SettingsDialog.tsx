@@ -7,8 +7,8 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Folder, Label, Settings, Signature, VirtualFolder } from '../../lib/api'
-import { readPageSize, readSendDelay, savePageSize, saveSendDelay } from '../../lib/preferences'
+import type { Account, Folder, Label, MailTemplate, Settings, Signature, VirtualFolder } from '../../lib/api'
+import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
 
 
 interface SettingsDialogProps {
@@ -65,6 +65,8 @@ export function SettingsDialog({
   const [busy, setBusy] = useState(false)
   const [signatures, setSignatures] = useState<Signature[]>([])
   const [signatureBusy, setSignatureBusy] = useState(false)
+  const [mailTemplates, setMailTemplates] = useState<MailTemplate[]>([])
+  const [templateBusy, setTemplateBusy] = useState(false)
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -82,6 +84,7 @@ export function SettingsDialog({
   const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sendDelay, setSendDelay] = useState(readSendDelay)
+  const [idleLock, setIdleLock] = useState(readIdleLockMinutes)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
@@ -361,6 +364,12 @@ export function SettingsDialog({
         if (alive) setSignatures(data.signatures)
       })
       .catch(() => undefined)
+    api
+      .templates()
+      .then((data) => {
+        if (alive) setMailTemplates(data.templates)
+      })
+      .catch(() => undefined)
     return () => {
       alive = false
     }
@@ -386,6 +395,31 @@ export function SettingsDialog({
 
   const removeSignature = (id: string) => {
     setSignatures((prev) => prev.filter((sig) => sig.id !== id))
+  }
+
+  const updateTemplate = (id: string, patch: Partial<MailTemplate>) => {
+    setMailTemplates((prev) => prev.map((item) => (item.id === id ? { ...item, ...patch } : item)))
+  }
+
+  const addTemplate = () => {
+    setMailTemplates((prev) => [...prev, { id: 'new-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: '', body: '' }])
+  }
+
+  const removeTemplate = (id: string) => {
+    setMailTemplates((prev) => prev.filter((item) => item.id !== id))
+  }
+
+  const persistTemplates = async () => {
+    setTemplateBusy(true)
+    try {
+      const result = await api.saveTemplates(mailTemplates)
+      setMailTemplates(result.templates)
+      onMessage(t('templates.saved'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setTemplateBusy(false)
+    }
   }
 
   const persistSignatures = async () => {
@@ -434,6 +468,7 @@ export function SettingsDialog({
       data={{ pageSizes: [25, 50, 100, 200] }}
       models={{
         sendDelay: { value: String(sendDelay), onChange: (value: string) => { const next = Number(value); setSendDelay(next); saveSendDelay(next) } },
+        idleLock: { value: String(idleLock), onChange: (value: string) => { const next = Number(value); setIdleLock(next); saveIdleLockMinutes(next) } },
         pageSize: { value: String(pageSize), onChange: (value: string) => changePageSize(Number(value)) },
         language: { value: locale, onChange: (value: string) => setLocale(value === 'en' ? 'en' : 'ru') }
       }}
@@ -456,6 +491,22 @@ export function SettingsDialog({
               <option value={30}>{t('settings.send_delay.30')}</option>
               <option value={60}>{t('settings.send_delay.60')}</option>
               <option value={120}>{t('settings.send_delay.120')}</option>
+            </select>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('settings.idle_lock')}</span>
+            <select
+              value={idleLock}
+              aria-label={t('settings.idle_lock')}
+              onChange={(event) => {
+                const next = Number(event.target.value)
+                setIdleLock(next)
+                saveIdleLockMinutes(next)
+              }}
+            >
+              {[5, 15, 30, 60].map((minutes) => (
+                <option key={minutes} value={minutes}>{t('settings.idle_lock.' + minutes)}</option>
+              ))}
             </select>
           </div>
           <div className="settings-row">
@@ -1238,6 +1289,47 @@ export function SettingsDialog({
     </section>
   )
 
+  const templatesSection = templates['settings-templates'] ? (
+    <ThemeTemplate
+      html={templates['settings-templates']}
+      t={t}
+      data={{
+        templates: mailTemplates.map((item) => ({ id: item.id, title: item.title, body: item.body })),
+        templatesEmpty: mailTemplates.length === 0,
+        templateBusy,
+        templateSaveLabel: templateBusy ? t('common.loading') : t('templates.save')
+      }}
+      actions={{
+        addTemplate: () => addTemplate(),
+        removeTemplate: (_event, id) => removeTemplate(id),
+        saveTemplates: () => void persistTemplates(),
+        changeTemplateTitle: (event, id) => updateTemplate(id, { title: (event.target as HTMLInputElement).value }),
+        changeTemplateBody: (event, id) => updateTemplate(id, { body: (event.target as HTMLTextAreaElement).value })
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="templates">
+      <h3>{t('templates.title')}</h3>
+      <p className="dialog-hint">{t('templates.hint')}</p>
+      {mailTemplates.length === 0 ? <p className="dialog-hint">{t('templates.empty')}</p> : null}
+      {mailTemplates.map((item) => (
+        <div className="signature-row" key={item.id}>
+          <div className="signature-row-head">
+            <input value={item.title} onChange={(event) => updateTemplate(item.id, { title: event.target.value })} placeholder={t('templates.name')} />
+            <button type="button" className="icon-button" onClick={() => removeTemplate(item.id)} aria-label={t('actions.remove')}><Icon name="trash" size={15} /></button>
+          </div>
+          <textarea rows={4} value={item.body} onChange={(event) => updateTemplate(item.id, { body: event.target.value })} placeholder={t('templates.body')} />
+        </div>
+      ))}
+      <div className="rule-inline">
+        <button type="button" className="ghost-button" onClick={() => addTemplate()}>{t('templates.add')}</button>
+        <button type="button" className="primary-button" disabled={templateBusy} onClick={() => void persistTemplates()}>
+          {templateBusy ? t('common.loading') : t('templates.save')}
+        </button>
+      </div>
+    </section>
+  )
+
   const sectionsContent = (
     <>
 {appearanceSection}
@@ -1250,6 +1342,8 @@ export function SettingsDialog({
 {accountsSection}
 
 {signaturesSection}
+
+{templatesSection}
 
 {labelsSection}
 
@@ -1275,6 +1369,7 @@ export function SettingsDialog({
               ['password', 'settings.password'],
               ['accounts', 'settings.account'],
               ['signatures', 'signatures.title'],
+              ['templates', 'templates.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],
@@ -1324,6 +1419,7 @@ export function SettingsDialog({
               ['password', 'settings.password'],
               ['accounts', 'settings.account'],
               ['signatures', 'signatures.title'],
+              ['templates', 'templates.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
               ['storage', 'settings.storage'],

@@ -325,5 +325,8 @@
   "signatures.untitled": "Подпись",
   "signatures.all_accounts": "Любой ящик",
   "compose.signature": "Подпись",
-  "compose.no_signature": "Без подписи"
+  "compose.no_signature": "Без подписи",
+  "read.download_eml": "Скачать .eml",
+  "read.download_all": "Скачать все вложения",
+  "read.unsubscribe": "Отписаться"
 }

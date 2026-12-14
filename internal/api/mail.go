@@ -148,3 +148,39 @@ func parseInt64(s string) (int64, error) {
 	}
 	return strconv.ParseInt(s, 10, 64)
 }
+
+// handleMessageRaw отдаёт исходное письмо в формате .eml.
+func (s *Server) handleMessageRaw(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	raw, err := s.core.MessageRaw(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "message/rfc822")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fmt.Sprintf("message-%d.eml", id)}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(raw)
+	return nil
+}
+
+// handleMessageAttachmentsZip отдаёт все вложения письма одним архивом.
+func (s *Server) handleMessageAttachmentsZip(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	data, err := s.core.MessageAttachmentsZip(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": fmt.Sprintf("attachments-%d.zip", id)}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "private, no-store")
+	_, _ = w.Write(data)
+	return nil
+}

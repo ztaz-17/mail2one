@@ -325,5 +325,8 @@
   "signatures.untitled": "Signature",
   "signatures.all_accounts": "Any account",
   "compose.signature": "Signature",
-  "compose.no_signature": "No signature"
+  "compose.no_signature": "No signature",
+  "read.download_eml": "Download .eml",
+  "read.download_all": "Download all attachments",
+  "read.unsubscribe": "Unsubscribe"
 }

@@ -3717,3 +3717,18 @@ html[data-layout='12+3'] .reading-back {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Скачивание всех вложений */
+.attachment-grid-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.attachment-all {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  text-decoration: none;
+}

@@ -562,6 +562,26 @@ export function MailPage() {
   }, [])
 
 
+  const openUnsubscribe = (message: MessageFull, url: string, mailto: string) => {
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    if (!mailto) return
+    const account = accounts.find((item) => item.id === message.account_id) ?? accounts[0]
+    if (!account) return
+    setComposerInitial({
+      message_id: '',
+      account_id: account.id,
+      from_name: account.name || account.email,
+      from_addr: account.email,
+      to: mailto,
+      subject: 'unsubscribe',
+      text: ''
+    })
+    setComposeOpen(true)
+  }
+
   const openReply = (message: MessageFull, mode: 'reply' | 'replyAll' | 'forward') => {
     const account = accounts.find((item) => item.id === message.account_id) ?? accounts[0]
     if (!account) return
@@ -764,6 +784,7 @@ export function MailPage() {
             onReply={(message) => openReply(message, 'reply')}
             onReplyAll={(message) => openReply(message, 'replyAll')}
             onForward={(message) => openReply(message, 'forward')}
+            onUnsubscribe={(message, url, mailto) => openUnsubscribe(message, url, mailto)}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

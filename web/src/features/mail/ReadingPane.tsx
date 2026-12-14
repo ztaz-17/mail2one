@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName } from '../../lib/labels'
-import { absoluteURL } from '../../lib/api'
+import { absoluteURL, api } from '../../lib/api'
 import type { Draft, Folder, Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
@@ -15,6 +15,18 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB'
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
+function unsubscribeLinks(message: MessageFull): { url: string; mailto: string } {
+  const header = message.headers.find((item) => item.name.toLowerCase() === 'list-unsubscribe')?.value ?? ''
+  let url = ''
+  let mailto = ''
+  for (const match of header.matchAll(/<([^>]+)>/g)) {
+    const link = match[1].trim()
+    if (/^https?:\/\//i.test(link) && !url) url = link
+    else if (/^mailto:/i.test(link) && !mailto) mailto = link.replace(/^mailto:/i, '')
+  }
+  return { url, mailto }
 }
 
 function initialsOf(name: string): string {
@@ -43,6 +55,7 @@ interface ReadingPaneProps {
   onReply: (message: MessageFull) => void
   onReplyAll: (message: MessageFull) => void
   onForward: (message: MessageFull) => void
+  onUnsubscribe: (message: MessageFull, url: string, mailto: string) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -65,6 +78,7 @@ export function ReadingPane({
   onReply,
   onReplyAll,
   onForward,
+  onUnsubscribe,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -172,7 +186,14 @@ export function ReadingPane({
       </>
     )
     const attachmentCards = (
-      <div className="attachment-grid">
+      <div className="attachment-grid-wrap">
+        {message.attachments.length > 0 ? (
+          <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
+            <Icon name="download" size={14} />
+            {t('read.download_all')}
+          </a>
+        ) : null}
+        <div className="attachment-grid">
         {message.attachments.map((attachment) => (
           <a
             key={attachment.index}
@@ -192,6 +213,7 @@ export function ReadingPane({
             <Icon name="download" size={15} className="attachment-card-dl" />
           </a>
         ))}
+        </div>
       </div>
     )
     const recipients = message.to
@@ -216,6 +238,8 @@ export function ReadingPane({
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
       canReply: true,
+      emlURL: absoluteURL(api.messageRawURL(message.id)),
+      canUnsubscribe: Boolean(unsubscribeLinks(message).url || unsubscribeLinks(message).mailto),
       isDraft: Boolean(draft),
       draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
       draftError: Boolean(draft?.last_error),
@@ -237,6 +261,10 @@ export function ReadingPane({
           reply: () => onReply(message),
           replyAll: () => onReplyAll(message),
           forward: () => onForward(message),
+          unsubscribe: () => {
+            const links = unsubscribeLinks(message)
+            onUnsubscribe(message, links.url, links.mailto)
+          },
           editDraft: () => { if (draft) onEditDraft(draft) },
           cancelDraft: () => { if (draft) onCancelDraftSend(draft) },
           sendDraft: () => { if (draft) onSendDraft(draft) },
@@ -263,6 +291,19 @@ export function ReadingPane({
           <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
           <button type="button" className="ghost-button" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
           <button type="button" className="ghost-button" onClick={() => onForward(message)}>{t('read.forward')}</button>
+          <a className="ghost-button" href={absoluteURL(api.messageRawURL(message.id))}>{t('read.download_eml')}</a>
+          {unsubscribeLinks(message).url || unsubscribeLinks(message).mailto ? (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => {
+                const links = unsubscribeLinks(message)
+                onUnsubscribe(message, links.url, links.mailto)
+              }}
+            >
+              {t('read.unsubscribe')}
+            </button>
+          ) : null}
         </div>
         <div className="reading-sender">
           <span className="reading-avatar" aria-hidden="true">
@@ -442,6 +483,12 @@ export function ReadingPane({
             <Icon name="paperclip" size={14} />
             {t('read.attachments')}
           </span>
+          {message.attachments.length > 0 ? (
+            <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
+              <Icon name="download" size={14} />
+              {t('read.download_all')}
+            </a>
+          ) : null}
           <div className="attachment-grid">
             {message.attachments.map((attachment) => (
               <a

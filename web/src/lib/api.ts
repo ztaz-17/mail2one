@@ -293,6 +293,8 @@ export const api = {
       `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`
     ),
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
+  messageRawURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/raw`,
+  messageAttachmentsURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/attachments.zip`,
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
   search: (query: string, limit = 50, folderID = 0) =>

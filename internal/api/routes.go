@@ -44,6 +44,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/messages", s.authRequired(s.wrap(s.handleMessages)))
 	mux.HandleFunc("POST /api/v1/messages/bulk", s.authRequired(s.wrap(s.handleBulkMessageAction)))
 	mux.HandleFunc("GET /api/v1/messages/{id}", s.authRequired(s.wrap(s.handleMessage)))
+	mux.HandleFunc("GET /api/v1/messages/{id}/raw", s.authRequired(s.wrap(s.handleMessageRaw)))
+	mux.HandleFunc("GET /api/v1/messages/{id}/attachments.zip", s.authRequired(s.wrap(s.handleMessageAttachmentsZip)))
 	mux.HandleFunc("GET /api/v1/messages/{id}/attachments/{index}", s.authRequired(s.wrap(s.handleAttachment)))
 	mux.HandleFunc("GET /api/v1/messages/{id}/cid/{cid}", s.authRequired(s.wrap(s.handleCID)))
 	mux.HandleFunc("POST /api/v1/sync", s.authRequired(s.wrap(s.handleSync)))

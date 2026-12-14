@@ -1,10 +1,13 @@
 package core
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"path"
 	"strings"
 	"time"
 
@@ -279,4 +282,53 @@ func (s *Service) CIDAttachment(ctx context.Context, messageID int64, cid string
 		}
 	}
 	return messages.Attachment{}, ErrNotFound
+}
+
+// MessageRaw отдаёт исходное письмо целиком для .eml.
+func (s *Service) MessageRaw(ctx context.Context, id int64) ([]byte, error) {
+	raw, err := s.st.GetBody(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return raw, nil
+}
+
+// MessageAttachmentsZip упаковывает все вложения письма в ZIP.
+func (s *Service) MessageAttachmentsZip(ctx context.Context, id int64) ([]byte, error) {
+	raw, err := s.MessageRaw(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := messages.Parse(raw)
+	if err != nil {
+		return nil, fmt.Errorf("core: разбор вложения: %w", err)
+	}
+	var buf bytes.Buffer
+	writer := zip.NewWriter(&buf)
+	used := make(map[string]bool)
+	for index, attachment := range parsed.Attachments {
+		name := strings.TrimSpace(path.Base(strings.ReplaceAll(attachment.Filename, "\\", "/")))
+		if name == "" || name == "." || name == "/" {
+			name = fmt.Sprintf("attachment-%d", index+1)
+		}
+		base := name
+		for n := 2; used[name]; n++ {
+			name = fmt.Sprintf("%s-%d", base, n)
+		}
+		used[name] = true
+		entry, err := writer.Create(name)
+		if err != nil {
+			return nil, fmt.Errorf("core: архив вложений: %w", err)
+		}
+		if _, err := entry.Write(attachment.Data); err != nil {
+			return nil, fmt.Errorf("core: архив вложений: %w", err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("core: архив вложений: %w", err)
+	}
+	return buf.Bytes(), nil
 }

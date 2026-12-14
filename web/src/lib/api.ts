@@ -144,6 +144,15 @@ export interface Settings {
   db_size: number
 }
 
+export interface Signature {
+  id: string
+  title: string
+  body: string
+  account_id?: number
+  address?: string
+  default: boolean
+}
+
 export interface Draft {
   message_id: string
   account_id: number
@@ -242,6 +251,9 @@ export const api = {
       body: JSON.stringify({ current, next })
     }),
   settings: () => request<Settings>('/settings'),
+  signatures: () => request<{ signatures: Signature[] }>('/signatures'),
+  saveSignatures: (signatures: Signature[]) =>
+    request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
   addAccount: (payload: Record<string, unknown>) =>
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(payload) }),

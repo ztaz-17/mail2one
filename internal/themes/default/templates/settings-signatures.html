@@ -1,0 +1,45 @@
+<section class="dialog-section" data-section="signatures">
+  <h3 data-i18n="signatures.title"></h3>
+  <p class="dialog-hint" data-i18n="signatures.hint"></p>
+  <p class="dialog-hint" data-if="signaturesEmpty" data-i18n="signatures.empty"></p>
+  <div class="signature-list">
+    <div data-repeat="signatures">
+      <div class="signature-row">
+        <div class="signature-row-head">
+          <label class="field">
+            <span data-i18n="signatures.name"></span>
+            <input data-value-field="title" data-input-action="changeSignatureTitle" data-action-arg-field="id" />
+          </label>
+          <button type="button" class="icon-button" data-action="removeSignature" data-action-arg-field="id" title="Удалить">
+            <span data-icon="trash" data-icon-size="15"></span>
+          </button>
+        </div>
+        <label class="field">
+          <span data-i18n="signatures.body"></span>
+          <textarea rows="3" data-value-field="body" data-input-action="changeSignatureBody" data-action-arg-field="id"></textarea>
+        </label>
+        <div class="signature-row-meta">
+          <label class="field">
+            <span data-i18n="signatures.account"></span>
+            <select data-value-field="accountID" data-change-action="changeSignatureAccount" data-action-arg-field="id">
+              <option value="0" data-i18n="signatures.all_accounts"></option>
+              <option data-repeat="accountsForSignature" data-attr-value="id" data-field="email"></option>
+            </select>
+          </label>
+          <label class="field">
+            <span data-i18n="signatures.address"></span>
+            <input data-value-field="address" data-input-action="changeSignatureAddress" data-action-arg-field="id" />
+          </label>
+          <label class="check-row">
+            <input type="checkbox" data-checked-field="isDefault" data-change-action="toggleSignatureDefault" data-action-arg-field="id" />
+            <span data-i18n="signatures.default"></span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="rule-inline">
+    <button type="button" class="ghost-button" data-action="addSignature" data-i18n="signatures.add"></button>
+    <button type="button" class="primary-button" data-action="saveSignatures" data-disabled-if="signatureBusy" data-field="signatureSaveLabel"></button>
+  </div>
+</section>

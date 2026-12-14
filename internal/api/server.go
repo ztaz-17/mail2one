@@ -139,6 +139,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "draft.not_found", "черновик не найден")
 	case errors.Is(err, core.ErrSystemLabel):
 		writeError(w, http.StatusBadRequest, "label.system", "системную метку удалить нельзя")
+	case errors.Is(err, core.ErrInvalidSignature):
+		writeError(w, http.StatusBadRequest, "signature.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidFrom):
 		writeError(w, http.StatusBadRequest, "send.invalid_from", err.Error())
 	case errors.Is(err, core.ErrAccountExists):

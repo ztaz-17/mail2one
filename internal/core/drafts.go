@@ -396,9 +396,12 @@ func draftAddresses(in DraftInput) (string, string, []string, error) {
 	if err != nil {
 		return "", "", nil, fmt.Errorf("%w: %v", ErrInvalidFrom, err)
 	}
-	recipients, err := parseRecipients(in.To)
-	if err != nil {
-		return "", "", nil, err
+	var recipients []string
+	if strings.TrimSpace(in.To) != "" {
+		recipients, err = parseRecipients(in.To)
+		if err != nil {
+			return "", "", nil, err
+		}
 	}
 	return fromName, parsed.Address, recipients, nil
 }

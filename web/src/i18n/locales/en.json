@@ -310,5 +310,20 @@
   "compose.forward_from": "From",
   "compose.forward_to": "To",
   "compose.forward_date": "Date",
-  "compose.forward_subject": "Subject"
+  "compose.forward_subject": "Subject",
+  "signatures.title": "Signatures",
+  "signatures.hint": "Plain text signatures. You can bind one to an account or address and mark it as default.",
+  "signatures.name": "Name",
+  "signatures.body": "Signature text",
+  "signatures.account": "Account",
+  "signatures.address": "Sender address",
+  "signatures.default": "Default",
+  "signatures.add": "Add signature",
+  "signatures.save": "Save signatures",
+  "signatures.empty": "No signatures yet",
+  "signatures.saved": "Signatures saved",
+  "signatures.untitled": "Signature",
+  "signatures.all_accounts": "Any account",
+  "compose.signature": "Signature",
+  "compose.no_signature": "No signature"
 }

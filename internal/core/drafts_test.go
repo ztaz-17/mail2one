@@ -76,6 +76,9 @@ func TestDraftAddresses(t *testing.T) {
 	if len(recipients) != 2 || recipients[0] != "one@example.org" || recipients[1] != "two@example.org" {
 		t.Errorf("получатели разобраны неверно: %v", recipients)
 	}
+	if _, _, recipients, err := draftAddresses(DraftInput{FromAddr: "test@example.org", To: "  "}); err != nil || len(recipients) != 0 {
+		t.Errorf("черновик без получателя должен сохраняться: recipients=%v err=%v", recipients, err)
+	}
 	if _, _, _, err := draftAddresses(DraftInput{FromAddr: ""}); !errors.Is(err, ErrInvalidFrom) {
 		t.Errorf("пустой отправитель должен давать ErrInvalidFrom, получено %v", err)
 	}

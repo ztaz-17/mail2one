@@ -2927,6 +2927,7 @@ svg {
 .settings-content[data-active='theme'] [data-section='theme'],
 .settings-content[data-active='password'] [data-section='password'],
 .settings-content[data-active='accounts'] [data-section='accounts'],
+.settings-content[data-active='signatures'] [data-section='signatures'],
 .settings-content[data-active='labels'] [data-section='labels'],
 .settings-content[data-active='virtual'] [data-section='virtual'],
 .settings-content[data-active='storage'] [data-section='storage'],
@@ -3628,4 +3629,47 @@ html[data-layout='12+3'] .reading-back {
 .reading-reply {
   border-color: var(--color-primary);
   color: var(--color-primary);
+}
+
+/* Подписи в настройках */
+.signature-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+.signature-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-md);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.signature-row-head {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--spacing-sm);
+}
+
+.signature-row-head .field {
+  flex: 1;
+}
+
+.signature-row-meta {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: var(--spacing-sm);
+}
+
+.signature-row-meta .field {
+  flex: 1;
+  min-width: 180px;
+}
+
+.signature-row textarea {
+  resize: vertical;
 }

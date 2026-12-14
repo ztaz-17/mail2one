@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
-import type { Account, Draft } from '../../lib/api'
+import type { Account, Draft, Signature } from '../../lib/api'
 import { readSendDelay } from '../../lib/preferences'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -43,6 +43,10 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [savedAt, setSavedAt] = useState('')
   const [error, setError] = useState('')
   const [sendLater, setSendLater] = useState('')
+  const [signatures, setSignatures] = useState<Signature[]>([])
+  const [signatureID, setSignatureID] = useState('')
+  const signatureAppliedRef = useRef(false)
+  const appliedSignatureRef = useRef('')
   const fileInput = useRef<HTMLInputElement>(null)
   const stateRef = useRef({ accountID, fromName, fromAddr, to, subject, text, files, draftID })
   stateRef.current = { accountID, fromName, fromAddr, to, subject, text, files, draftID }
@@ -93,6 +97,53 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     }, 5000)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    let alive = true
+    api
+      .signatures()
+      .then((data) => {
+        if (!alive) return
+        setSignatures(data.signatures)
+        if (initial?.message_id || signatureAppliedRef.current) return
+        const address = fromAddr.trim().toLowerCase()
+        const matches = data.signatures.filter((sig) => {
+          if (!sig.default) return false
+          if (sig.account_id && sig.account_id !== accountID) return false
+          if (sig.address && sig.address.toLowerCase() !== address) return false
+          return true
+        })
+        const chosen = matches.find((sig) => sig.address) ?? matches.find((sig) => sig.account_id) ?? matches[0]
+        if (!chosen) return
+        signatureAppliedRef.current = true
+        appliedSignatureRef.current = chosen.body
+        setSignatureID(chosen.id)
+        setText((current) => (current ? current + '\n\n' + chosen.body : chosen.body))
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const applySignature = (id: string) => {
+    const chosen = signatures.find((sig) => sig.id === id)
+    const nextBody = chosen?.body ?? ''
+    const previous = appliedSignatureRef.current
+    setSignatureID(id)
+    setText((current) => {
+      let next = current
+      if (previous) {
+        const suffix = '\n\n' + previous
+        if (next.endsWith(suffix)) next = next.slice(0, next.length - suffix.length)
+        else if (next.endsWith(previous)) next = next.slice(0, next.length - previous.length)
+      }
+      if (nextBody) next = next ? next + '\n\n' + nextBody : nextBody
+      return next
+    })
+    appliedSignatureRef.current = nextBody
+    markDirty()
+  }
 
   const close = async () => {
     if (dirtyRef.current) {
@@ -170,7 +221,12 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
           : Math.max(1, Math.round(file.size / 1024)) + ' KB'
       })),
       sendLater,
-      minDateTime: new Date(Date.now() + 60_000).toISOString().slice(0, 16)
+      minDateTime: new Date(Date.now() + 60_000).toISOString().slice(0, 16),
+      hasSignatures: signatures.length > 0,
+      signatureOptions: signatures.map((sig) => ({
+        id: sig.id,
+        title: sig.title || sig.body.split('\n')[0] || t('signatures.untitled')
+      }))
     }
     const models = {
       accountID: {
@@ -191,7 +247,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       to: { value: to, onChange: (value: string) => { setTo(value); markDirty() } },
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
       text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
-      sendLater: { value: sendLater, onChange: setSendLater }
+      sendLater: { value: sendLater, onChange: setSendLater },
+      signatureID: { value: signatureID, onChange: (value: string) => applySignature(value) }
     }
     return (
       <ThemeTemplate
@@ -272,6 +329,17 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
           <span>{t('compose.body')}</span>
           <textarea rows={12} value={text} onChange={(event) => { setText(event.target.value); markDirty() }} />
         </label>
+        {signatures.length > 0 ? (
+          <label className="field">
+            <span>{t('compose.signature')}</span>
+            <select value={signatureID} onChange={(event) => applySignature(event.target.value)}>
+              <option value="">{t('compose.no_signature')}</option>
+              {signatures.map((sig) => (
+                <option key={sig.id} value={sig.id}>{sig.title || sig.body.split('\n')[0] || t('signatures.untitled')}</option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <div className="field">
           <span>{t('compose.files')}</span>
           <div className="file-row">

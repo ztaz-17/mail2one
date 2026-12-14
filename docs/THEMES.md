@@ -64,7 +64,8 @@ id `default`. Установка, включение, опции, скачива
 `message-row`, `reading`, `composer`, `pending-send`, `journal`, `folders`,
 `rules`, `rule-editor`, `settings` и разделы настроек `settings-appearance`,
 `settings-password`, `settings-theme`, `settings-accounts`,
-`settings-labels`, `settings-virtual`, `settings-storage`, `settings-about`.
+`settings-labels`, `settings-virtual`, `settings-storage`, `settings-about`,
+`settings-signatures`.
 
 Если шаблона в теме нет, компонент показывает запасной React-вариант.
 Слоты используются только для вложения шаблонов друг в друга: область

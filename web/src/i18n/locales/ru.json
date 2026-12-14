@@ -310,5 +310,20 @@
   "compose.forward_from": "От",
   "compose.forward_to": "Кому",
   "compose.forward_date": "Дата",
-  "compose.forward_subject": "Тема"
+  "compose.forward_subject": "Тема",
+  "signatures.title": "Подписи",
+  "signatures.hint": "Простые текстовые подписи. Можно привязать к ящику или адресу и выбрать одну по умолчанию.",
+  "signatures.name": "Название",
+  "signatures.body": "Текст подписи",
+  "signatures.account": "Ящик",
+  "signatures.address": "Адрес отправителя",
+  "signatures.default": "По умолчанию",
+  "signatures.add": "Добавить подпись",
+  "signatures.save": "Сохранить подписи",
+  "signatures.empty": "Подписей пока нет",
+  "signatures.saved": "Подписи сохранены",
+  "signatures.untitled": "Подпись",
+  "signatures.all_accounts": "Любой ящик",
+  "compose.signature": "Подпись",
+  "compose.no_signature": "Без подписи"
 }

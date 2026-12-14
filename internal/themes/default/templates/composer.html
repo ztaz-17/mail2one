@@ -35,6 +35,13 @@
       <span data-i18n="compose.body"></span>
       <textarea rows="12" data-model="text"></textarea>
     </label>
+    <label class="field" data-if="hasSignatures">
+      <span data-i18n="compose.signature"></span>
+      <select data-model="signatureID">
+        <option value="" data-i18n="compose.no_signature"></option>
+        <option data-repeat="signatureOptions" data-attr-value="id" data-field="title"></option>
+      </select>
+    </label>
     <div class="field">
       <div class="file-row">
         <span data-i18n="compose.files"></span>

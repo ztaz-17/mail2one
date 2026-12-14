@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Folder } from '../../lib/api'
 
@@ -15,6 +17,7 @@ interface FoldersDialogProps {
 /** Папки ящика: создание и переименование. Удаление папок не делаем. */
 export function FoldersDialog({ account, folders, onClose, onMessage, onChanged }: FoldersDialogProps) {
   const { t } = useI18n()
+  const { templates } = useTheme()
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [editing, setEditing] = useState<number | null>(null)
@@ -76,6 +79,69 @@ export function FoldersDialog({ account, folders, onClose, onMessage, onChanged 
       if (err instanceof ApiError && err.code === 'folder.exists') setError(t('folder.exists'))
       else setError(t('common.error'))
     }
+  }
+
+  if (templates.folders) {
+    return (
+      <ThemeTemplate
+        html={templates.folders}
+        t={t}
+        data={{
+          email: account.email,
+          name,
+          error,
+          createDisabled: busy || !name.trim(),
+          roleOptions: [
+            { optValue: '', label: t('folders.role.none') },
+            { optValue: 'inbox', label: t('folder.inbox') },
+            { optValue: 'sent', label: t('folder.sent') },
+            { optValue: 'drafts', label: t('folder.drafts') },
+            { optValue: 'archive', label: t('folder.archive') },
+            { optValue: 'junk', label: t('folder.junk') },
+            { optValue: 'trash', label: t('folder.trash') }
+          ],
+          folders: ownFolders.map((folder) => ({
+            id: folder.id,
+            name: folder.name,
+            role: folder.role,
+            total: folder.total,
+            editable: !folder.role,
+            icon: folder.role === 'inbox' ? 'inbox' : folder.role === 'trash' ? 'trash' : 'folder'
+          }))
+        }}
+        models={{ name: { value: name, onChange: setName } }}
+        actions={{
+          backdrop: (event) => {
+            if (event.target === event.currentTarget) onClose()
+          },
+          close: () => onClose(),
+          create: (event) => void create(event as React.FormEvent),
+          renameFolder: (event, id) => {
+            const folder = ownFolders.find((item) => item.id === Number(id))
+            const value = (event.target as HTMLInputElement).value.trim()
+            if (!folder || !value || value === folder.name) return
+            api.renameFolder(folder.id, value)
+              .then(() => { onMessage(t('folders.renamed')); onChanged() })
+              .catch((err) => {
+                if (err instanceof ApiError && err.code === 'folder.exists') setError(t('folder.exists'))
+                else setError(t('common.error'))
+              })
+          },
+          changeRole: (event, id) => {
+            const folder = ownFolders.find((item) => item.id === Number(id))
+            if (!folder) return
+            const role = (event.target as HTMLSelectElement).value
+            api.setFolderRole(folder.id, role)
+              .then(() => { onMessage(t('folders.role_saved')); onChanged() })
+              .catch(() => onMessage(t('common.error')))
+          },
+          deleteFolder: (_event, id) => {
+            const folder = ownFolders.find((item) => item.id === Number(id))
+            if (folder) void remove(folder)
+          }
+        }}
+      />
+    )
   }
 
   return (

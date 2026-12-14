@@ -1,0 +1,48 @@
+<div class="dialog-backdrop" role="presentation" data-action="backdrop">
+  <div class="dialog rules-dialog">
+    <header class="dialog-head">
+      <h2 data-field="title"></h2>
+      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+        <span data-icon="x" data-icon-size="18"></span>
+      </button>
+    </header>
+    <div data-if="editing" data-slot="editor"></div>
+    <div data-if="!editing">
+      <div class="rules-toolbar">
+        <button type="button" class="primary-button" data-action="create" data-i18n="rules.create"></button>
+      </div>
+      <p class="dialog-hint" data-if="loading" data-i18n="common.loading"></p>
+      <p class="dialog-hint" data-if="empty" data-i18n="rules.no_rules"></p>
+      <ul class="rules-list">
+        <div data-repeat="rules">
+          <li class="rule-row">
+            <div class="rule-row-head">
+              <label class="check-row">
+                <input type="checkbox" data-checked-field="enabled" data-change-action="toggleRule" data-action-arg-field="id" />
+                <strong data-field="name"></strong>
+              </label>
+              <div class="rule-row-actions">
+                <button type="button" class="ghost-button" data-action="previewRule" data-action-arg-field="id" data-i18n="rules.preview"></button>
+                <button type="button" class="ghost-button" data-action="editRule" data-action-arg-field="id" data-i18n="rules.edit"></button>
+                <button type="button" class="icon-button" data-action="deleteRule" data-action-arg-field="id" title="Удалить">
+                  <span data-icon="trash" data-icon-size="15"></span>
+                </button>
+              </div>
+            </div>
+            <div class="rule-row-summary" data-field="conditionSummary"></div>
+            <div class="rule-row-summary" data-field="actionsSummary"></div>
+            <div class="rule-preview" data-if="hasPreview">
+              <p class="dialog-hint" data-field="previewText"></p>
+              <ul class="rule-preview-list">
+                <div data-repeat="previewSamples">
+                  <li data-field="subject"></li>
+                </div>
+              </ul>
+              <button type="button" class="primary-button" data-action="applyRule" data-action-arg-field="id" data-i18n="rules.apply"></button>
+            </div>
+          </li>
+        </div>
+      </ul>
+    </div>
+  </div>
+</div>

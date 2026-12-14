@@ -1,0 +1,35 @@
+<div class="dialog-backdrop" role="presentation" data-action="backdrop">
+  <div class="dialog folders-dialog">
+    <header class="dialog-head">
+      <h2><span data-i18n="folders.title"></span> · <span data-field="email"></span></h2>
+      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+        <span data-icon="x" data-icon-size="18"></span>
+      </button>
+    </header>
+    <form class="folder-create" data-action="create">
+      <input data-model="name" placeholder="Имя папки" aria-label="Имя папки" />
+      <button type="submit" class="primary-button" data-disabled-if="createDisabled" data-i18n="folders.create"></button>
+    </form>
+    <p class="dialog-error" role="alert" data-if="error" data-field="error"></p>
+    <ul class="folder-list">
+      <div data-repeat="folders">
+        <li class="folder-row">
+          <span data-icon-field="icon" data-icon-size="16"></span>
+          <input data-if="editable" class="folder-name-input" data-default-value-field="name" data-blur-action="renameFolder" data-action-arg-field="id" aria-label="Имя папки" />
+          <span class="folder-row-name" data-if="!editable" data-field="name"></span>
+          <select class="folder-role-select" data-value-field="role" data-change-action="changeRole" data-action-arg-field="id" aria-label="Роль папки">
+            <option data-repeat="roleOptions" data-attr-value="optValue" data-field="label"></option>
+          </select>
+          <button type="button" class="icon-button" data-if="!role" data-action="deleteFolder" data-action-arg-field="id" title="Удалить папку">
+            <span data-icon="trash" data-icon-size="14"></span>
+          </button>
+          <span class="folder-row-count" data-field="total"></span>
+        </li>
+      </div>
+    </ul>
+    <p class="dialog-hint" data-i18n="folders.hint"></p>
+    <footer class="dialog-foot">
+      <button type="button" class="ghost-button" data-action="close" data-i18n="actions.close"></button>
+    </footer>
+  </div>
+</div>

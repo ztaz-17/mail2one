@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 import { api } from '../../lib/api'
 import type { Account, Folder, Label, Rule, RulePreview } from '../../lib/api'
 
@@ -72,6 +74,7 @@ function draftFromRule(rule: Rule): Draft {
 /** Правила: список, редактор, предпросмотр и запуск по локальной копии. */
 export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: RulesDialogProps) {
   const { t } = useI18n()
+  const { templates } = useTheme()
   const [rules, setRules] = useState<Rule[]>([])
   const [loading, setLoading] = useState(true)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -219,19 +222,7 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
     })
   }
 
-  return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <div className="dialog rules-dialog">
-        <header className="dialog-head">
-          <h2>{draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title')}</h2>
-          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
-            <Icon name="x" size={18} />
-          </button>
-        </header>
-
-        {draft ? (
+  const ruleEditor = draft ? (
           <form className="rule-form" onSubmit={save}>
             <label className="field">
               <span>{t('rules.name')}</span>
@@ -372,7 +363,76 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
               </button>
             </footer>
           </form>
-        ) : (
+  ) : null
+
+  if (templates.rules) {
+    const previewSamples = preview
+      ? preview.data.samples.slice(0, 5).map((sample) => ({ id: sample.id, subject: sample.subject || t('list.no_subject') }))
+      : []
+    return (
+      <ThemeTemplate
+        html={templates.rules}
+        t={t}
+        data={{
+          editing: Boolean(draft),
+          title: draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title'),
+          loading,
+          empty: !loading && rules.length === 0,
+          rules: rules.map((rule) => ({
+            id: rule.id,
+            name: rule.name,
+            enabled: rule.enabled,
+            conditionSummary: conditionSummary(rule),
+            actionsSummary: rule.actions.map((action) => actionLabel(action)).join(' · '),
+            hasPreview: Boolean(preview && preview.id === rule.id),
+            previewText: preview && preview.id === rule.id ? t('rules.matches', { count: preview.data.matches }) : '',
+            previewSamples: preview && preview.id === rule.id ? previewSamples : []
+          }))
+        }}
+        actions={{
+          backdrop: (event) => { if (event.target === event.currentTarget) onClose() },
+          close: () => onClose(),
+          create: () => setDraft(emptyDraft()),
+          toggleRule: (event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void toggle(rule, (event.target as HTMLInputElement).checked)
+          },
+          previewRule: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void showPreview(rule)
+          },
+          editRule: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) setDraft(draftFromRule(rule))
+          },
+          deleteRule: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void remove(rule)
+          },
+          applyRule: (_event, id) => {
+            const rule = rules.find((item) => item.id === Number(id))
+            if (rule) void apply(rule)
+          }
+        }}
+        slots={{ editor: ruleEditor }}
+      />
+    )
+  }
+
+  return (
+    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
+
+      if (event.target === event.currentTarget) onClose()
+    }}>
+      <div className="dialog rules-dialog">
+        <header className="dialog-head">
+          <h2>{draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title')}</h2>
+          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
+            <Icon name="x" size={18} />
+          </button>
+        </header>
+
+        {draft ? ruleEditor : (
           <>
             <div className="rules-toolbar">
               <button type="button" className="primary-button" onClick={() => setDraft(emptyDraft())}>

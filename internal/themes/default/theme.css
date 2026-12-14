@@ -3570,3 +3570,22 @@ svg {
 .label-name-input {
   width: 160px;
 }
+
+.folder-name-input {
+  flex: 1;
+  min-width: 80px;
+  padding: 2px var(--spacing-xs);
+  border: 1px solid transparent;
+  border-radius: var(--radius-xs);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: var(--font-size-sm);
+}
+
+.folder-name-input:hover,
+.folder-name-input:focus {
+  border-color: var(--color-border);
+  background: var(--color-surface);
+  outline: none;
+}

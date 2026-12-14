@@ -14,6 +14,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handleRoot)
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/version", s.handleVersion)
+	mux.HandleFunc("GET /api/v1/themes", s.wrap(s.handleThemes))
+	mux.HandleFunc("GET /api/v1/themes/{id}/files/{path...}", s.wrap(s.handleThemeFile))
 
 	mux.HandleFunc("GET /api/v1/session", s.wrap(s.handleSession))
 	mux.HandleFunc("POST /api/v1/login", s.wrap(s.handleLogin))
@@ -21,6 +23,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/password", s.authRequired(s.wrap(s.handleChangePassword)))
 
 	mux.HandleFunc("GET /api/v1/settings", s.authRequired(s.wrap(s.handleSettings)))
+	mux.HandleFunc("POST /api/v1/themes/install", s.authRequired(s.wrap(s.handleInstallTheme)))
+	mux.HandleFunc("PUT /api/v1/themes/active", s.authRequired(s.wrap(s.handleActivateTheme)))
+	mux.HandleFunc("PUT /api/v1/themes/options", s.authRequired(s.wrap(s.handleThemeOptions)))
+	mux.HandleFunc("GET /api/v1/themes/{id}/download", s.authRequired(s.wrap(s.handleDownloadTheme)))
+	mux.HandleFunc("DELETE /api/v1/themes/{id}", s.authRequired(s.wrap(s.handleDeleteTheme)))
 	mux.HandleFunc("GET /api/v1/accounts", s.authRequired(s.wrap(s.handleAccounts)))
 	mux.HandleFunc("POST /api/v1/accounts", s.authRequired(s.wrap(s.handleAddAccount)))
 	mux.HandleFunc("PATCH /api/v1/accounts/{id}", s.authRequired(s.wrap(s.handleUpdateAccount)))

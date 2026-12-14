@@ -246,5 +246,17 @@
   "folders.not_empty": "Folder is not empty",
   "virtual.edit": "Edit",
   "virtual.save": "Save",
-  "virtual.saved": "Query saved"
+  "virtual.saved": "Query saved",
+  "theme.section": "Theme",
+  "theme.hint": "Theme package controls layout, styles and options. Installation from ZIP, day and night stay on the main screen.",
+  "theme.active": "active",
+  "theme.activate": "Enable",
+  "theme.download": "Download",
+  "theme.install": "Install theme",
+  "theme.installed": "Theme installed",
+  "theme.install_error": "Could not install theme",
+  "theme.options": "Theme options",
+  "theme.delete": "Delete theme",
+  "theme.delete_confirm": "Delete theme",
+  "theme.deleted": "Theme deleted"
 }

@@ -1,0 +1,29 @@
+{
+  "id": "default",
+  "name": "Стандартная",
+  "version": "1.0.0",
+  "author": "mail2one",
+  "description": "Светлая и тёмная тема, три плотности, три окна. Заменяет текущее оформление.",
+  "css": "theme.css",
+  "preview": "",
+  "options": {
+    "density": {
+      "type": "select",
+      "title": "Плотность списка",
+      "default": "normal",
+      "values": [
+        { "value": "compact", "label": "Компактная" },
+        { "value": "normal", "label": "Обычная" },
+        { "value": "spacious", "label": "Просторная" }
+      ]
+    },
+    "layout": {
+      "type": "select",
+      "title": "Вид окон",
+      "default": "three-panes",
+      "values": [
+        { "value": "three-panes", "label": "Дерево, список, письмо" }
+      ]
+    }
+  }
+}

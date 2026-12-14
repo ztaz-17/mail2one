@@ -4,11 +4,10 @@ import { Icon } from '../../components/icons'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
-import type { ThemeMode } from '../../theme'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Folder, Label, Settings, VirtualFolder } from '../../lib/api'
-import { readDensity, readPageSize, saveDensity, savePageSize } from '../../lib/preferences'
-import type { Density } from '../../lib/preferences'
+import { readPageSize, savePageSize } from '../../lib/preferences'
+
 
 interface SettingsDialogProps {
   accounts: Account[]
@@ -54,7 +53,7 @@ export function SettingsDialog({
   onPageSizeChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
-  const { mode: themeMode, setMode: setThemeMode } = useTheme()
+  const { themes, manifest, options, install, activate, setOption, refresh } = useTheme()
   const { logout } = useAuth()
   const [settings, setSettings] = useState<Settings | null>(null)
   const [current, setCurrent] = useState('')
@@ -74,7 +73,8 @@ export function SettingsDialog({
   const [virtualText, setVirtualText] = useState('')
   const [virtualBusy, setVirtualBusy] = useState(false)
   const [virtualEditID, setVirtualEditID] = useState<string | null>(null)
-  const [density, setDensity] = useState<Density>(readDensity)
+  const [themeBusy, setThemeBusy] = useState(false)
+  const [themeError, setThemeError] = useState('')
   const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
   const [showAddAccount, setShowAddAccount] = useState(false)
@@ -90,11 +90,6 @@ export function SettingsDialog({
   const [smtpHost, setSmtpHost] = useState('')
   const [smtpPort, setSmtpPort] = useState('465')
   const [smtpSecurity, setSmtpSecurity] = useState('ssl')
-
-  const changeDensity = (value: Density) => {
-    setDensity(value)
-    saveDensity(value)
-  }
 
   const changePageSize = (value: number) => {
     setPageSize(value)
@@ -373,6 +368,7 @@ export function SettingsDialog({
           <nav className="settings-nav" aria-label={t('settings.title')}>
             {([
               ['appearance', 'settings.appearance'],
+              ['theme', 'theme.section'],
               ['password', 'settings.password'],
               ['accounts', 'settings.account'],
               ['labels', 'labels.title'],
@@ -394,30 +390,6 @@ export function SettingsDialog({
           <div className="settings-content" data-active={section}>
         <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
-          <div className="settings-row">
-            <span className="settings-label">{t('settings.theme')}</span>
-            <select
-              value={themeMode}
-              aria-label={t('settings.theme')}
-              onChange={(event) => setThemeMode(event.target.value as ThemeMode)}
-            >
-              <option value="light">{t('theme.light')}</option>
-              <option value="dark">{t('theme.dark')}</option>
-              <option value="system">{t('theme.system')}</option>
-            </select>
-          </div>
-          <div className="settings-row">
-            <span className="settings-label">{t('settings.density')}</span>
-            <select
-              value={density}
-              aria-label={t('settings.density')}
-              onChange={(event) => changeDensity(event.target.value as Density)}
-            >
-              <option value="normal">{t('density.normal')}</option>
-              <option value="compact">{t('density.compact')}</option>
-              <option value="spacious">{t('density.spacious')}</option>
-            </select>
-          </div>
           <div className="settings-row">
             <span className="settings-label">{t('settings.page_size')}</span>
             <select
@@ -445,6 +417,103 @@ export function SettingsDialog({
               <option value="en">English</option>
             </select>
           </div>
+        </section>
+
+
+        <section className="dialog-section" data-section="theme">
+          <h3>{t('theme.section')}</h3>
+          <p className="dialog-hint">{t('theme.hint')}</p>
+          <ul className="theme-list">
+            {themes.map((item) => (
+              <li className={'theme-row' + (item.active ? ' is-active' : '')} key={item.id}>
+                <span className="theme-row-main">
+                  <span className="theme-row-name">{item.name}</span>
+                  <span className="theme-row-meta">v{item.version}{item.author ? ' · ' + item.author : ''}</span>
+                  {item.description ? <span className="theme-row-desc">{item.description}</span> : null}
+                </span>
+                {item.active ? (
+                  <span className="theme-badge">{t('theme.active')}</span>
+                ) : (
+                  <button type="button" className="ghost-button" onClick={() => void activate(item.id)}>
+                    {t('theme.activate')}
+                  </button>
+                )}
+                <a className="ghost-button" href={api.themeDownloadURL(item.id)} download>
+                  {t('theme.download')}
+                </a>
+                {item.id !== 'default' ? (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('theme.delete')}
+                    aria-label={t('theme.delete')}
+                    onClick={() => {
+                      if (!window.confirm(t('theme.delete_confirm') + ' ' + item.name + '?')) return
+                      api.deleteTheme(item.id)
+                        .then(() => refresh())
+                        .then(() => onMessage(t('theme.deleted')))
+                        .catch(() => onMessage(t('common.error')))
+                    }}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+
+          <div className="theme-install">
+            <label className="ghost-button theme-install-button">
+              <Icon name="folder" size={15} />
+              {themeBusy ? t('common.loading') : t('theme.install')}
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                hidden
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null
+                  event.target.value = ''
+                  if (!file) return
+                  setThemeBusy(true)
+                  setThemeError('')
+                  install(file)
+                    .then(() => onMessage(t('theme.installed')))
+                    .catch(() => setThemeError(t('theme.install_error')))
+                    .finally(() => setThemeBusy(false))
+                }}
+              />
+            </label>
+            {themeError ? <span className="dialog-error">{themeError}</span> : null}
+          </div>
+
+          {manifest?.options && Object.keys(manifest.options).length > 0 ? (
+            <div className="theme-options">
+              <h4>{t('theme.options')}</h4>
+              {Object.entries(manifest.options).map(([key, option]) => (
+                <div className="settings-row" key={key}>
+                  <span className="settings-label">{option.title || key}</span>
+                  {option.type === 'boolean' ? (
+                    <input
+                      type="checkbox"
+                      checked={Boolean(options[key])}
+                      aria-label={option.title || key}
+                      onChange={(event) => void setOption(key, event.target.checked)}
+                    />
+                  ) : (
+                    <select
+                      value={String(options[key] ?? option.default)}
+                      aria-label={option.title || key}
+                      onChange={(event) => void setOption(key, event.target.value)}
+                    >
+                      {(option.values ?? []).map((variant) => (
+                        <option key={variant.value} value={variant.value}>{variant.label}</option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : null}
         </section>
 
         <section className="dialog-section" data-section="password">

@@ -21,7 +21,6 @@ import { ComposeDialog } from './ComposeDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
-import './styles.css'
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 

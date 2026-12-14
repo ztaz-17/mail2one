@@ -246,5 +246,17 @@
   "folders.not_empty": "В папке есть письма",
   "virtual.edit": "Изменить",
   "virtual.save": "Сохранить",
-  "virtual.saved": "Запрос сохранён"
+  "virtual.saved": "Запрос сохранён",
+  "theme.section": "Тема",
+  "theme.hint": "Пакет темы задаёт макет, стили и настройки. Установка из ZIP, день и ночь переключаются на главном экране.",
+  "theme.active": "включена",
+  "theme.activate": "Включить",
+  "theme.download": "Скачать",
+  "theme.install": "Установить тему",
+  "theme.installed": "Тема установлена",
+  "theme.install_error": "Не удалось установить тему",
+  "theme.options": "Настройки темы",
+  "theme.delete": "Удалить тему",
+  "theme.delete_confirm": "Удалить тему",
+  "theme.deleted": "Тема удалена"
 }

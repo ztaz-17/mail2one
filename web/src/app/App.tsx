@@ -4,9 +4,6 @@ import { I18nProvider } from '../i18n'
 import { ThemeProvider } from '../theme'
 import { LoginPage } from '../pages/LoginPage'
 import { MailPage } from '../features/mail/MailPage'
-import '../features/mail/styles.css'
-import '../features/mail/reading.css'
-import '../features/mail/dialogs.css'
 
 // basename берём из базового пути сборки, чтобы веб и Tauri жили одинаково.
 const base = import.meta.env.BASE_URL.replace(/\/$/, '')

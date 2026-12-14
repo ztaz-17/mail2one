@@ -254,6 +254,22 @@ export const api = {
     request<{ messages: MessageSummary[] }>(
       `/search?q=${encodeURIComponent(query)}&limit=${limit}`
     ),
+  themes: () => request<ThemesResponse>('/themes'),
+  installTheme: (file: File) => {
+    const form = new FormData()
+    form.append('file', file)
+    return request<ThemeManifest>('/themes/install', { method: 'POST', body: form })
+  },
+  activateTheme: (id: string) =>
+    request<{ ok: boolean }>('/themes/active', { method: 'PUT', body: JSON.stringify({ id }) }),
+  setThemeOptions: (id: string, options: Record<string, string | boolean>) =>
+    request<{ ok: boolean }>('/themes/options', {
+      method: 'PUT',
+      body: JSON.stringify({ id, options })
+    }),
+  deleteTheme: (id: string) => request<{ ok: boolean }>(`/themes/${id}`, { method: 'DELETE' }),
+  themeDownloadURL: (id: string) => `${import.meta.env.BASE_URL}api/v1/themes/${encodeURIComponent(id)}/download`,
+  themeFileURL: (path: string) => `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`,
   rules: () => request<{ rules: Rule[] }>('/rules'),
   createRule: (payload: Record<string, unknown>) =>
     request<Rule>('/rules', { method: 'POST', body: JSON.stringify(payload) }),
@@ -320,4 +336,41 @@ export const api = {
 export function absoluteURL(path: string): string {
   if (/^https?:\/\//i.test(path)) return path
   return path.startsWith('/') ? path : BASE + path
+}
+
+export interface ThemeOptionValue {
+  value: string
+  label: string
+}
+
+export interface ThemeOption {
+  type: 'select' | 'boolean'
+  title: string
+  default: string | boolean
+  values?: ThemeOptionValue[]
+}
+
+export interface ThemeManifest {
+  id: string
+  name: string
+  version: string
+  author?: string
+  description?: string
+  css: string
+  preview?: string
+  options?: Record<string, ThemeOption>
+}
+
+export interface ThemeInfo extends ThemeManifest {
+  preview_url?: string
+  css_url: string
+  active: boolean
+}
+
+export interface ThemesResponse {
+  themes: ThemeInfo[]
+  active: string
+  options: Record<string, string | boolean>
+  manifest: ThemeManifest
+  css_url: string
 }

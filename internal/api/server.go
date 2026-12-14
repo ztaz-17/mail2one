@@ -13,6 +13,7 @@ import (
 
 	"mail2one/internal/core"
 	"mail2one/internal/platform/config"
+	"mail2one/internal/themes"
 )
 
 // Server HTTP-обвязка ядра.
@@ -20,12 +21,17 @@ type Server struct {
 	cfg    config.Config
 	logger *slog.Logger
 	core   *core.Service
+	themes *themes.Manager
 	http   *http.Server
 }
 
 // New собирает сервер и маршруты.
 func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
-	s := &Server{cfg: cfg, logger: logger, core: svc}
+	themeManager, err := themes.New(cfg.DataDir)
+	if err != nil {
+		logger.Error("темы: инициализация", "error", err)
+	}
+	s := &Server{cfg: cfg, logger: logger, core: svc, themes: themeManager}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.http = &http.Server{
@@ -115,6 +121,12 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, themes.ErrNotFound):
+		writeError(w, http.StatusNotFound, "theme.not_found", "тема не найдена")
+	case errors.Is(err, themes.ErrDefaultTheme):
+		writeError(w, http.StatusBadRequest, "theme.invalid", "стандартную тему менять нельзя")
+	case errors.Is(err, themes.ErrInvalidTheme):
+		writeError(w, http.StatusBadRequest, "theme.invalid", err.Error())
 	case errors.Is(err, core.ErrSyncRunning):
 		writeError(w, http.StatusConflict, "sync.running", "синхронизация уже идёт")
 	case errors.Is(err, core.ErrFolderNotEmpty):

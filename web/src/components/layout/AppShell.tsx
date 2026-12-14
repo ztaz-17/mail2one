@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n'
-import '../../styles/shell.css'
-import '../../styles/sidebar.css'
 
 interface AppShellProps {
   sidebar: ReactNode

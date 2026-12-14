@@ -45,6 +45,12 @@ function unsubscribeLinks(message: MessageFull): { url: string; mailto: string }
   return { url, mailto }
 }
 
+function oneClickUnsubscribeURL(message: MessageFull): string {
+  const post = message.headers.find((item) => item.name.toLowerCase() === 'list-unsubscribe-post')?.value ?? ''
+  if (!/list-unsubscribe\s*=\s*one-click/i.test(post)) return ''
+  return unsubscribeLinks(message).url
+}
+
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean)
   if (parts.length === 0) return '?'
@@ -72,6 +78,7 @@ interface ReadingPaneProps {
   onReplyAll: (message: MessageFull) => void
   onForward: (message: MessageFull) => void
   onUnsubscribe: (message: MessageFull, url: string, mailto: string) => void
+  onOneClickUnsubscribe: (message: MessageFull, url: string) => Promise<void>
   thread?: MessageSummary[]
   onOpenThreadMessage: (id: number) => void
   onSnooze: (message: MessageFull, until: number) => void
@@ -99,6 +106,7 @@ export function ReadingPane({
   onReplyAll,
   onForward,
   onUnsubscribe,
+  onOneClickUnsubscribe,
   thread,
   onOpenThreadMessage,
   onSnooze,
@@ -113,7 +121,13 @@ export function ReadingPane({
   const { templates } = useTheme()
   const [mode, setMode] = useState<Mode>('html')
   const [quoteCollapsed, setQuoteCollapsed] = useState(true)
+  const [oneClickBusy, setOneClickBusy] = useState(false)
+  const [oneClickDone, setOneClickDone] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    setOneClickDone(false)
+    setOneClickBusy(false)
+  }, [message?.id])
 
   useEffect(() => {
     setMode('html')
@@ -314,6 +328,8 @@ export function ReadingPane({
       hasQuote,
       quoteToggleLabel: quoteCollapsed ? t('read.show_quote') : t('read.hide_quote'),
       canUnsubscribe: Boolean(unsubscribeLinks(message).url || unsubscribeLinks(message).mailto),
+      canOneClickUnsubscribe: Boolean(oneClickUnsubscribeURL(message)) && !oneClickDone,
+      oneClickBusy,
       isDraft: Boolean(draft),
       draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
       draftError: Boolean(draft?.last_error),
@@ -338,6 +354,19 @@ export function ReadingPane({
           unsubscribe: () => {
             const links = unsubscribeLinks(message)
             onUnsubscribe(message, links.url, links.mailto)
+          },
+          unsubscribeOneClick: async () => {
+            const link = oneClickUnsubscribeURL(message)
+            if (!link || oneClickBusy) return
+            setOneClickBusy(true)
+            try {
+              await onOneClickUnsubscribe(message, link)
+              setOneClickDone(true)
+            } catch {
+              // ошибку показывает родитель
+            } finally {
+              setOneClickBusy(false)
+            }
           },
           editDraft: () => { if (draft) onEditDraft(draft) },
           cancelDraft: () => { if (draft) onCancelDraftSend(draft) },
@@ -389,6 +418,21 @@ export function ReadingPane({
           <button type="button" className="ghost-button" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
           <button type="button" className="ghost-button" onClick={() => onForward(message)}>{t('read.forward')}</button>
           <a className="ghost-button" href={absoluteURL(api.messageRawURL(message.id))}>{t('read.download_eml')}</a>
+          {oneClickUnsubscribeURL(message) && !oneClickDone ? (
+            <button
+              type="button"
+              className="ghost-button"
+              disabled={oneClickBusy}
+              onClick={() => {
+                const link = oneClickUnsubscribeURL(message)
+                if (!link || oneClickBusy) return
+                setOneClickBusy(true)
+                onOneClickUnsubscribe(message, link).then(() => setOneClickDone(true)).catch(() => undefined).finally(() => setOneClickBusy(false))
+              }}
+            >
+              {t('read.unsubscribe_one_click')}
+            </button>
+          ) : null}
           {unsubscribeLinks(message).url || unsubscribeLinks(message).mailto ? (
             <button
               type="button"

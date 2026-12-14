@@ -712,6 +712,16 @@ export function MailPage() {
     }
   }
 
+  const oneClickUnsubscribe = async (message: MessageFull, url: string) => {
+    try {
+      await api.unsubscribeOneClick(message.id, url)
+      showToast(t('read.unsubscribed'))
+    } catch {
+      showToast(t('common.error'))
+      throw new Error('unsubscribe failed')
+    }
+  }
+
   const openUnsubscribe = (message: MessageFull, url: string, mailto: string) => {
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer')
@@ -940,6 +950,7 @@ export function MailPage() {
             onReplyAll={(message) => openReply(message, 'replyAll')}
             onForward={(message) => openReply(message, 'forward')}
             onUnsubscribe={(message, url, mailto) => openUnsubscribe(message, url, mailto)}
+            onOneClickUnsubscribe={oneClickUnsubscribe}
             thread={threadMessages}
             onOpenThreadMessage={(id) => setSelectedId(id)}
             onSnooze={(message, until) => void snoozeMessage(message, until)}

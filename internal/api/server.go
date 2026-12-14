@@ -145,6 +145,12 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "signature.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidTemplate):
 		writeError(w, http.StatusBadRequest, "template.invalid", err.Error())
+	case errors.Is(err, core.ErrUnsubscribeInvalid):
+		writeError(w, http.StatusBadRequest, "unsubscribe.invalid", err.Error())
+	case errors.Is(err, core.ErrUnsubscribeUnsupported):
+		writeError(w, http.StatusBadRequest, "unsubscribe.unsupported", err.Error())
+	case errors.Is(err, core.ErrUnsubscribeFailed):
+		writeError(w, http.StatusBadGateway, "unsubscribe.failed", err.Error())
 	case errors.Is(err, core.ErrInvalidSenderList):
 		writeError(w, http.StatusBadRequest, "lists.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidAutoresponder):

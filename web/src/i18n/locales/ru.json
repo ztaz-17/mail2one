@@ -419,5 +419,7 @@
   "bulk.empty_folder": "Очистить папку",
   "confirm.empty_folder": "Удалить все письма из папки безвозвратно?",
   "bulk.all_read": "Отмечено прочитанным: {count}",
-  "bulk.emptied": "Удалено писем: {count}"
+  "bulk.emptied": "Удалено писем: {count}",
+  "read.unsubscribe_one_click": "Отписаться в один клик",
+  "read.unsubscribed": "Отписка отправлена"
 }

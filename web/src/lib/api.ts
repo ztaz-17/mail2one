@@ -359,6 +359,8 @@ export const api = {
     ),
   message: (id: number, allowImages = false) =>
     request<MessageFull>(`/messages/${id}${allowImages ? '?images=1' : ''}`),
+  unsubscribeOneClick: (id: number, url: string) =>
+    request<{ ok: boolean }>(`/messages/${id}/unsubscribe`, { method: 'POST', body: JSON.stringify({ url }) }),
   snoozeMessage: (id: number, until: number) =>
     request<{ ok: boolean }>(`/messages/${id}/snooze`, { method: 'POST', body: JSON.stringify({ until }) }),
   unsnoozeMessage: (id: number) =>

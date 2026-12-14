@@ -419,5 +419,7 @@
   "bulk.empty_folder": "Empty folder",
   "confirm.empty_folder": "Permanently delete all messages in this folder?",
   "bulk.all_read": "Marked as read: {count}",
-  "bulk.emptied": "Deleted messages: {count}"
+  "bulk.emptied": "Deleted messages: {count}",
+  "read.unsubscribe_one_click": "Unsubscribe in one click",
+  "read.unsubscribed": "Unsubscribe request sent"
 }

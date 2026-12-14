@@ -110,6 +110,7 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent 
 		if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
 			return err
 		}
+		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
 		if triggerSync {
 			s.TriggerSync()
@@ -129,6 +130,7 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent 
 	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
 		return err
 	}
+	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
 	if triggerSync {
 		s.TriggerSync()

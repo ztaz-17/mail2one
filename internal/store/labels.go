@@ -19,6 +19,7 @@ type Label struct {
 	Keyword   string
 	Name      string
 	Color     string
+	SystemKey string
 	CreatedAt time.Time
 }
 
@@ -27,7 +28,7 @@ func (s *Store) CreateLabel(ctx context.Context, keyword, name, color string) (i
 	var id int64
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx,
-			"INSERT INTO labels(keyword, name, color, created_at) VALUES(?, ?, ?, ?)",
+			"INSERT INTO labels(keyword, name, color, system_key, created_at) VALUES(?, ?, ?, '', ?)",
 			keyword, name, color, time.Now().Unix())
 		if err != nil {
 			if strings.Contains(err.Error(), "UNIQUE") {
@@ -54,7 +55,7 @@ func (s *Store) UpsertLabelByKeyword(ctx context.Context, keyword, name, color s
 			return fmt.Errorf("store: метка %s: %w", keyword, err)
 		}
 		res, ierr := tx.ExecContext(ctx,
-			"INSERT INTO labels(keyword, name, color, created_at) VALUES(?, ?, ?, ?)",
+			"INSERT INTO labels(keyword, name, color, system_key, created_at) VALUES(?, ?, ?, '', ?)",
 			keyword, name, color, time.Now().Unix())
 		if ierr != nil {
 			return fmt.Errorf("store: метка %s: %w", keyword, ierr)
@@ -68,7 +69,7 @@ func (s *Store) UpsertLabelByKeyword(ctx context.Context, keyword, name, color s
 // ListLabels отдаёт все метки по имени.
 func (s *Store) ListLabels(ctx context.Context) ([]Label, error) {
 	rows, err := s.read.QueryContext(ctx,
-		"SELECT id, keyword, name, color, created_at FROM labels ORDER BY name COLLATE NOCASE")
+		"SELECT id, keyword, name, color, system_key, created_at FROM labels ORDER BY name COLLATE NOCASE")
 	if err != nil {
 		return nil, fmt.Errorf("store: список меток: %w", err)
 	}
@@ -77,7 +78,7 @@ func (s *Store) ListLabels(ctx context.Context) ([]Label, error) {
 	for rows.Next() {
 		var l Label
 		var created int64
-		if err := rows.Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &created); err != nil {
+		if err := rows.Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &l.SystemKey, &created); err != nil {
 			return nil, fmt.Errorf("store: чтение метки: %w", err)
 		}
 		l.CreatedAt = time.Unix(created, 0)
@@ -91,8 +92,8 @@ func (s *Store) GetLabel(ctx context.Context, id int64) (Label, error) {
 	var l Label
 	var created int64
 	err := s.read.QueryRowContext(ctx,
-		"SELECT id, keyword, name, color, created_at FROM labels WHERE id = ?", id).
-		Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &created)
+		"SELECT id, keyword, name, color, system_key, created_at FROM labels WHERE id = ?", id).
+		Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &l.SystemKey, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Label{}, ErrNotFound
 	}
@@ -101,6 +102,35 @@ func (s *Store) GetLabel(ctx context.Context, id int64) (Label, error) {
 	}
 	l.CreatedAt = time.Unix(created, 0)
 	return l, nil
+}
+
+// EnsureSystemLabel создаёт системную метку или обновляет её ключ.
+func (s *Store) EnsureSystemLabel(ctx context.Context, keyword, name, color, systemKey string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+INSERT INTO labels(keyword, name, color, system_key, created_at)
+VALUES(?, ?, ?, ?, ?)
+ON CONFLICT(keyword) DO UPDATE SET system_key = excluded.system_key`,
+			keyword, name, color, systemKey, time.Now().Unix())
+		if err != nil {
+			return fmt.Errorf("store: системная метка: %w", err)
+		}
+		return nil
+	})
+}
+
+// UpdateLabelName меняет отображаемое имя метки.
+func (s *Store) UpdateLabelName(ctx context.Context, id int64, name string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE labels SET name = ? WHERE id = ?", name, id)
+		if err != nil {
+			return fmt.Errorf("store: имя метки: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
 }
 
 // UpdateLabelColor меняет цвет метки.
@@ -147,7 +177,7 @@ func (s *Store) SetMessageLabels(ctx context.Context, messageID int64, labelIDs 
 // MessageLabels отдаёт метки одного письма.
 func (s *Store) MessageLabels(ctx context.Context, messageID int64) ([]Label, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT l.id, l.keyword, l.name, l.color, l.created_at
+SELECT l.id, l.keyword, l.name, l.color, l.system_key, l.created_at
 FROM message_labels ml JOIN labels l ON l.id = ml.label_id
 WHERE ml.message_id = ? ORDER BY l.name COLLATE NOCASE`, messageID)
 	if err != nil {
@@ -158,7 +188,7 @@ WHERE ml.message_id = ? ORDER BY l.name COLLATE NOCASE`, messageID)
 	for rows.Next() {
 		var l Label
 		var created int64
-		if err := rows.Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &created); err != nil {
+		if err := rows.Scan(&l.ID, &l.Keyword, &l.Name, &l.Color, &l.SystemKey, &created); err != nil {
 			return nil, fmt.Errorf("store: чтение метки письма: %w", err)
 		}
 		l.CreatedAt = time.Unix(created, 0)
@@ -189,7 +219,7 @@ func (s *Store) LabelsForMessages(ctx context.Context, ids []int64) (map[int64][
 		args = append(args, id)
 	}
 	rows, err := s.read.QueryContext(ctx, `
-SELECT ml.message_id, l.id, l.keyword, l.name, l.color, l.created_at
+SELECT ml.message_id, l.id, l.keyword, l.name, l.color, l.system_key, l.created_at
 FROM message_labels ml JOIN labels l ON l.id = ml.label_id
 WHERE ml.message_id IN (`+placeholders+`) ORDER BY ml.message_id, l.name COLLATE NOCASE`, args...)
 	if err != nil {
@@ -200,7 +230,7 @@ WHERE ml.message_id IN (`+placeholders+`) ORDER BY ml.message_id, l.name COLLATE
 		var messageID int64
 		var l Label
 		var created int64
-		if err := rows.Scan(&messageID, &l.ID, &l.Keyword, &l.Name, &l.Color, &created); err != nil {
+		if err := rows.Scan(&messageID, &l.ID, &l.Keyword, &l.Name, &l.Color, &l.SystemKey, &created); err != nil {
 			return nil, fmt.Errorf("store: чтение меток писем: %w", err)
 		}
 		l.CreatedAt = time.Unix(created, 0)

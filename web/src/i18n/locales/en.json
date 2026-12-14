@@ -269,5 +269,7 @@
   "preset.trash": "Trash",
   "folders.role": "Folder role",
   "folders.role.none": "not assigned",
-  "folders.role_saved": "Role saved"
+  "folders.role_saved": "Role saved",
+  "label.pending": "Pending",
+  "label.error": "Error"
 }

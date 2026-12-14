@@ -3,6 +3,7 @@ import { Icon } from '../icons'
 import type { IconName } from '../icons'
 import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
+import { labelDisplayName } from '../../lib/labels'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 import type { ThemeMode } from '../../theme'
@@ -135,7 +136,7 @@ export function Sidebar({
     })),
     labels: labels.map((label) => ({
       id: label.id,
-      name: label.name,
+      name: labelDisplayName(label, t),
       count: label.count,
       colorClass: 'color-' + label.color,
       active: activeLabelId === label.id

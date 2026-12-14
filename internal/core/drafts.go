@@ -1,0 +1,385 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	netmail "net/mail"
+	"strings"
+	"time"
+
+	"mail2one/internal/store"
+)
+
+// DraftView черновик для интерфейса.
+type DraftView struct {
+	MessageID   string `json:"message_id"`
+	AccountID   int64  `json:"account_id"`
+	FromName    string `json:"from_name"`
+	FromAddr    string `json:"from_addr"`
+	To          string `json:"to"`
+	Subject     string `json:"subject"`
+	UpdatedAt   string `json:"updated_at"`
+	ScheduledAt int64  `json:"scheduled_at,omitempty"`
+	Status      string `json:"status,omitempty"`
+	Attempts    int    `json:"attempts"`
+	LastError   string `json:"last_error,omitempty"`
+}
+
+// ErrDraftNotFound черновик не найден.
+var ErrDraftNotFound = errors.New("core: черновик не найден")
+
+// DraftInput данные сохранения черновика.
+type DraftInput struct {
+	DraftID     string
+	AccountID   int64
+	FromName    string
+	FromAddr    string
+	To          string
+	Subject     string
+	Text        string
+	Attachments []SendAttachment
+}
+
+var retryDelays = []time.Duration{
+	10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute,
+	5 * time.Minute, 10 * time.Minute, 30 * time.Minute, time.Hour,
+	3 * time.Hour, 6 * time.Hour,
+}
+
+// SaveDraft создаёт или обновляет черновик и его копию в папке черновиков.
+func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, error) {
+	account, err := s.st.GetAccount(ctx, in.AccountID)
+	if err != nil {
+		return DraftView{}, err
+	}
+	if !account.Enabled {
+		return DraftView{}, fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
+	}
+	fromName, fromAddr, recipients, err := draftAddresses(in)
+	if err != nil {
+		return DraftView{}, err
+	}
+	draftsFolder, err := s.folderByRole(ctx, account.ID, "drafts")
+	if err != nil {
+		return DraftView{}, err
+	}
+	messageID := strings.TrimSpace(in.DraftID)
+	if messageID == "" {
+		messageID = generateMessageID()
+	}
+	raw, err := buildMessageWithID(fromName, fromAddr, recipients, SendInput{
+		AccountID: in.AccountID, Subject: in.Subject, Text: in.Text, Attachments: in.Attachments,
+	}, messageID)
+	if err != nil {
+		return DraftView{}, err
+	}
+	session, err := s.openAccountSession(ctx, account.ID)
+	if err != nil {
+		return DraftView{}, err
+	}
+	if err := session.DeleteByMessageID(ctx, draftsFolder.Name, messageID); err != nil {
+		s.log.Warn("удаление старой копии черновика", "error", err)
+	}
+	if err := session.Append(ctx, draftsFolder.Name, raw, []string{"\\Draft"}); err != nil {
+		_ = session.Close()
+		return DraftView{}, fmt.Errorf("core: сохранение черновика: %w", err)
+	}
+	_ = session.Close()
+	if err := s.st.SaveDraft(ctx, store.Draft{
+		MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
+		ToAddrs: strings.Join(recipients, ", "), Subject: in.Subject, Raw: raw,
+	}); err != nil {
+		return DraftView{}, err
+	}
+	return s.draftView(ctx, messageID)
+}
+
+// ListDrafts отдаёт локальные черновики.
+func (s *Service) ListDrafts(ctx context.Context) ([]DraftView, error) {
+	list, err := s.st.ListDrafts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DraftView, 0, len(list))
+	for _, draft := range list {
+		view, err := s.draftView(ctx, draft.MessageID)
+		if err == nil {
+			out = append(out, view)
+		}
+	}
+	return out, nil
+}
+
+// ScheduleDraft ставит черновик на отправку.
+func (s *Service) ScheduleDraft(ctx context.Context, messageID string, at time.Time) (DraftView, error) {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return DraftView{}, ErrDraftNotFound
+		}
+		return DraftView{}, err
+	}
+	account, err := s.st.GetAccount(ctx, draft.AccountID)
+	if err != nil {
+		return DraftView{}, err
+	}
+	if !account.Enabled {
+		return DraftView{}, fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
+	}
+	if at.IsZero() || at.Before(time.Now()) {
+		at = time.Now()
+	}
+	session, err := s.openAccountSession(ctx, account.ID)
+	if err != nil {
+		return DraftView{}, err
+	}
+	if folder, ferr := s.folderByRole(ctx, account.ID, "drafts"); ferr == nil {
+		if err := session.SetKeywordsByMessageID(ctx, folder.Name, messageID, []string{"pending"}, []string{"error"}); err != nil {
+			s.log.Warn("метка pending", "error", err)
+		}
+	}
+	_ = session.Close()
+	recipients := strings.Split(draft.ToAddrs, ",")
+	for i := range recipients {
+		recipients[i] = strings.TrimSpace(recipients[i])
+	}
+	if err := s.st.UpsertOutbox(ctx, store.Outbox{
+		MessageID: messageID, AccountID: draft.AccountID, FromAddr: draft.FromAddr,
+		Recipients: strings.Join(recipients, ", "), ScheduledAt: at,
+		Status: "pending", Attempts: 0,
+	}); err != nil {
+		return DraftView{}, err
+	}
+	_ = s.addJournal(ctx, journalSendKind, draft.AccountID, "Черновик поставлен в очередь", draft.Subject)
+	go s.processOutbox(context.Background())
+	return s.draftView(ctx, messageID)
+}
+
+// CancelDraftSend снимает черновик с отправки.
+func (s *Service) CancelDraftSend(ctx context.Context, messageID string) error {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrDraftNotFound
+		}
+		return err
+	}
+	if err := s.st.DeleteOutbox(ctx, messageID); err != nil {
+		return err
+	}
+	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
+		session, serr := s.openAccountSession(ctx, draft.AccountID)
+		if serr == nil {
+			_ = session.SetKeywordsByMessageID(ctx, folder.Name, messageID, nil, []string{"pending", "error"})
+			_ = session.Close()
+		}
+	}
+	_ = s.addJournal(ctx, journalSendKind, draft.AccountID, "Отложенная отправка отменена", draft.Subject)
+	return nil
+}
+
+// DeleteDraft удаляет черновик и его серверную копию.
+func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrDraftNotFound
+		}
+		return err
+	}
+	_ = s.st.DeleteOutbox(ctx, messageID)
+	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
+		session, serr := s.openAccountSession(ctx, draft.AccountID)
+		if serr == nil {
+			_ = session.DeleteByMessageID(ctx, folder.Name, messageID)
+			_ = session.Close()
+		}
+	}
+	return s.st.DeleteDraft(ctx, messageID)
+}
+
+// StartOutboxWorker запускает обработку отложенных писем.
+func (s *Service) StartOutboxWorker(ctx context.Context) {
+	go func() {
+		timer := time.NewTicker(15 * time.Second)
+		defer timer.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-timer.C:
+				s.processOutbox(ctx)
+			}
+		}
+	}()
+}
+
+func (s *Service) processOutbox(ctx context.Context) {
+	items, err := s.st.ListDueOutbox(ctx, time.Now())
+	if err != nil {
+		s.log.Error("очередь отправки", "error", err)
+		return
+	}
+	for _, item := range items {
+		if ctx.Err() != nil {
+			return
+		}
+		s.processOutboxItem(ctx, item)
+	}
+}
+
+func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
+	draft, err := s.st.GetDraft(ctx, item.MessageID)
+	if err != nil {
+		_ = s.st.UpsertOutbox(ctx, store.Outbox{
+			MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
+			Recipients: item.Recipients, ScheduledAt: item.ScheduledAt, Attempts: item.Attempts,
+			Status: "error", LastError: "черновик не найден",
+		})
+		return
+	}
+	account, err := s.st.GetAccount(ctx, item.AccountID)
+	if err != nil {
+		return
+	}
+	if !account.Enabled {
+		_ = s.st.UpsertOutbox(ctx, store.Outbox{
+			MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
+			Recipients: item.Recipients, ScheduledAt: time.Now(), Attempts: item.Attempts,
+			Status: "manual", LastError: "ящик выключен",
+		})
+		return
+	}
+	cfg, err := s.accountConfig(ctx, account)
+	if err != nil {
+		return
+	}
+	if s.sender == nil {
+		return
+	}
+	recipients := strings.Split(item.Recipients, ",")
+	for i := range recipients {
+		recipients[i] = strings.TrimSpace(recipients[i])
+	}
+	if err := s.sender.Send(ctx, cfg.SMTP, item.FromAddr, recipients, draft.Raw); err != nil {
+		s.handleDraftSendError(ctx, item, draft, err)
+		return
+	}
+	// Успех: удаляем черновик, кладём копию в Sent.
+	s.deleteDraftCopy(ctx, draft)
+	_ = s.st.DeleteOutbox(ctx, item.MessageID)
+	_ = s.st.DeleteDraft(ctx, item.MessageID)
+	s.appendSentCopy(ctx, item.AccountID, draft.Raw)
+	_ = s.addJournal(ctx, journalSendKind, item.AccountID,
+		"Письмо отправлено: "+item.Recipients, draft.Subject)
+}
+
+func (s *Service) handleDraftSendError(ctx context.Context, item store.Outbox, draft store.Draft, sendErr error) {
+	attempts := item.Attempts + 1
+	permanent := permanentSendError(sendErr)
+	status := "pending"
+	next := time.Now()
+	if permanent || attempts >= len(retryDelays)+1 {
+		status = "error"
+	} else {
+		next = time.Now().Add(retryDelays[attempts-1])
+	}
+	_ = s.st.UpsertOutbox(ctx, store.Outbox{
+		MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
+		Recipients: item.Recipients, ScheduledAt: next, Attempts: attempts,
+		Status: status, LastError: sendErr.Error(),
+	})
+	if folder, ferr := s.folderByRole(ctx, item.AccountID, "drafts"); ferr == nil {
+		session, serr := s.openAccountSession(ctx, item.AccountID)
+		if serr == nil {
+			if status == "error" {
+				_ = session.SetKeywordsByMessageID(ctx, folder.Name, item.MessageID, []string{"error"}, []string{"pending"})
+			}
+			_ = session.Close()
+		}
+	}
+	_ = s.addJournal(ctx, journalSendKind, item.AccountID, "Ошибка отправки черновика", sendErr.Error())
+}
+
+func permanentSendError(err error) bool {
+	text := strings.ToLower(err.Error())
+	for _, word := range []string{"not permitted", "not allowed", "authentication", "auth", "invalid", "relay", "sender", "rejected", "5.7.", "5.1."} {
+		if strings.Contains(text, word) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Service) deleteDraftCopy(ctx context.Context, draft store.Draft) {
+	if folder, err := s.folderByRole(ctx, draft.AccountID, "drafts"); err == nil {
+		session, serr := s.openAccountSession(ctx, draft.AccountID)
+		if serr == nil {
+			_ = session.DeleteByMessageID(ctx, folder.Name, draft.MessageID)
+			_ = session.Close()
+		}
+	}
+}
+
+func (s *Service) draftView(ctx context.Context, messageID string) (DraftView, error) {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return DraftView{}, ErrDraftNotFound
+		}
+		return DraftView{}, err
+	}
+	view := DraftView{
+		MessageID: draft.MessageID, AccountID: draft.AccountID, FromName: draft.FromName,
+		FromAddr: draft.FromAddr, To: draft.ToAddrs, Subject: draft.Subject,
+		UpdatedAt: draft.UpdatedAt.Format(time.RFC3339),
+	}
+	if item, err := s.st.GetOutbox(ctx, messageID); err == nil {
+		view.ScheduledAt = item.ScheduledAt.Unix()
+		view.Status = item.Status
+		view.Attempts = item.Attempts
+		view.LastError = item.LastError
+	}
+	return view, nil
+}
+
+func draftAddresses(in DraftInput) (string, string, []string, error) {
+	fromName := strings.TrimSpace(in.FromName)
+	fromAddr := strings.TrimSpace(in.FromAddr)
+	if fromAddr == "" {
+		return "", "", nil, fmt.Errorf("%w: пустой отправитель", ErrInvalidFrom)
+	}
+	parsed, err := netmail.ParseAddress(fromAddr)
+	if err != nil {
+		return "", "", nil, fmt.Errorf("%w: %v", ErrInvalidFrom, err)
+	}
+	recipients, err := parseRecipients(in.To)
+	if err != nil {
+		return "", "", nil, err
+	}
+	return fromName, parsed.Address, recipients, nil
+}
+
+func generateMessageID() string {
+	buf := make([]byte, 12)
+	if _, err := rand.Read(buf); err != nil {
+		return fmt.Sprintf("<%d@mail2one>", time.Now().UnixNano())
+	}
+	return "<" + hex.EncodeToString(buf) + "@mail2one>"
+}
+
+func (s *Service) folderByRole(ctx context.Context, accountID int64, role string) (store.Folder, error) {
+	folders, err := s.st.ListFolders(ctx, accountID)
+	if err != nil {
+		return store.Folder{}, err
+	}
+	for _, folder := range folders {
+		if folder.Role == role {
+			return folder, nil
+		}
+	}
+	return store.Folder{}, fmt.Errorf("core: папка с ролью %s не найдена", role)
+}

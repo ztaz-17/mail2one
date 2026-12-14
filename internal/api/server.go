@@ -135,6 +135,10 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "folder.exists", "папка уже есть")
 	case errors.Is(err, core.ErrInvalidFolder):
 		writeError(w, http.StatusBadRequest, "folder.invalid", err.Error())
+	case errors.Is(err, core.ErrDraftNotFound):
+		writeError(w, http.StatusNotFound, "draft.not_found", "черновик не найден")
+	case errors.Is(err, core.ErrSystemLabel):
+		writeError(w, http.StatusBadRequest, "label.system", "системную метку удалить нельзя")
 	case errors.Is(err, core.ErrInvalidFrom):
 		writeError(w, http.StatusBadRequest, "send.invalid_from", err.Error())
 	case errors.Is(err, core.ErrAccountExists):

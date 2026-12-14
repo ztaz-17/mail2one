@@ -83,7 +83,7 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		fromName = cfg.Name
 	}
 
-	raw, err := buildMessage(fromName, fromAddr, recipients, in)
+	raw, err := buildMessageWithID(fromName, fromAddr, recipients, in, "")
 	if err != nil {
 		return err
 	}
@@ -148,6 +148,10 @@ func (s *Service) appendSentCopy(ctx context.Context, accountID int64, raw []byt
 }
 
 func buildMessage(fromName, fromAddr string, recipients []string, in SendInput) ([]byte, error) {
+	return buildMessageWithID(fromName, fromAddr, recipients, in, "")
+}
+
+func buildMessageWithID(fromName, fromAddr string, recipients []string, in SendInput, messageID string) ([]byte, error) {
 	var header mail.Header
 	header.SetAddressList("From", []*mail.Address{{Name: fromName, Address: fromAddr}})
 	addresses := make([]*mail.Address, 0, len(recipients))
@@ -157,7 +161,9 @@ func buildMessage(fromName, fromAddr string, recipients []string, in SendInput) 
 	header.SetAddressList("To", addresses)
 	header.SetSubject(in.Subject)
 	header.SetDate(time.Now())
-	if err := header.GenerateMessageID(); err != nil {
+	if messageID != "" {
+		header.Set("Message-Id", messageID)
+	} else if err := header.GenerateMessageID(); err != nil {
 		return nil, fmt.Errorf("core: message-id: %w", err)
 	}
 	header.Set("MIME-Version", "1.0")

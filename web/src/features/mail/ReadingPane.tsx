@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
+import { labelDisplayName } from '../../lib/labels'
 import { absoluteURL } from '../../lib/api'
 import type { Folder, Label, MessageFull } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
@@ -111,7 +112,7 @@ export function ReadingPane({
                 }}
               >
                 <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                <span>{label.name}</span>
+                <span>{labelDisplayName(label, t)}</span>
                 {on ? <Icon name="x" size={13} /> : null}
               </button>
             )
@@ -195,7 +196,7 @@ export function ReadingPane({
       flagged: message.flagged,
       starClass: message.flagged ? 'is-starred' : '',
       seenIcon: message.seen ? 'circle' : 'inbox',
-      labels: message.labels.map((label) => ({ id: label.id, name: label.name, colorClass: 'color-' + label.color })),
+      labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
       modes: (['html', 'text', 'headers'] as Mode[]).map((item) => ({
@@ -298,7 +299,7 @@ export function ReadingPane({
                     }}
                   >
                     <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                    <span>{label.name}</span>
+                    <span>{labelDisplayName(label, t)}</span>
                     {on ? <Icon name="x" size={13} /> : null}
                   </button>
                 )

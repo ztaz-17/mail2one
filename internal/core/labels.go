@@ -19,15 +19,19 @@ var ErrLabelExists = errors.New("core: метка уже есть")
 
 // LabelView метка для интерфейса.
 type LabelView struct {
-	ID      int64  `json:"id"`
-	Keyword string `json:"keyword"`
-	Name    string `json:"name"`
-	Color   string `json:"color"`
-	Count   int    `json:"count"`
+	ID        int64  `json:"id"`
+	Keyword   string `json:"keyword"`
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	SystemKey string `json:"system_key,omitempty"`
+	Count     int    `json:"count"`
 }
 
+// ErrSystemLabel системную метку удалить нельзя.
+var ErrSystemLabel = errors.New("core: системную метку удалить нельзя")
+
 func toLabelView(l store.Label) LabelView {
-	return LabelView{ID: l.ID, Keyword: l.Keyword, Name: l.Name, Color: l.Color}
+	return LabelView{ID: l.ID, Keyword: l.Keyword, Name: l.Name, Color: l.Color, SystemKey: l.SystemKey}
 }
 
 func validLabelColor(color string) bool {
@@ -141,6 +145,21 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 		return err
 	}
 	_ = s.addJournal(ctx, "action", 0, "Удалена метка "+label.Name, label.Keyword)
+	return nil
+}
+
+// UpdateLabelName меняет отображаемое имя метки, включая системную.
+func (s *Service) UpdateLabelName(ctx context.Context, id int64, name string) error {
+	name = strings.TrimSpace(name)
+	if len([]rune(name)) > 64 {
+		return errors.New("core: слишком длинное имя метки")
+	}
+	if err := s.st.UpdateLabelName(ctx, id, name); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
 	return nil
 }
 

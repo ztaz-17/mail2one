@@ -25,7 +25,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "8"
+const schemaVersion = "9"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -104,10 +104,38 @@ CREATE TABLE IF NOT EXISTS sessions (
 
 CREATE TABLE IF NOT EXISTS labels (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	keyword TEXT NOT NULL UNIQUE,
+	keyword TEXT NOT NULL,
 	name TEXT NOT NULL,
 	color TEXT NOT NULL DEFAULT 'blue',
-	created_at INTEGER NOT NULL
+	system_key TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	UNIQUE(keyword)
+);
+
+CREATE TABLE IF NOT EXISTS drafts (
+	message_id TEXT PRIMARY KEY,
+	account_id INTEGER NOT NULL,
+	from_name TEXT NOT NULL DEFAULT '',
+	from_addr TEXT NOT NULL,
+	to_addrs TEXT NOT NULL,
+	subject TEXT NOT NULL DEFAULT '',
+	raw BLOB NOT NULL,
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS outbox (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	message_id TEXT NOT NULL UNIQUE,
+	account_id INTEGER NOT NULL,
+	from_addr TEXT NOT NULL,
+	recipients TEXT NOT NULL,
+	scheduled_at INTEGER NOT NULL,
+	attempts INTEGER NOT NULL DEFAULT 0,
+	status TEXT NOT NULL DEFAULT 'pending',
+	last_error TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS message_labels (
@@ -226,6 +254,9 @@ func (s *Store) migrate() error {
 	if err := s.ensureFolderColumn(ctx, "manual_role", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
+	if err := s.ensureLabelColumn(ctx, "system_key", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO meta(key, value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
 		schemaVersion); err != nil {
@@ -271,9 +302,13 @@ func (s *Store) ensureAccountColumn(ctx context.Context, column, definition stri
 
 // ensureFolderColumn добавляет колонку в старые базы папок.
 func (s *Store) ensureFolderColumn(ctx context.Context, column, definition string) error {
-	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info(folders)")
+	return s.ensureColumn(ctx, "folders", column, definition)
+}
+
+func (s *Store) ensureColumn(ctx context.Context, table, column, definition string) error {
+	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info("+table+")")
 	if err != nil {
-		return fmt.Errorf("store: колонки папок: %w", err)
+		return fmt.Errorf("store: колонки %s: %w", table, err)
 	}
 	found := false
 	for rows.Next() {
@@ -287,7 +322,7 @@ func (s *Store) ensureFolderColumn(ctx context.Context, column, definition strin
 		)
 		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
 			_ = rows.Close()
-			return fmt.Errorf("store: колонки папок: %w", err)
+			return fmt.Errorf("store: колонки %s: %w", table, err)
 		}
 		if name == column {
 			found = true
@@ -298,10 +333,15 @@ func (s *Store) ensureFolderColumn(ctx context.Context, column, definition strin
 		return nil
 	}
 	if _, err := s.db.ExecContext(ctx,
-		"ALTER TABLE folders ADD COLUMN "+column+" "+definition); err != nil {
-		return fmt.Errorf("store: добавление колонки папки: %w", err)
+		"ALTER TABLE "+table+" ADD COLUMN "+column+" "+definition); err != nil {
+		return fmt.Errorf("store: добавление колонки %s: %w", table, err)
 	}
 	return nil
+}
+
+// ensureLabelColumn добавляет колонку в старые базы меток.
+func (s *Store) ensureLabelColumn(ctx context.Context, column, definition string) error {
+	return s.ensureColumn(ctx, "labels", column, definition)
 }
 
 // withWrite выполняет функцию в транзакции одного писателя.

@@ -83,6 +83,7 @@ export interface Label {
   keyword: string
   name: string
   color: string
+  system_key?: string
   count: number
 }
 

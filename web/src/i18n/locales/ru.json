@@ -269,5 +269,7 @@
   "preset.trash": "Корзина",
   "folders.role": "Роль папки",
   "folders.role.none": "не назначена",
-  "folders.role_saved": "Роль сохранена"
+  "folders.role_saved": "Роль сохранена",
+  "label.pending": "В ожидании",
+  "label.error": "Ошибка"
 }

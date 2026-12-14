@@ -1,6 +1,7 @@
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 import { useI18n } from '../../i18n'
+import { labelDisplayName } from '../../lib/labels'
 import { Icon } from '../../components/icons'
 import type { Account, MessageSummary } from '../../lib/api'
 import { formatRelativeDate } from '../../lib/format'
@@ -52,7 +53,7 @@ export function MessageRow({
       accountEmail: account?.email ?? '',
       time,
       hasAttach: message.has_attach,
-      labels: message.labels.map((item) => ({ id: item.id, name: item.name, colorClass: 'color-' + item.color })),
+      labels: message.labels.map((item) => ({ id: item.id, name: labelDisplayName(item, t), colorClass: 'color-' + item.color })),
       starIcon: 'star',
       starClass: message.flagged ? 'is-on' : '',
       seenIcon: message.seen ? 'circle' : 'inbox'

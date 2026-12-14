@@ -4,6 +4,7 @@ import { Icon } from '../../components/icons'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
+import { labelDisplayName } from '../../lib/labels'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Folder, Label, Settings, VirtualFolder } from '../../lib/api'
 import { readPageSize, savePageSize } from '../../lib/preferences'
@@ -719,7 +720,7 @@ export function SettingsDialog({
             {labels.map((label) => (
               <li className="label-settings-row" key={label.id}>
                 <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                <span className="label-settings-name">{label.name}</span>
+                <span className="label-settings-name">{labelDisplayName(label, t)}</span>
                 <code className="label-settings-key">{label.keyword}</code>
                 <select
                   value={label.color}
@@ -730,15 +731,17 @@ export function SettingsDialog({
                     <option key={color} value={color}>{t('color.' + color)}</option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('labels.delete')}
-                  aria-label={t('labels.delete')}
-                  onClick={() => void deleteLabel(label)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
+                {label.system_key ? null : (
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('labels.delete')}
+                    aria-label={t('labels.delete')}
+                    onClick={() => void deleteLabel(label)}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
+                )}
               </li>
             ))}
           </ul>
@@ -776,7 +779,7 @@ export function SettingsDialog({
             >
               <option value={0}>{t('virtual.label_any')}</option>
               {labels.map((label) => (
-                <option key={label.id} value={label.id}>{label.name}</option>
+                <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
               ))}
             </select>
             <input

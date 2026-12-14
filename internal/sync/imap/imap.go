@@ -457,6 +457,86 @@ func (s *Session) deleteByUID(ctx context.Context, uid uint32) error {
 	return nil
 }
 
+// messageUIDs ищет UID писем по Message-ID в открытой папке.
+func (s *Session) messageUIDs(messageID string) ([]uint32, error) {
+	for _, value := range []string{messageID, "<" + messageID + ">"} {
+		search, err := s.client.UIDSearch(
+			&libimap.SearchCriteria{Header: []libimap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: value}}},
+			&libimap.SearchOptions{ReturnAll: true},
+		).Wait()
+		if err != nil {
+			search, err = s.client.UIDSearch(
+				&libimap.SearchCriteria{Header: []libimap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: value}}},
+				nil,
+			).Wait()
+			if err != nil {
+				return nil, fmt.Errorf("imap: поиск письма по Message-ID: %w", err)
+			}
+		}
+		uids, ok := search.All.(libimap.UIDSet)
+		if !ok {
+			continue
+		}
+		nums, ok := uids.Nums()
+		if !ok || len(nums) == 0 {
+			continue
+		}
+		out := make([]uint32, 0, len(nums))
+		for _, num := range nums {
+			out = append(out, uint32(num))
+		}
+		return out, nil
+	}
+	return nil, nil
+}
+
+// SetKeywordsByMessageID меняет keywords у письма, найденного по Message-ID.
+func (s *Session) SetKeywordsByMessageID(ctx context.Context, folder, messageID string, add, remove []string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.client.Select(folder, nil).Wait(); err != nil {
+		return fmt.Errorf("imap: открытие папки %s для записи: %w", folder, err)
+	}
+	s.selected = folder
+	s.selectedRW = true
+	uids, err := s.messageUIDs(messageID)
+	if err != nil {
+		return err
+	}
+	for _, uid := range uids {
+		if err := s.SetFlags(ctx, folder, uid, add, remove); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// DeleteByMessageID удаляет найденное по Message-ID письмо из папки.
+func (s *Session) DeleteByMessageID(ctx context.Context, folder, messageID string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if _, err := s.client.Select(folder, nil).Wait(); err != nil {
+		return fmt.Errorf("imap: открытие папки %s для записи: %w", folder, err)
+	}
+	s.selected = folder
+	s.selectedRW = true
+	uids, err := s.messageUIDs(messageID)
+	if err != nil {
+		return err
+	}
+	for _, uid := range uids {
+		if err := s.guardExpunge(folder, uid); err != nil {
+			return err
+		}
+		if err := s.deleteByUID(ctx, uid); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // findInFolder проверяет, что письмо с таким Message-ID есть в папке.
 func (s *Session) findInFolder(ctx context.Context, folder, messageID string) (bool, error) {
 	if err := ctx.Err(); err != nil {

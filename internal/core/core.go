@@ -48,6 +48,10 @@ type MailSession interface {
 	DeleteFolder(ctx context.Context, name string) error
 	// Append кладёт готовое письмо в папку.
 	Append(ctx context.Context, folder string, raw []byte, flags []string) error
+	// DeleteByMessageID удаляет письмо из папки по Message-ID.
+	DeleteByMessageID(ctx context.Context, folder, messageID string) error
+	// SetKeywordsByMessageID меняет keywords у письма по Message-ID.
+	SetKeywordsByMessageID(ctx context.Context, folder, messageID string, add, remove []string) error
 	Close() error
 }
 
@@ -94,7 +98,14 @@ type Service struct {
 // New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
 	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender}
-	_, hasPassword, err := st.GetMeta(context.Background(), metaAuthCheck)
+	ctx := context.Background()
+	if err := st.EnsureSystemLabel(ctx, "pending", "", "teal", "pending"); err != nil {
+		log.Warn("системная метка pending", "error", err)
+	}
+	if err := st.EnsureSystemLabel(ctx, "error", "", "red", "error"); err != nil {
+		log.Warn("системная метка error", "error", err)
+	}
+	_, hasPassword, err := st.GetMeta(ctx, metaAuthCheck)
 	if err != nil {
 		log.Error("чтение настройки пароля", "error", err)
 		return s

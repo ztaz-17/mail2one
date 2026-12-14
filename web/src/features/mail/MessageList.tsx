@@ -5,6 +5,8 @@ import { useAppShell } from '../../components/layout/AppShell'
 import type { Account, Folder, MessageSummary, SyncStatus } from '../../lib/api'
 import { formatListDate } from '../../lib/format'
 import { MessageRow } from './MessageRow'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 
 interface MessageListProps {
   title: string
@@ -85,6 +87,7 @@ export function MessageList({
   onLoadMore
 }: MessageListProps) {
   const { t, locale } = useI18n()
+  const { templates } = useTheme()
   const { openSidebar } = useAppShell()
   const inputRef = useRef<HTMLInputElement>(null)
   const allSelected = messages.length > 0 && selectedIds.size === messages.length
@@ -99,15 +102,95 @@ export function MessageList({
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      const inputType = (target as HTMLInputElement | null)?.type
+      const typing = target && (
+        target.isContentEditable ||
+        target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' && inputType !== 'checkbox' && inputType !== 'radio' && inputType !== 'button' && inputType !== 'submit')
+      )
       if (event.key === '/' && !typing) {
         event.preventDefault()
-        inputRef.current?.focus()
+        const input = document.querySelector<HTMLInputElement>('.list-search input')
+        if (input) input.focus()
+        else inputRef.current?.focus()
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
+
+  if (templates['message-list']) {
+    const rows = (
+      <>
+        {messages.map((message) => (
+          <MessageRow
+            key={message.id}
+            message={message}
+            account={accounts.get(message.account_id)}
+            selected={selectedId === message.id}
+            checked={selectedIds.has(message.id)}
+            onSelect={onSelect}
+            onToggleSelect={onToggleSelect}
+            onToggleStar={onToggleStar}
+            onToggleSeen={onToggleSeen}
+            onDelete={onDelete}
+          />
+        ))}
+      </>
+    )
+    const empty = messages.length === 0 ? (
+      <div className="mail-empty">
+        <span className="mail-empty-icon" aria-hidden="true">
+          <Icon name="inbox" size={24} />
+        </span>
+        <p className="mail-empty-title">{loading ? t('common.loading') : emptyTitle}</p>
+        {loading ? null : <p className="mail-empty-hint">{emptyHint}</p>}
+      </div>
+    ) : null
+    const more = hasMore ? (
+      <div className="mail-list-more">
+        <button type="button" className="ghost-button" onClick={onLoadMore} disabled={loading}>
+          {loading ? t('common.loading') : t('actions.load_more')}
+        </button>
+      </div>
+    ) : null
+    const data = {
+      title,
+      total,
+      query,
+      allSelected,
+      hasSelection,
+      noSelection: !hasSelection,
+      selectedText: t('bulk.selected', { count: selectedCount }),
+      busy,
+      syncVisible: Boolean(sync.last_at) || Boolean(sync.last_error) || busy || sync.running,
+      syncClass: sync.last_error ? 'is-error' : busy || sync.running ? 'is-busy' : '',
+      refreshClass: busy ? 'spin' : '',
+      moveClass: hasSelection ? '' : 'is-disabled',
+      folders: folders.map((folder) => ({ id: folder.id, name: folder.name }))
+    }
+    return (
+      <ThemeTemplate
+        html={templates['message-list']}
+        t={t}
+        data={data}
+        models={{ query: { value: query, onChange: onQueryChange } }}
+        actions={{
+          openSidebar: () => openSidebar(),
+          compose: () => onCompose(),
+          toggleAll: () => onToggleAll(),
+          markRead: () => onBulkAction('mark_read'),
+          markUnread: () => onBulkAction('mark_unread'),
+          star: () => onBulkAction('star'),
+          unstar: () => onBulkAction('unstar'),
+          trash: () => onBulkAction('trash'),
+          bulkMove: (_event, arg) => onBulkAction('move', Number(arg)),
+          refresh: () => onRefresh()
+        }}
+        slots={{ rows, empty, more }}
+      />
+    )
+  }
 
   return (
     <section className="mail-list-pane" aria-label={title}>

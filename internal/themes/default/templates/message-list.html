@@ -1,0 +1,63 @@
+<section class="mail-list-pane">
+  <header class="list-pane-head">
+    <button type="button" class="mobile-menu-button" data-action="openSidebar" aria-label="Меню">
+      <span data-icon="menu" data-icon-size="18"></span>
+    </button>
+    <div class="list-title-row">
+      <h1 class="mail-title" data-field="title"></h1>
+      <span class="mail-count" data-field="total"></span>
+      <label class="list-search">
+        <span data-icon="search" data-icon-size="16"></span>
+        <input type="search" data-model="query" placeholder="Поиск по почте" autocomplete="off" spellcheck="false" />
+        <kbd class="search-shortcut">/</kbd>
+      </label>
+      <button type="button" class="compose-button compose-mobile" data-action="compose" aria-label="Написать">
+        <span data-icon="compose" data-icon-size="17"></span>
+      </button>
+    </div>
+    <div class="list-toolbar">
+      <input type="checkbox" class="row-check list-check" data-checked-field="allSelected" data-action="toggleAll" aria-label="Выбрать все" />
+      <span class="list-toolbar-count" data-if="hasSelection" data-field="selectedText"></span>
+      <div class="list-toolbar-actions">
+        <button type="button" class="icon-button" data-action="markRead" data-disabled-if="noSelection" title="Пометить прочитанным">
+          <span data-icon="inbox" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="markUnread" data-disabled-if="noSelection" title="Пометить непрочитанным">
+          <span data-icon="circle" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="star" data-disabled-if="noSelection" title="В избранное">
+          <span data-icon="star" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="unstar" data-disabled-if="noSelection" title="Убрать из избранного">
+          <span data-icon="star" data-icon-size="15" data-icon-filled="true"></span>
+        </button>
+        <details class="bulk-move" data-class-field="moveClass">
+          <summary class="icon-button" data-action-arg="" title="Переместить">
+            <span data-icon="folder" data-icon-size="15"></span>
+          </summary>
+          <div class="label-picker-list">
+            <div data-repeat="folders">
+              <button type="button" class="label-picker-item" data-action="bulkMove" data-action-arg-field="id">
+                <span data-icon="folder" data-icon-size="14"></span>
+                <span data-field="name"></span>
+              </button>
+            </div>
+          </div>
+        </details>
+        <button type="button" class="icon-button" data-action="trash" data-disabled-if="noSelection" title="Удалить">
+          <span data-icon="trash" data-icon-size="15"></span>
+        </button>
+      </div>
+      <span class="sync-state" data-class-field="syncClass" data-if="syncVisible" title="Синхронизация">
+        <span class="sync-dot"></span>
+      </span>
+      <button type="button" class="icon-button list-refresh" data-action="refresh" data-disabled-if="busy" title="Обновить">
+        <span data-icon="refresh" data-icon-size="16" data-class-field="refreshClass"></span>
+      </button>
+    </div>
+  </header>
+
+  <ul class="mail-list" role="list" data-slot="rows"></ul>
+  <div data-slot="empty"></div>
+  <div data-slot="more"></div>
+</section>

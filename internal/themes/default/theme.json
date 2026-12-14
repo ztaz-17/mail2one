@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "Стандартная",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "author": "mail2one",
   "description": "Светлая и тёмная тема, три плотности, три окна. Заменяет текущее оформление.",
   "css": "theme.css",
@@ -43,6 +43,7 @@
     "app-shell": "templates/app-shell.html",
     "sidebar": "templates/sidebar.html",
     "message-row": "templates/message-row.html",
-    "reading": "templates/reading.html"
+    "reading": "templates/reading.html",
+    "message-list": "templates/message-list.html"
   }
 }

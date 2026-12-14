@@ -465,7 +465,12 @@ export function MailPage() {
     const onKey = (event: KeyboardEvent) => {
       if (event.ctrlKey || event.metaKey || event.altKey) return
       const target = event.target as HTMLElement | null
-      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      const inputType = (target as HTMLInputElement | null)?.type
+      const typing = target && (
+        target.isContentEditable ||
+        target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' && inputType !== 'checkbox' && inputType !== 'radio' && inputType !== 'button' && inputType !== 'submit')
+      )
       if (typing || hotkeys.current.dialogsOpen) return
       const list = hotkeys.current.messages
       const current = hotkeys.current.selectedId

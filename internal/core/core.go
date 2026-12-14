@@ -21,9 +21,10 @@ import (
 // Ошибки ядра.
 var (
 	ErrLocked        = errors.New("core: хаб заблокирован, нужен пароль")
-	ErrWrongPassword = errors.New("core: неверный пароль")
+	ErrWrongPassword = errors.New("core: неверный логин или пароль")
 	ErrNoPassword    = errors.New("core: пароль не задан")
 	ErrHasPassword   = errors.New("core: пароль уже задан")
+	ErrInvalidLogin  = errors.New("core: неверный логин")
 	ErrNotFound      = errors.New("core: не найдено")
 	ErrNotReady      = errors.New("core: ещё не готово")
 )

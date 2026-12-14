@@ -30,6 +30,7 @@ interface SidebarProps {
   settingsOpen: boolean
   brandTitle: string
   brandIcon: string
+  loginName: string
   onSelectFolder: (folderId: number) => void
   onSelectLabel: (labelId: number) => void
   onSelectVirtual: (virtualId: string) => void
@@ -78,6 +79,7 @@ export function Sidebar({
   settingsOpen,
   brandTitle,
   brandIcon,
+  loginName,
   onSelectFolder,
   onSelectLabel,
   onSelectVirtual,
@@ -135,7 +137,7 @@ export function Sidebar({
     brandTitle,
     brandIcon,
     hasBrandIcon: Boolean(brandIcon),
-    firstEmail: accounts[0]?.email ?? t('app.subtitle'),
+    loginName,
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
       label: item.name ?? item.id,
@@ -154,8 +156,7 @@ export function Sidebar({
     night: resolved === 'dark',
     themeIcon: resolved === 'dark' ? 'sun' : 'moon',
     themeTitle: resolved === 'dark' ? t('theme.day') : t('theme.night'),
-    logoutTitle: t('actions.logout'),
-    settingsTitle: t('actions.settings')
+    logoutTitle: t('actions.logout')
   }
 
   const closeMobile = () => appShell.closeSidebar()
@@ -169,6 +170,10 @@ export function Sidebar({
     rules: () => { closeMobile(); onOpenRules() },
     journal: () => { closeMobile(); onOpenJournal() },
     help: () => { closeMobile(); onOpenHelp() },
+    collapse: () => {
+      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) closeMobile()
+      else appShell.openSidebar()
+    },
     logout: () => onLogout(),
     toggleTheme: () => setMode(resolved === 'dark' ? 'light' : 'dark')
   }
@@ -198,7 +203,7 @@ export function Sidebar({
         )}
         <span className="brand-text">
           <span className="brand-title">{brandTitle || t('app.title')}</span>
-          <span className="brand-subtitle">{accounts[0]?.email ?? t('app.subtitle')}</span>
+          <span className="brand-subtitle">{loginName}</span>
         </span>
         <div className="brand-actions">
           <button
@@ -271,20 +276,7 @@ export function Sidebar({
         </div>
 
         <div className="nav-section">
-          <div className="nav-heading nav-heading-row">
-            <span>{t('nav.mailbox')}</span>
-            <span className="nav-heading-actions">
-              <button
-                type="button"
-                className={'sidebar-icon-button sidebar-icon-button-sm' + (settingsOpen ? ' is-active' : '')}
-                title={t('actions.settings')}
-                aria-label={t('actions.settings')}
-                onClick={() => { closeMobile(); onOpenSettings() }}
-              >
-                <Icon name="settings" size={14} />
-              </button>
-            </span>
-          </div>
+          <div className="nav-heading">{t('nav.mailbox')}</div>
           {accounts.map((account) => {
             const open = expandedAccounts.has(account.id)
             const { unread, total } = accountCounts(folders, account.id)
@@ -348,21 +340,32 @@ export function Sidebar({
           })}
         </div>
 
-        <div className="nav-section">
-          <div className="nav-heading">{t('nav.service')}</div>
-          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
-            <span className="nav-icon"><Icon name="filter" size={16} /></span>
-            <span className="nav-label">{t('actions.rules')}</span>
-          </button>
-          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
-            <span className="nav-icon"><Icon name="journal" size={16} /></span>
-            <span className="nav-label">{t('actions.journal')}</span>
-          </button>
-          <button type="button" className="nav-item" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
-            <span className="nav-icon"><Icon name="help" size={16} /></span>
-            <span className="nav-label">{t('actions.help')}</span>
-          </button>
-        </div>
+      </div>
+
+      <div className="sidebar-actions">
+        <button type="button" className={'sidebar-action' + (settingsOpen ? ' is-active' : '')} onClick={() => { closeMobile(); onOpenSettings() }} title={t('actions.settings')}>
+          <Icon name="settings" size={16} />
+          <span>{t('actions.settings')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
+          <Icon name="filter" size={16} />
+          <span>{t('actions.rules')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
+          <Icon name="journal" size={16} />
+          <span>{t('actions.journal')}</span>
+        </button>
+        <button type="button" className="sidebar-action sidebar-collapse" onClick={() => {
+          if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) closeMobile()
+          else appShell.openSidebar()
+        }} title={t('actions.collapse_sidebar')}>
+          <Icon name="menu" size={16} />
+          <span>{t('actions.collapse_sidebar')}</span>
+        </button>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
+          <Icon name="help" size={16} />
+          <span>{t('actions.help')}</span>
+        </button>
       </div>
     </aside>
   )

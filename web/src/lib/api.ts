@@ -51,6 +51,10 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+export interface AuthInfo {
+  login: string
+}
+
 export interface SessionInfo {
   authenticated: boolean
   has_password: boolean
@@ -337,10 +341,13 @@ export const api = {
   saveBranding: (payload: Branding) =>
     request<Branding>('/branding', { method: 'PUT', body: JSON.stringify(payload) }),
   session: () => request<SessionInfo>('/session'),
-  login: (password: string) =>
+  auth: () => request<AuthInfo>('/auth'),
+  saveLogin: (login: string) =>
+    request<AuthInfo>('/auth', { method: 'PUT', body: JSON.stringify({ login }) }),
+  login: (loginName: string, password: string) =>
     request<{ authenticated: boolean; csrf: string }>('/login', {
       method: 'POST',
-      body: JSON.stringify({ password })
+      body: JSON.stringify({ login: loginName, password })
     }),
   logout: () => request<{ ok: boolean }>('/logout', { method: 'POST' }),
   sessionAfterLogout: () => request<SessionInfo>('/session'),

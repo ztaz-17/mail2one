@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
+import { readSidebarCollapsed, saveSidebarCollapsed } from '../../lib/preferences'
 import { ThemeTemplate } from '../../theme/Template'
 
 interface AppShellContextValue {
@@ -31,12 +32,19 @@ export function AppShell({ sidebar, children }: AppShellProps) {
   const { t } = useI18n()
   const { templates } = useTheme()
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
   const openSidebar = useCallback(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
       setSidebarOpen(true)
+      return
     }
+    setSidebarCollapsed((previous) => {
+      const next = !previous
+      saveSidebarCollapsed(next)
+      return next
+    })
   }, [])
 
   useEffect(() => {
@@ -56,7 +64,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
         <ThemeTemplate
           html={templates['app-shell']}
           t={t}
-          data={{ sidebarOpen, sidebarState: 'expanded' }}
+          data={{ sidebarOpen, sidebarState: sidebarCollapsed ? 'collapsed' : 'expanded' }}
           actions={{ closeSidebar: () => closeSidebar() }}
           slots={{ sidebar, content: children }}
         />
@@ -66,7 +74,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
 
   return (
     <AppShellContext.Provider value={context}>
-      <div className={'app-shell' + (sidebarOpen ? ' is-sidebar-open' : '')}>
+      <div className={'app-shell' + (sidebarOpen ? ' is-sidebar-open' : '') + (sidebarCollapsed ? ' is-sidebar-collapsed' : '')}>
         {sidebarOpen ? (
           <button
             type="button"

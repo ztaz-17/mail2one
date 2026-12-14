@@ -6,7 +6,7 @@
     </span>
     <span class="brand-text">
       <span class="brand-title" data-field="brandTitle"></span>
-      <span class="brand-subtitle" data-field="firstEmail"></span>
+      <span class="brand-subtitle" data-field="loginName"></span>
     </span>
     <div class="brand-actions">
       <button
@@ -74,22 +74,7 @@
     </div>
 
     <div class="nav-section">
-      <div class="nav-heading nav-heading-row">
-        <span data-i18n="nav.mailbox"></span>
-        <span class="nav-heading-actions">
-          <button
-            type="button"
-            class="sidebar-icon-button sidebar-icon-button-sm"
-            data-class-extra="is-active"
-            data-class-if="settingsActive"
-            data-action="settings"
-            data-attr-title="settingsTitle"
-            data-attr-aria-label="settingsTitle"
-          >
-            <span data-icon="settings" data-icon-size="14"></span>
-          </button>
-        </span>
-      </div>
+      <div class="nav-heading" data-i18n="nav.mailbox"></div>
       <div
         class="account-group"
         data-repeat="accounts"
@@ -135,20 +120,28 @@
       </div>
     </div>
 
-    <div class="nav-section">
-      <div class="nav-heading" data-i18n="nav.service"></div>
-      <button type="button" class="nav-item" data-action="rules">
-        <span class="nav-icon" data-icon="filter" data-icon-size="16"></span>
-        <span class="nav-label" data-i18n="actions.rules"></span>
-      </button>
-      <button type="button" class="nav-item" data-action="journal">
-        <span class="nav-icon" data-icon="journal" data-icon-size="16"></span>
-        <span class="nav-label" data-i18n="actions.journal"></span>
-      </button>
-      <button type="button" class="nav-item" data-action="help">
-        <span class="nav-icon" data-icon="help" data-icon-size="16"></span>
-        <span class="nav-label" data-i18n="actions.help"></span>
-      </button>
-    </div>
+  </div>
+
+  <div class="sidebar-actions">
+    <button type="button" class="sidebar-action" data-class-extra="is-active" data-class-if="settingsActive" data-action="settings">
+      <span data-icon="settings" data-icon-size="16"></span>
+      <span data-i18n="actions.settings"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="rules">
+      <span data-icon="filter" data-icon-size="16"></span>
+      <span data-i18n="actions.rules"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="journal">
+      <span data-icon="journal" data-icon-size="16"></span>
+      <span data-i18n="actions.journal"></span>
+    </button>
+    <button type="button" class="sidebar-action sidebar-collapse" data-action="collapse">
+      <span data-icon="menu" data-icon-size="16"></span>
+      <span data-i18n="actions.collapse_sidebar"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="help">
+      <span data-icon="help" data-icon-size="16"></span>
+      <span data-i18n="actions.help"></span>
+    </button>
   </div>
 </aside>

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"mail2one/internal/platform/secrets"
@@ -11,6 +12,8 @@ import (
 
 const (
 	metaAuthCheck     = "auth_check"
+	metaAuthLogin     = "auth_login"
+	defaultLogin      = "admin"
 	sessionLifetime   = 7 * 24 * time.Hour
 	journalAuthKind   = "auth"
 	journalSyncKind   = "sync"
@@ -77,8 +80,56 @@ func (s *Service) verifyPassword(ctx context.Context, password string) error {
 	return nil
 }
 
-// Login проверяет пароль и выдаёт сессию.
-func (s *Service) Login(ctx context.Context, password string) (SessionInfo, error) {
+// normalizeLogin проверяет логин: латиница, цифры, точка, дефис, подчёркивание.
+func normalizeLogin(raw string) (string, error) {
+	login := strings.TrimSpace(raw)
+	if login == "" || len([]rune(login)) > 32 {
+		return "", ErrInvalidLogin
+	}
+	for _, r := range login {
+		ok := (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-'
+		if !ok {
+			return "", ErrInvalidLogin
+		}
+	}
+	return login, nil
+}
+
+// LoginName отдаёт логин для входа. По умолчанию admin.
+func (s *Service) LoginName(ctx context.Context) (string, error) {
+	raw, ok, err := s.st.GetMeta(ctx, metaAuthLogin)
+	if err != nil {
+		return "", err
+	}
+	login := strings.TrimSpace(raw)
+	if !ok || login == "" {
+		return defaultLogin, nil
+	}
+	return login, nil
+}
+
+// SetLoginName меняет логин для входа.
+func (s *Service) SetLoginName(ctx context.Context, raw string) (string, error) {
+	login, err := normalizeLogin(raw)
+	if err != nil {
+		return "", err
+	}
+	if err := s.st.SetMeta(ctx, metaAuthLogin, login); err != nil {
+		return "", err
+	}
+	_ = s.addJournal(ctx, journalAuthKind, 0, "Изменён логин", login)
+	return login, nil
+}
+
+// Login проверяет логин и мастер-пароль и выдаёт сессию.
+func (s *Service) Login(ctx context.Context, login, password string) (SessionInfo, error) {
+	stored, err := s.LoginName(ctx)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	if !strings.EqualFold(strings.TrimSpace(login), stored) {
+		return SessionInfo{}, ErrWrongPassword
+	}
 	if err := s.verifyPassword(ctx, password); err != nil {
 		return SessionInfo{}, err
 	}
@@ -90,7 +141,7 @@ func (s *Service) Login(ctx context.Context, password string) (SessionInfo, erro
 	if err != nil {
 		return SessionInfo{}, err
 	}
-	_ = s.addJournal(ctx, journalAuthKind, 0, "Вход в хаб", "")
+	_ = s.addJournal(ctx, journalAuthKind, 0, "Вход в хаб", login)
 	// После входа подтягиваем свежие письма в фоне.
 	go s.runSync(context.Background())
 	return session, nil
@@ -233,5 +284,9 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) (Ses
 	if next == "" {
 		return s.newSession(ctx)
 	}
-	return s.Login(ctx, next)
+	login, err := s.LoginName(ctx)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	return s.Login(ctx, login, next)
 }

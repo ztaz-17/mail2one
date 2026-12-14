@@ -24,6 +24,8 @@ interface SettingsDialogProps {
   onVirtualChanged: () => void
   onAccountsChanged: () => void
   onBrandingChanged: (brand: Branding) => void
+  loginName: string
+  onLoginChanged: (login: string) => void
   onPageSizeChanged: (size: number) => void
 }
 
@@ -72,6 +74,8 @@ export function SettingsDialog({
   onVirtualChanged,
   onAccountsChanged,
   onBrandingChanged,
+  loginName,
+  onLoginChanged,
   onPageSizeChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
@@ -131,6 +135,10 @@ export function SettingsDialog({
   const [brandIcon, setBrandIcon] = useState('')
   const [savedBrand, setSavedBrand] = useState<Branding>({ title: 'mail2one', icon: '' })
   const [brandBusy, setBrandBusy] = useState(false)
+  const [loginValue, setLoginValue] = useState(loginName)
+  const [savedLogin, setSavedLogin] = useState(loginName)
+  const [loginBusy, setLoginBusy] = useState(false)
+  const [loginError, setLoginError] = useState('')
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [detectBusy, setDetectBusy] = useState(false)
@@ -374,6 +382,23 @@ export function SettingsDialog({
       onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
     } finally {
       setBrandBusy(false)
+    }
+  }
+
+  const saveLogin = async () => {
+    if (loginBusy) return
+    setLoginBusy(true)
+    setLoginError('')
+    try {
+      const info = await api.saveLogin(loginValue.trim())
+      setLoginValue(info.login)
+      setSavedLogin(info.login)
+      onLoginChanged(info.login)
+      onMessage(t('settings.login_saved'))
+    } catch (err) {
+      setLoginError(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setLoginBusy(false)
     }
   }
 
@@ -694,6 +719,14 @@ export function SettingsDialog({
       })
       .catch(() => undefined)
     api
+      .auth()
+      .then((info) => {
+        if (!alive) return
+        setLoginValue(info.login)
+        setSavedLogin(info.login)
+      })
+      .catch(() => undefined)
+    api
       .diagnostics()
       .then((view) => {
         if (alive) setDiag(view)
@@ -983,39 +1016,67 @@ export function SettingsDialog({
     <ThemeTemplate
       html={templates['settings-password']}
       t={t}
-      data={{ hasCurrent: Boolean(settings?.has_password), error, busy, submitLabel: busy ? t('common.loading') : t('settings.save') }}
+      data={{
+        hasCurrent: Boolean(settings?.has_password),
+        error,
+        busy,
+        submitLabel: busy ? t('common.loading') : t('settings.save'),
+        loginError,
+        loginDisabled: loginBusy || loginValue.trim() === savedLogin,
+        loginSaveLabel: loginBusy ? t('common.loading') : t('settings.login_save')
+      }}
       models={{
+        loginValue: { value: loginValue, onChange: setLoginValue },
         current: { value: current, onChange: setCurrent },
         next: { value: next, onChange: setNext },
         confirm: { value: confirm, onChange: setConfirm }
       }}
-      actions={{ save: (event) => void savePassword(event as React.FormEvent) }}
+      actions={{
+        saveLogin: (event) => {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault()
+          void saveLogin()
+        },
+        save: (event) => void savePassword(event as React.FormEvent)
+      }}
     />
   ) : (
-        <section className="dialog-section" data-section="password">
-          <h3>{t('settings.password')}</h3>
-          <p className="dialog-hint">{t('settings.password_hint')}</p>
-          <form className="password-form" onSubmit={savePassword}>
-            {settings?.has_password ? (
-              <label className="field">
-                <span>{t('settings.current')}</span>
-                <input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} />
-              </label>
-            ) : null}
-            <label className="field">
-              <span>{t('settings.new')}</span>
-              <input type="password" value={next} onChange={(event) => setNext(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>{t('settings.confirm')}</span>
-              <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
-            </label>
-            {error ? <p className="dialog-error" role="alert">{error}</p> : null}
-            <button type="submit" className="ghost-button" disabled={busy}>
-              {busy ? t('common.loading') : t('settings.save')}
-            </button>
-          </form>
-        </section>
+    <section className="dialog-section" data-section="password">
+      <h3>{t('settings.password')}</h3>
+      <p className="dialog-hint">{t('settings.password_hint')}</p>
+      <form className="password-form" onSubmit={(event) => { event.preventDefault(); void saveLogin() }}>
+        <h4 className="settings-subhead">{t('settings.login_subhead')}</h4>
+        <label className="field">
+          <span>{t('settings.login')}</span>
+          <input type="text" autoComplete="username" placeholder="admin" value={loginValue} onChange={(event) => setLoginValue(event.target.value)} />
+        </label>
+        <p className="dialog-hint">{t('settings.login_hint')}</p>
+        {loginError ? <p className="dialog-error" role="alert">{loginError}</p> : null}
+        <button type="submit" className="ghost-button" disabled={loginBusy || loginValue.trim() === savedLogin}>
+          {loginBusy ? t('common.loading') : t('settings.login_save')}
+        </button>
+      </form>
+      <h4 className="settings-subhead">{t('settings.password_subhead')}</h4>
+      <form className="password-form" onSubmit={savePassword}>
+        {settings?.has_password ? (
+          <label className="field">
+            <span>{t('settings.current')}</span>
+            <input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+          </label>
+        ) : null}
+        <label className="field">
+          <span>{t('settings.new')}</span>
+          <input type="password" value={next} onChange={(event) => setNext(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>{t('settings.confirm')}</span>
+          <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+        </label>
+        {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+        <button type="submit" className="ghost-button" disabled={busy}>
+          {busy ? t('common.loading') : t('settings.save')}
+        </button>
+      </form>
+    </section>
   )
 
   const storageSection = templates['settings-storage'] ? (

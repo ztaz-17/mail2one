@@ -74,6 +74,7 @@ export function MailPage() {
   const [rulesOpen, setRulesOpen] = useState(false)
   const [toast, setToast] = useState('')
   const [branding, setBranding] = useState({ title: 'mail2one', icon: '' })
+  const [loginName, setLoginName] = useState('admin')
 
   const showToast = useCallback((message: string) => setToast(message), [])
 
@@ -135,6 +136,10 @@ export function MailPage() {
     api
       .branding()
       .then((brand) => setBranding(brand))
+      .catch(() => undefined)
+    api
+      .auth()
+      .then((info) => setLoginName(info.login))
       .catch(() => undefined)
     Promise.all([loadFolders(), loadLabels(), loadVirtual(), loadDrafts()])
       .then(([, , virtuals]) => {
@@ -961,6 +966,7 @@ export function MailPage() {
           activeVirtualId={selection?.kind === 'virtual' ? selection.id : null}
           brandTitle={branding.title}
           brandIcon={branding.icon}
+          loginName={loginName}
           settingsOpen={settingsOpen}
           onSelectFolder={(id) => {
             setSettingsOpen(false)
@@ -1001,6 +1007,8 @@ export function MailPage() {
           onVirtualChanged={() => void loadVirtual()}
           onAccountsChanged={() => void loadFolders()}
           onBrandingChanged={(brand) => setBranding(brand)}
+          loginName={loginName}
+          onLoginChanged={setLoginName}
           onPageSizeChanged={(size) => {
             setPageSize(size)
             if (selection) void loadPage(selection, 0)

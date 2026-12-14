@@ -112,7 +112,9 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 	case errors.Is(err, core.ErrLocked):
 		writeError(w, http.StatusUnauthorized, "auth.locked", err.Error())
 	case errors.Is(err, core.ErrWrongPassword):
-		writeError(w, http.StatusUnauthorized, "auth.invalid", "неверный пароль")
+		writeError(w, http.StatusUnauthorized, "auth.invalid", "неверный логин или пароль")
+	case errors.Is(err, core.ErrInvalidLogin):
+		writeError(w, http.StatusBadRequest, "auth.invalid_login", "логин: латиница, цифры, точка, дефис, подчёркивание, до 32 символов")
 	case errors.Is(err, core.ErrNoPassword):
 		writeError(w, http.StatusBadRequest, "auth.no_password", "пароль не задан")
 	case errors.Is(err, core.ErrHasPassword):

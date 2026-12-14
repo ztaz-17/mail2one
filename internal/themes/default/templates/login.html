@@ -9,8 +9,12 @@
     <h1 class="login-title" data-i18n="app.title"></h1>
     <p class="login-subtitle" data-i18n="login.subtitle"></p>
     <label class="login-field">
+      <span data-i18n="login.username"></span>
+      <input type="text" autofocus autocomplete="username" placeholder="admin" data-model="loginName" />
+    </label>
+    <label class="login-field">
       <span data-i18n="login.password"></span>
-      <input type="password" autofocus autocomplete="current-password" data-model="password" />
+      <input type="password" autocomplete="current-password" data-model="password" />
     </label>
     <p class="login-error" role="alert" data-if="error" data-field="error"></p>
     <button type="submit" class="login-button" data-field="submitLabel"></button>

@@ -6,7 +6,7 @@ import { readIdleLockMinutes } from '../lib/preferences'
 interface AuthValue {
   ready: boolean
   authenticated: boolean
-  login: (password: string) => Promise<void>
+  login: (loginName: string, password: string) => Promise<void>
   logout: () => Promise<void>
 }
 
@@ -41,8 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
-  const login = useCallback(async (password: string) => {
-    const result = await api.login(password)
+  const login = useCallback(async (loginName: string, password: string) => {
+    const result = await api.login(loginName, password)
     if (result.csrf) setCSRFToken(result.csrf)
     setAuthenticated(true)
   }, [])

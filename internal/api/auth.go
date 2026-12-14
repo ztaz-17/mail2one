@@ -100,16 +100,17 @@ func (s *Server) handleSession(w http.ResponseWriter, r *http.Request) error {
 }
 
 type passwordRequest struct {
+	Login    string `json:"login"`
 	Password string `json:"password"`
 }
 
-// handleLogin проверяет пароль и ставит cookie сессии.
+// handleLogin проверяет логин и пароль и ставит cookie сессии.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) error {
 	var req passwordRequest
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	session, err := s.core.Login(r.Context(), req.Password)
+	session, err := s.core.Login(r.Context(), req.Login, req.Password)
 	if err != nil {
 		return err
 	}
@@ -129,6 +130,38 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) error {
 	}
 	s.clearSessionCookie(w)
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+type loginInfoResponse struct {
+	Login string `json:"login"`
+}
+
+type saveLoginRequest struct {
+	Login string `json:"login"`
+}
+
+// handleLoginInfo отдаёт логин для входа.
+func (s *Server) handleLoginInfo(w http.ResponseWriter, r *http.Request) error {
+	login, err := s.core.LoginName(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, loginInfoResponse{Login: login})
+	return nil
+}
+
+// handleSaveLogin меняет логин для входа.
+func (s *Server) handleSaveLogin(w http.ResponseWriter, r *http.Request) error {
+	var req saveLoginRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	login, err := s.core.SetLoginName(r.Context(), req.Login)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, loginInfoResponse{Login: login})
 	return nil
 }
 

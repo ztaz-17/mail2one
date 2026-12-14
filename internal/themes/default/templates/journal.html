@@ -1,0 +1,30 @@
+<div class="dialog-backdrop" role="presentation">
+  <div class="dialog journal-dialog">
+    <header class="dialog-head">
+      <h2 data-i18n="journal.title"></h2>
+      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+        <span data-icon="x" data-icon-size="18"></span>
+      </button>
+    </header>
+    <div class="journal-filter segmented" role="group">
+      <div data-repeat="kinds">
+        <button type="button" class="mode-button" data-class-extra="is-active" data-class-if="active" data-action="selectKind" data-action-arg-field="value" data-field="label"></button>
+      </div>
+    </div>
+    <p class="dialog-hint" data-if="loading" data-i18n="common.loading"></p>
+    <p class="dialog-error" data-if="error" data-field="error"></p>
+    <p class="dialog-hint" data-if="empty" data-i18n="journal.empty"></p>
+    <ul class="journal-list">
+      <div data-repeat="entries">
+        <li class="journal-entry">
+          <div class="journal-entry-top">
+            <span class="journal-kind" data-class-field="kindClass" data-field="kindLabel"></span>
+            <time data-field="time"></time>
+          </div>
+          <div class="journal-message" data-field="message"></div>
+          <div class="journal-detail" data-if="detail" data-field="detail"></div>
+        </li>
+      </div>
+    </ul>
+  </div>
+</div>

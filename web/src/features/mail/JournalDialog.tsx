@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 import { api } from '../../lib/api'
 import type { JournalEntry } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
@@ -14,6 +16,7 @@ interface JournalDialogProps {
 /** Журнал: вход, синхронизация, отправка, системные события. */
 export function JournalDialog({ onClose }: JournalDialogProps) {
   const { t, locale } = useI18n()
+  const { templates } = useTheme()
   const [kind, setKind] = useState('')
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loading, setLoading] = useState(true)
@@ -43,6 +46,34 @@ export function JournalDialog({ onClose }: JournalDialogProps) {
     const key = 'journal.kind.' + value
     const label = t(key)
     return label === key ? value : label
+  }
+
+  if (templates.journal) {
+    const data = {
+      kinds: KINDS.map((item) => ({ value: item, label: kindLabel(item), active: kind === item })),
+      entries: entries.map((entry) => ({
+        id: entry.id,
+        kindClass: 'journal-kind journal-kind-' + entry.kind,
+        kindLabel: kindLabel(entry.kind),
+        time: formatFullDate(entry.at, locale),
+        message: entry.message,
+        detail: entry.detail
+      })),
+      loading,
+      error,
+      empty: !loading && entries.length === 0
+    }
+    return (
+      <ThemeTemplate
+        html={templates.journal}
+        t={t}
+        data={data}
+        actions={{
+          close: () => onClose(),
+          selectKind: (_event, value) => setKind(value)
+        }}
+      />
+    )
   }
 
   return (

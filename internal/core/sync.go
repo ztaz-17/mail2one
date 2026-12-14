@@ -166,12 +166,14 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 
 	unread := 0
 	maxUID := uint32(0)
+	serverUIDs := make(map[uint32]bool, len(envelopes))
 	type pendingLabels struct {
 		id       int64
 		keywords []string
 	}
 	pending := make([]pendingLabels, 0, len(envelopes))
 	for _, e := range envelopes {
+		serverUIDs[e.UID] = true
 		seen := hasFlag(e.Flags, "\\Seen")
 		if !seen {
 			unread++
@@ -223,6 +225,23 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			}
 			if err := s.st.SetMessageLabels(ctx, item.id, labelIDs); err != nil {
 				return err
+			}
+		}
+	}
+
+	// Убираем локальные письма, которых больше нет на сервере: их удалили
+	// или перенесли в другом клиенте.
+	localUIDs, err := s.st.ListFolderUIDs(ctx, folderID)
+	if err != nil {
+		return err
+	}
+	for uid, localID := range localUIDs {
+		if !serverUIDs[uid] {
+			if err := s.st.DeleteMessage(ctx, localID); err != nil {
+				s.log.Warn("удаление локальной копии", "message_id", localID, "error", err)
+			}
+			if unread > 0 {
+				unread--
 			}
 		}
 	}

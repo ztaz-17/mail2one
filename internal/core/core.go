@@ -99,6 +99,8 @@ type Service struct {
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
 	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender}
 	ctx := context.Background()
+	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
+	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")
 	if err := st.EnsureSystemLabel(ctx, "pending", "", "teal", "pending"); err != nil {
 		log.Warn("системная метка pending", "error", err)
 	}

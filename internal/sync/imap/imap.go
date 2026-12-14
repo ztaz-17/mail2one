@@ -414,7 +414,13 @@ func (s *Session) guardExpunge(folder string, uid uint32) error {
 		&libimap.SearchOptions{ReturnAll: true},
 	).Wait()
 	if err != nil {
-		return fmt.Errorf("imap: поиск помеченных на удаление: %w", err)
+		res, err = s.client.UIDSearch(
+			&libimap.SearchCriteria{Flag: []libimap.Flag{libimap.FlagDeleted}},
+			nil,
+		).Wait()
+		if err != nil {
+			return fmt.Errorf("imap: поиск помеченных на удаление: %w", err)
+		}
 	}
 	uids, ok := res.All.(libimap.UIDSet)
 	if !ok {
@@ -458,7 +464,7 @@ func (s *Session) deleteByUID(ctx context.Context, uid uint32) error {
 }
 
 // messageUIDs ищет UID писем по Message-ID в открытой папке.
-func (s *Session) messageUIDs(messageID string) ([]uint32, error) {
+func (s *Session) messageUIDs(ctx context.Context, messageID string) ([]uint32, error) {
 	for _, value := range []string{messageID, "<" + messageID + ">"} {
 		search, err := s.client.UIDSearch(
 			&libimap.SearchCriteria{Header: []libimap.SearchCriteriaHeaderField{{Key: "Message-Id", Value: value}}},
@@ -487,6 +493,28 @@ func (s *Session) messageUIDs(messageID string) ([]uint32, error) {
 		}
 		return out, nil
 	}
+	// Сервер не нашёл по HEADER SEARCH: читаем заголовки папки и сверяем сами.
+	all, err := s.allUIDs(ctx)
+	if err != nil || len(all) == 0 {
+		return nil, nil
+	}
+	set := make(libimap.UIDSet, 0, len(all))
+	for _, uid := range all {
+		set.AddNum(uid)
+	}
+	buffers, err := s.client.Fetch(set, &libimap.FetchOptions{UID: true, Envelope: true}).Collect()
+	if err != nil {
+		return nil, fmt.Errorf("imap: заголовки для поиска по Message-ID: %w", err)
+	}
+	want := strings.Trim(messageID, "<>")
+	for _, buf := range buffers {
+		if buf.Envelope == nil {
+			continue
+		}
+		if strings.Trim(buf.Envelope.MessageID, "<>") == want {
+			return []uint32{uint32(buf.UID)}, nil
+		}
+	}
 	return nil, nil
 }
 
@@ -500,7 +528,7 @@ func (s *Session) SetKeywordsByMessageID(ctx context.Context, folder, messageID 
 	}
 	s.selected = folder
 	s.selectedRW = true
-	uids, err := s.messageUIDs(messageID)
+	uids, err := s.messageUIDs(ctx, messageID)
 	if err != nil {
 		return err
 	}
@@ -522,7 +550,7 @@ func (s *Session) DeleteByMessageID(ctx context.Context, folder, messageID strin
 	}
 	s.selected = folder
 	s.selectedRW = true
-	uids, err := s.messageUIDs(messageID)
+	uids, err := s.messageUIDs(ctx, messageID)
 	if err != nil {
 		return err
 	}

@@ -51,6 +51,11 @@ type DraftInput struct {
 	Attachments []SendAttachment
 }
 
+const (
+	pendingKeyword = "pending"
+	errorKeyword   = "error"
+)
+
 var retryDelays = []time.Duration{
 	10 * time.Second, 30 * time.Second, time.Minute, 2 * time.Minute,
 	5 * time.Minute, 10 * time.Minute, 30 * time.Minute, time.Hour,
@@ -166,7 +171,7 @@ func (s *Service) ScheduleDraft(ctx context.Context, messageID string, at time.T
 		return DraftView{}, err
 	}
 	if folder, ferr := s.folderByRole(ctx, account.ID, "drafts"); ferr == nil {
-		if err := session.SetKeywordsByMessageID(ctx, folder.Name, messageID, []string{"pending"}, []string{"error"}); err != nil {
+		if err := session.SetKeywordsByMessageID(ctx, folder.Name, messageID, []string{pendingKeyword}, []string{errorKeyword}); err != nil {
 			s.log.Warn("метка pending", "error", err)
 		}
 	}
@@ -202,7 +207,9 @@ func (s *Service) CancelDraftSend(ctx context.Context, messageID string) error {
 	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
 		session, serr := s.openAccountSession(ctx, draft.AccountID)
 		if serr == nil {
-			_ = session.SetKeywordsByMessageID(ctx, folder.Name, messageID, nil, []string{"pending", "error"})
+			if kerr := session.SetKeywordsByMessageID(ctx, folder.Name, messageID, nil, []string{pendingKeyword, errorKeyword}); kerr != nil {
+				s.log.Warn("снятие метки отправки", "error", kerr)
+			}
 			_ = session.Close()
 		}
 	}
@@ -223,7 +230,9 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
 		session, serr := s.openAccountSession(ctx, draft.AccountID)
 		if serr == nil {
-			_ = session.DeleteByMessageID(ctx, folder.Name, messageID)
+			if derr := session.DeleteByMessageID(ctx, folder.Name, messageID); derr != nil {
+				s.log.Warn("удаление серверного черновика", "error", derr)
+			}
 			_ = session.Close()
 		}
 	}
@@ -325,7 +334,9 @@ func (s *Service) handleDraftSendError(ctx context.Context, item store.Outbox, d
 		session, serr := s.openAccountSession(ctx, item.AccountID)
 		if serr == nil {
 			if status == "error" {
-				_ = session.SetKeywordsByMessageID(ctx, folder.Name, item.MessageID, []string{"error"}, []string{"pending"})
+				if kerr := session.SetKeywordsByMessageID(ctx, folder.Name, item.MessageID, []string{errorKeyword}, []string{pendingKeyword}); kerr != nil {
+					s.log.Warn("метка error", "error", kerr)
+				}
 			}
 			_ = session.Close()
 		}

@@ -119,6 +119,19 @@ ON CONFLICT(keyword) DO UPDATE SET system_key = excluded.system_key`,
 	})
 }
 
+// RenameSystemLabelKeyword переносит системную метку на новый keyword.
+func (s *Store) RenameSystemLabelKeyword(ctx context.Context, systemKey, oldKeyword, newKeyword string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx,
+			"UPDATE labels SET keyword = ? WHERE system_key = ? AND keyword = ?",
+			newKeyword, systemKey, oldKeyword)
+		if err != nil {
+			return fmt.Errorf("store: keyword системной метки: %w", err)
+		}
+		return nil
+	})
+}
+
 // UpdateLabelName меняет отображаемое имя метки.
 func (s *Store) UpdateLabelName(ctx context.Context, id int64, name string) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

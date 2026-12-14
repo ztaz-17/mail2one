@@ -397,6 +397,26 @@ WHERE m.folder_id = ? AND b.message_id IS NULL ORDER BY m.uid LIMIT ?`, folderID
 	return out, rows.Err()
 }
 
+// ListFolderUIDs отдаёт пары uid и id писем папки.
+func (s *Store) ListFolderUIDs(ctx context.Context, folderID int64) (map[uint32]int64, error) {
+	rows, err := s.read.QueryContext(ctx,
+		"SELECT id, uid FROM messages WHERE folder_id = ?", folderID)
+	if err != nil {
+		return nil, fmt.Errorf("store: uid папки: %w", err)
+	}
+	defer rows.Close()
+	out := make(map[uint32]int64)
+	for rows.Next() {
+		var id int64
+		var uid uint32
+		if err := rows.Scan(&id, &uid); err != nil {
+			return nil, fmt.Errorf("store: uid папки: %w", err)
+		}
+		out[uid] = id
+	}
+	return out, rows.Err()
+}
+
 // RecalcFolderCounts пересчитывает общее число и непрочитанные по письмам.
 func (s *Store) RecalcFolderCounts(ctx context.Context, folderID int64) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

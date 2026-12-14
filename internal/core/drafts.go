@@ -242,6 +242,7 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 // StartOutboxWorker запускает обработку отложенных писем.
 func (s *Service) StartOutboxWorker(ctx context.Context) {
 	go func() {
+		s.restoreSnoozed(ctx)
 		timer := time.NewTicker(15 * time.Second)
 		defer timer.Stop()
 		for {
@@ -250,6 +251,7 @@ func (s *Service) StartOutboxWorker(ctx context.Context) {
 				return
 			case <-timer.C:
 				s.processOutbox(ctx)
+				s.restoreSnoozed(ctx)
 			}
 		}
 	}()

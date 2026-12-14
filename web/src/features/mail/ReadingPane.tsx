@@ -74,6 +74,7 @@ interface ReadingPaneProps {
   onUnsubscribe: (message: MessageFull, url: string, mailto: string) => void
   thread?: MessageSummary[]
   onOpenThreadMessage: (id: number) => void
+  onSnooze: (message: MessageFull, until: number) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -99,6 +100,7 @@ export function ReadingPane({
   onUnsubscribe,
   thread,
   onOpenThreadMessage,
+  onSnooze,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -244,6 +246,23 @@ export function ReadingPane({
         </div>
       </div>
     )
+    const now = new Date()
+    const hour = new Date(now.getTime() + 60 * 60 * 1000)
+    const evening = new Date(now)
+    evening.setHours(18, 0, 0, 0)
+    if (evening <= now) evening.setDate(evening.getDate() + 1)
+    const tomorrow = new Date(now)
+    tomorrow.setDate(tomorrow.getDate() + 1)
+    tomorrow.setHours(9, 0, 0, 0)
+    const week = new Date(now)
+    week.setDate(week.getDate() + 7)
+    week.setHours(9, 0, 0, 0)
+    const snoozeOptions = [
+      { id: 'hour', label: t('read.snooze.hour'), until: Math.floor(hour.getTime() / 1000) },
+      { id: 'evening', label: t('read.snooze.evening'), until: Math.floor(evening.getTime() / 1000) },
+      { id: 'tomorrow', label: t('read.snooze.tomorrow'), until: Math.floor(tomorrow.getTime() / 1000) },
+      { id: 'week', label: t('read.snooze.week'), until: Math.floor(week.getTime() / 1000) }
+    ]
     const threadItems = (thread ?? []).map((item) => ({
       id: item.id,
       from: item.from_name || item.from_addr,
@@ -276,6 +295,7 @@ export function ReadingPane({
       emlURL: absoluteURL(api.messageRawURL(message.id)),
       hasThread: threadItems.length > 1,
       threadItems,
+      snoozeOptions,
       hasQuote,
       quoteToggleLabel: quoteCollapsed ? t('read.show_quote') : t('read.hide_quote'),
       canUnsubscribe: Boolean(unsubscribeLinks(message).url || unsubscribeLinks(message).mailto),
@@ -310,6 +330,7 @@ export function ReadingPane({
           deleteDraft: () => { if (draft) onDeleteDraft(draft) },
           toggleQuote: () => setQuoteCollapsed((value) => !value),
           openThread: (_event, id) => onOpenThreadMessage(Number(id)),
+          snooze: (_event, until) => onSnooze(message, Number(until)),
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
           delete: () => onDelete(message.folder_role === 'trash'),
@@ -364,6 +385,30 @@ export function ReadingPane({
               {t('read.unsubscribe')}
             </button>
           ) : null}
+          <details className="snooze-menu">
+            <summary className="ghost-button">{t('read.snooze')}</summary>
+            <div className="snooze-list">
+              <button type="button" className="ghost-button" onClick={() => onSnooze(message, Math.floor(new Date(Date.now() + 3600_000).getTime() / 1000))}>{t('read.snooze.hour')}</button>
+              <button type="button" className="ghost-button" onClick={() => {
+                const at = new Date()
+                at.setHours(18, 0, 0, 0)
+                if (at <= new Date()) at.setDate(at.getDate() + 1)
+                onSnooze(message, Math.floor(at.getTime() / 1000))
+              }}>{t('read.snooze.evening')}</button>
+              <button type="button" className="ghost-button" onClick={() => {
+                const at = new Date()
+                at.setDate(at.getDate() + 1)
+                at.setHours(9, 0, 0, 0)
+                onSnooze(message, Math.floor(at.getTime() / 1000))
+              }}>{t('read.snooze.tomorrow')}</button>
+              <button type="button" className="ghost-button" onClick={() => {
+                const at = new Date()
+                at.setDate(at.getDate() + 7)
+                at.setHours(9, 0, 0, 0)
+                onSnooze(message, Math.floor(at.getTime() / 1000))
+              }}>{t('read.snooze.week')}</button>
+            </div>
+          </details>
         </div>
         <div className="reading-sender">
           <span className="reading-avatar" aria-hidden="true">

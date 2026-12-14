@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // handleAccounts отдаёт список ящиков.
@@ -147,6 +148,40 @@ func parseInt64(s string) (int64, error) {
 		return 0, fmt.Errorf("пусто")
 	}
 	return strconv.ParseInt(s, 10, 64)
+}
+
+type snoozeRequest struct {
+	Until int64 `json:"until"`
+}
+
+// handleSnoozeMessage откладывает письмо до указанного времени.
+func (s *Server) handleSnoozeMessage(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	var req snoozeRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	if err := s.core.SnoozeMessage(r.Context(), id, time.Unix(req.Until, 0)); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+// handleUnsnoozeMessage возвращает письмо из отложенных.
+func (s *Server) handleUnsnoozeMessage(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	if err := s.core.UnsnoozeMessage(r.Context(), id); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
 }
 
 // handleMessageRaw отдаёт исходное письмо в формате .eml.

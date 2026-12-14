@@ -580,6 +580,21 @@ export function MailPage() {
     return items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
   }, [full, displayedMessages])
 
+  const snoozeMessage = async (message: MessageFull, until: number) => {
+    try {
+      await api.snoozeMessage(message.id, until)
+      showToast(t('read.snoozed'))
+      setSelectedId(null)
+      setMessages((prev) => prev.filter((item) => item.id !== message.id))
+      setSearchResults((prev) => (prev ? prev.filter((item) => item.id !== message.id) : prev))
+      if (selection) await loadPage(selection, 0)
+      await loadVirtual()
+      await loadFolders()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const openUnsubscribe = (message: MessageFull, url: string, mailto: string) => {
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer')
@@ -805,6 +820,7 @@ export function MailPage() {
             onUnsubscribe={(message, url, mailto) => openUnsubscribe(message, url, mailto)}
             thread={threadMessages}
             onOpenThreadMessage={(id) => setSelectedId(id)}
+            onSnooze={(message, until) => void snoozeMessage(message, until)}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

@@ -228,6 +228,7 @@ export interface VirtualRules {
   text: string
   account_id: number
   role: string
+  snoozed: boolean
 }
 
 export interface VirtualFolder {
@@ -302,6 +303,10 @@ export const api = {
       `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`
     ),
   message: (id: number) => request<MessageFull>(`/messages/${id}`),
+  snoozeMessage: (id: number, until: number) =>
+    request<{ ok: boolean }>(`/messages/${id}/snooze`, { method: 'POST', body: JSON.stringify({ until }) }),
+  unsnoozeMessage: (id: number) =>
+    request<{ ok: boolean }>(`/messages/${id}/snooze`, { method: 'DELETE' }),
   messageRawURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/raw`,
   messageAttachmentsURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/attachments.zip`,
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),

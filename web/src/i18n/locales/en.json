@@ -346,5 +346,13 @@
   "settings.idle_lock.5": "After 5 minutes",
   "settings.idle_lock.15": "After 15 minutes",
   "settings.idle_lock.30": "After 30 minutes",
-  "settings.idle_lock.60": "After an hour"
+  "settings.idle_lock.60": "After an hour",
+  "read.snooze": "Snooze",
+  "read.snooze.hour": "In an hour",
+  "read.snooze.evening": "This evening",
+  "read.snooze.tomorrow": "Tomorrow morning",
+  "read.snooze.week": "In a week",
+  "read.snoozed": "Message snoozed",
+  "preset.snoozed": "Snoozed",
+  "virtual.only_snoozed": "Snoozed only"
 }

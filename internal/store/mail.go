@@ -287,7 +287,7 @@ LEFT JOIN bodies b ON b.message_id = m.id`
 // ListMessages отдаёт страницу писем папки, новые сверху.
 // beforeID = 0 начинает с первой страницы.
 func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limit int) ([]Message, error) {
-	query := messageListSelect + " WHERE m.folder_id = ?"
+	query := messageListSelect + " WHERE m.folder_id = ? AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	args := []any{folderID}
 	if beforeID > 0 {
 		query += " AND m.id < ?"
@@ -300,7 +300,7 @@ func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limi
 
 // ListMessagesByLabel отдаёт страницу писем с меткой из всех папок.
 func (s *Store) ListMessagesByLabel(ctx context.Context, labelID, beforeID int64, limit int) ([]Message, error) {
-	query := messageListSelect + " JOIN message_labels ml ON ml.message_id = m.id WHERE ml.label_id = ?"
+	query := messageListSelect + " JOIN message_labels ml ON ml.message_id = m.id WHERE ml.label_id = ? AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	args := []any{labelID}
 	if beforeID > 0 {
 		query += " AND m.id < ?"
@@ -481,4 +481,44 @@ ORDER BY msg_date DESC, id DESC LIMIT ?`, limit)
 		out = append(out, item)
 	}
 	return out, rows.Err()
+}
+
+// SetSnooze откладывает письмо до указанного времени. Нулевое время снимает отложенность.
+func (s *Store) SetSnooze(ctx context.Context, messageID int64, until time.Time) error {
+	var value int64
+	if !until.IsZero() {
+		value = until.Unix()
+	}
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE messages SET snoozed_until = ? WHERE id = ?", value, messageID)
+		if err != nil {
+			return fmt.Errorf("store: отложить письмо: %w", err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("store: отложить письмо: %w", err)
+		}
+		if affected == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
+// ClearExpiredSnoozes возвращает письма, время отложенности которых прошло.
+func (s *Store) ClearExpiredSnoozes(ctx context.Context, now time.Time) (int64, error) {
+	var count int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx,
+			"UPDATE messages SET snoozed_until = 0 WHERE snoozed_until > 0 AND snoozed_until <= ?", now.Unix())
+		if err != nil {
+			return fmt.Errorf("store: возврат отложенных: %w", err)
+		}
+		count, err = res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("store: возврат отложенных: %w", err)
+		}
+		return nil
+	})
+	return count, err
 }

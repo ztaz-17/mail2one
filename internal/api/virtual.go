@@ -27,6 +27,7 @@ type virtualCreateRequest struct {
 	Text      string  `json:"text"`
 	Role      string  `json:"role"`
 	AccountID int64   `json:"account_id"`
+	Snoozed   bool    `json:"snoozed"`
 }
 
 // handleCreateVirtualFolder сохраняет запрос.
@@ -37,7 +38,7 @@ func (s *Server) handleCreateVirtualFolder(w http.ResponseWriter, r *http.Reques
 	}
 	rules := core.VirtualRules{
 		Scope: req.Scope, Unread: req.Unread, Flagged: req.Flagged,
-		HasAttach: req.HasAttach, LabelIDs: req.LabelIDs, Text: req.Text, Role: req.Role, AccountID: req.AccountID,
+		HasAttach: req.HasAttach, LabelIDs: req.LabelIDs, Text: req.Text, Role: req.Role, AccountID: req.AccountID, Snoozed: req.Snoozed,
 	}
 	view, err := s.core.CreateVirtualFolder(r.Context(), req.Name, rules)
 	if err != nil {
@@ -83,6 +84,7 @@ func (s *Server) handleUpdateVirtualFolder(w http.ResponseWriter, r *http.Reques
 		LabelIDs:  req.LabelIDs,
 		Text:      req.Text,
 		Role:      req.Role,
+		Snoozed:   req.Snoozed,
 	}
 	item, err := s.core.UpdateVirtualFolder(r.Context(), id, req.Name, rules)
 	if err != nil {

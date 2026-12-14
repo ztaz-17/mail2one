@@ -143,6 +143,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "signature.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidTemplate):
 		writeError(w, http.StatusBadRequest, "template.invalid", err.Error())
+	case errors.Is(err, core.ErrInvalidSnooze):
+		writeError(w, http.StatusBadRequest, "snooze.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidFrom):
 		writeError(w, http.StatusBadRequest, "send.invalid_from", err.Error())
 	case errors.Is(err, core.ErrAccountExists):

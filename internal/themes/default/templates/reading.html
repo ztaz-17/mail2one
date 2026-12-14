@@ -32,6 +32,14 @@
       <button type="button" class="ghost-button" data-action="forward" data-i18n="read.forward"></button>
       <a class="ghost-button" data-href="emlURL" data-i18n="read.download_eml"></a>
       <button type="button" class="ghost-button" data-if="canUnsubscribe" data-action="unsubscribe" data-i18n="read.unsubscribe"></button>
+      <details class="snooze-menu">
+        <summary class="ghost-button" data-i18n="read.snooze"></summary>
+        <div class="snooze-list">
+          <div data-repeat="snoozeOptions">
+            <button type="button" class="ghost-button" data-action="snooze" data-action-arg-field="until" data-field="label"></button>
+          </div>
+        </div>
+      </details>
     </div>
     <div class="reading-thread" data-if="hasThread">
       <span class="reading-thread-title" data-i18n="read.thread"></span>

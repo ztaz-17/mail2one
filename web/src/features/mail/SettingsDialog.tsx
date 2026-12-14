@@ -75,6 +75,7 @@ export function SettingsDialog({
   const [virtualUnread, setVirtualUnread] = useState(false)
   const [virtualFlagged, setVirtualFlagged] = useState(false)
   const [virtualAttach, setVirtualAttach] = useState(false)
+  const [virtualSnoozed, setVirtualSnoozed] = useState(false)
   const [virtualLabel, setVirtualLabel] = useState(0)
   const [virtualText, setVirtualText] = useState('')
   const [virtualBusy, setVirtualBusy] = useState(false)
@@ -241,6 +242,7 @@ export function SettingsDialog({
     setVirtualUnread(false)
     setVirtualFlagged(false)
     setVirtualAttach(false)
+    setVirtualSnoozed(false)
     setVirtualLabel(0)
   }
 
@@ -251,6 +253,7 @@ export function SettingsDialog({
     setVirtualUnread(item.rules.unread)
     setVirtualFlagged(item.rules.flagged)
     setVirtualAttach(item.rules.has_attach)
+    setVirtualSnoozed(Boolean(item.rules.snoozed))
     setVirtualLabel(item.rules.label_ids?.[0] ?? 0)
     setVirtualText(item.rules.text ?? '')
   }
@@ -261,7 +264,8 @@ export function SettingsDialog({
       unread: { name: t('preset.unread'), rules: { scope: 'all', unread: true } },
       important: { name: t('preset.important'), rules: { scope: 'all', flagged: true } },
       spam: { name: t('preset.spam'), rules: { scope: 'any', role: 'junk' } },
-      trash: { name: t('preset.trash'), rules: { scope: 'any', role: 'trash' } }
+      trash: { name: t('preset.trash'), rules: { scope: 'any', role: 'trash' } },
+      snoozed: { name: t('preset.snoozed'), rules: { scope: 'all', snoozed: true } }
     }
     const item = presets[preset]
     if (!item) return
@@ -274,7 +278,8 @@ export function SettingsDialog({
         has_attach: false,
         label_ids: [],
         text: '',
-        role: item.rules.role ?? ''
+        role: item.rules.role ?? '',
+        snoozed: Boolean(item.rules.snoozed)
       })
       onMessage(t('virtual.created'))
       onVirtualChanged()
@@ -296,7 +301,8 @@ export function SettingsDialog({
       has_attach: virtualAttach,
       label_ids: virtualLabel > 0 ? [virtualLabel] : [],
       text: virtualText.trim(),
-      role: ''
+      role: '',
+      snoozed: virtualSnoozed
     }
     try {
       if (virtualEditID) {
@@ -742,7 +748,7 @@ export function SettingsDialog({
       html={templates['settings-virtual']}
       t={t}
       data={{
-        presets: ['all', 'unread', 'important', 'spam', 'trash'].map((preset) => ({
+        presets: ['all', 'unread', 'important', 'spam', 'trash', 'snoozed'].map((preset) => ({
           id: preset, label: t('preset.' + preset)
         })),
         labels: labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t) })),
@@ -753,6 +759,7 @@ export function SettingsDialog({
         virtualUnread,
         virtualFlagged,
         virtualAttach,
+        virtualSnoozed,
         editing: Boolean(virtualEditID),
         virtualEmpty: customVirtuals.length === 0,
         virtualList: customVirtuals.map((item) => ({ id: item.id, name: item.name ?? item.id })),
@@ -766,7 +773,8 @@ export function SettingsDialog({
         virtualText: { value: virtualText, onChange: setVirtualText },
         virtualUnread: { value: 'false', onChange: (value: string) => setVirtualUnread(value === 'true') },
         virtualFlagged: { value: 'false', onChange: (value: string) => setVirtualFlagged(value === 'true') },
-        virtualAttach: { value: 'false', onChange: (value: string) => setVirtualAttach(value === 'true') }
+        virtualAttach: { value: 'false', onChange: (value: string) => setVirtualAttach(value === 'true') },
+        virtualSnoozed: { value: 'false', onChange: (value: string) => setVirtualSnoozed(value === 'true') }
       }}
       actions={{
         addPreset: (_event, preset) => void addPreset(preset),

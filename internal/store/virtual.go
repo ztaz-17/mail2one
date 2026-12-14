@@ -20,6 +20,7 @@ type VirtualRules struct {
 	Text      string  `json:"text"`
 	Role      string  `json:"role"`
 	AccountID int64   `json:"account_id"`
+	Snoozed   bool    `json:"snoozed"`
 }
 
 // VirtualFolder сохранённый запрос.
@@ -146,6 +147,11 @@ func virtualWhere(rules VirtualRules) (string, []any) {
 		query += " AND f.role NOT IN ('junk', 'trash', 'sent', 'drafts')"
 	case "any":
 		// все папки
+	}
+	if rules.Snoozed {
+		query += " AND m.snoozed_until > CAST(strftime('%s','now') AS INTEGER)"
+	} else {
+		query += " AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	}
 	if rules.Unread {
 		query += " AND m.seen = 0"

@@ -346,5 +346,13 @@
   "settings.idle_lock.5": "Через 5 минут",
   "settings.idle_lock.15": "Через 15 минут",
   "settings.idle_lock.30": "Через 30 минут",
-  "settings.idle_lock.60": "Через час"
+  "settings.idle_lock.60": "Через час",
+  "read.snooze": "Отложить",
+  "read.snooze.hour": "Через час",
+  "read.snooze.evening": "Вечером",
+  "read.snooze.tomorrow": "Завтра утром",
+  "read.snooze.week": "Через неделю",
+  "read.snoozed": "Письмо отложено",
+  "preset.snoozed": "Отложенные",
+  "virtual.only_snoozed": "Только отложенные"
 }

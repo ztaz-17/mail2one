@@ -151,6 +151,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "unsubscribe.unsupported", err.Error())
 	case errors.Is(err, core.ErrUnsubscribeFailed):
 		writeError(w, http.StatusBadGateway, "unsubscribe.failed", err.Error())
+	case errors.Is(err, core.ErrInvalidReminder):
+		writeError(w, http.StatusBadRequest, "reminder.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidSenderList):
 		writeError(w, http.StatusBadRequest, "lists.invalid", err.Error())
 	case errors.Is(err, core.ErrInvalidAutoresponder):

@@ -1,0 +1,27 @@
+<section class="dialog-section" data-section="reminders">
+  <h3 data-i18n="reminders.title"></h3>
+  <p class="dialog-hint" data-i18n="reminders.hint"></p>
+  <label class="check-row">
+    <input type="checkbox" data-model="reminderEnabled" />
+    <span data-i18n="reminders.enabled"></span>
+  </label>
+  <label class="field">
+    <span data-i18n="reminders.days"></span>
+    <input type="number" min="1" max="30" data-model="reminderDays" />
+  </label>
+  <div class="rule-inline">
+    <button type="button" class="primary-button" data-action="saveReminders" data-disabled-if="reminderBusy" data-field="reminderSaveLabel"></button>
+  </div>
+  <h4 data-i18n="reminders.waiting"></h4>
+  <p class="dialog-hint" data-if="remindersEmpty" data-i18n="reminders.empty"></p>
+  <div data-repeat="remindersList">
+    <div class="reminder-row">
+      <div class="reminder-main">
+        <strong data-field="subject"></strong>
+        <span class="reminder-meta" data-field="meta"></span>
+      </div>
+      <button type="button" class="ghost-button" data-if="canDismiss" data-action="dismissReminder" data-action-arg-field="id" data-i18n="reminders.dismiss"></button>
+      <span class="reminder-done" data-if="!canDismiss" data-i18n="reminders.shown"></span>
+    </div>
+  </div>
+</section>

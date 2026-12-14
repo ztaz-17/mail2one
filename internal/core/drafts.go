@@ -331,6 +331,7 @@ func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
 	_ = s.st.DeleteOutbox(ctx, item.MessageID)
 	_ = s.st.DeleteDraft(ctx, item.MessageID)
 	s.appendSentCopy(ctx, item.AccountID, draft.Raw)
+	s.trackAwaitingReply(ctx, item.AccountID, draft)
 	_ = s.addJournal(ctx, journalSendKind, item.AccountID,
 		"Письмо отправлено: "+item.Recipients, draft.Subject)
 }

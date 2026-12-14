@@ -121,6 +121,7 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 	s.ApplyEnabledRules(ctx)
 	s.processAutoresponder(ctx)
 	s.processSenderLists(ctx)
+	s.resolveAwaitingReplies(ctx)
 	s.BroadcastEvent("sync")
 }
 

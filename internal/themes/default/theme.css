@@ -2934,6 +2934,7 @@ svg {
 .settings-content[data-active='senderlists'] [data-section='senderlists'],
 .settings-content[data-active='diagnostics'] [data-section='diagnostics'],
 .settings-content[data-active='accountdensity'] [data-section='accountdensity'],
+.settings-content[data-active='reminders'] [data-section='reminders'],
 .settings-content[data-active='labels'] [data-section='labels'],
 .settings-content[data-active='virtual'] [data-section='virtual'],
 .settings-content[data-active='storage'] [data-section='storage'],
@@ -4052,4 +4053,37 @@ html[data-layout='three-panes'] .reading-collapse {
 
 html[data-layout='three-panes'] .reading-subject {
   padding-right: 42px;
+}
+
+/* Напоминания о неответе */
+.reminder-row {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-md);
+  padding: var(--spacing-sm) 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.reminder-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+
+.reminder-main strong {
+  overflow-wrap: anywhere;
+}
+
+.reminder-meta {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.reminder-done {
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
 }

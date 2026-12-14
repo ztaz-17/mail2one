@@ -308,6 +308,25 @@ export function MailPage() {
   }, [query, selection, searchFolderID, showToast, t])
 
   useEffect(() => {
+    if (welcomeOpen) return
+    let alive = true
+    api
+      .reminders()
+      .then((result) => {
+        if (!alive) return
+        const fresh = result.reminders.filter((item) => !item.reminded)
+        if (fresh.length > 0) {
+          showToast(t('reminders.toast', { count: fresh.length }))
+          for (const item of fresh) void api.dismissReminder(item.id).catch(() => undefined)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [showToast, t, welcomeOpen])
+
+  useEffect(() => {
     if (!toast) return
     const timer = window.setTimeout(() => setToast(''), 4000)
     return () => window.clearTimeout(timer)

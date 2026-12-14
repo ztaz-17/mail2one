@@ -186,6 +186,22 @@ export interface AutoresponderConfig {
   since: number
 }
 
+export interface ReplyReminderConfig {
+  enabled: boolean
+  days: number
+}
+
+export interface Reminder {
+  id: number
+  message_id: string
+  account_id: number
+  recipients: string
+  subject: string
+  sent_at: string
+  days: number
+  reminded: boolean
+}
+
 export interface SenderListsConfig {
   deny: string[]
   allow: string[]
@@ -318,6 +334,12 @@ export const api = {
     request<{ contacts: Contact[] }>(`/contacts?q=${encodeURIComponent(query)}&limit=${limit}`),
   diagnostics: () => request<DiagnosticsView>('/diagnostics'),
   checkAccount: (id: number) => request<AccountCheck>(`/diagnostics/${id}/check`, { method: 'POST' }),
+  replyReminder: () => request<ReplyReminderConfig>('/reply-reminder'),
+  saveReplyReminder: (payload: ReplyReminderConfig) =>
+    request<ReplyReminderConfig>('/reply-reminder', { method: 'PUT', body: JSON.stringify(payload) }),
+  reminders: () => request<{ reminders: Reminder[] }>('/reminders'),
+  dismissReminder: (id: number) =>
+    request<{ ok: boolean }>(`/reminders/${id}/dismiss`, { method: 'POST' }),
   senderLists: () => request<SenderListsConfig>('/sender-lists'),
   saveSenderLists: (payload: Partial<SenderListsConfig>) =>
     request<SenderListsConfig>('/sender-lists', { method: 'PUT', body: JSON.stringify(payload) }),

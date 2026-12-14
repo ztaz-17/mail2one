@@ -7,7 +7,7 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, AccountCheck, AutoresponderConfig, DiagnosticsView, Folder, Label, MailTemplate, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
+import type { Account, AccountCheck, AutoresponderConfig, DiagnosticsView, Folder, Label, MailTemplate, Reminder, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { readAccountDensities, saveAccountDensities } from '../../lib/preferences'
 import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
@@ -83,6 +83,10 @@ export function SettingsDialog({
   const [diagChecks, setDiagChecks] = useState<Record<number, AccountCheck>>({})
   const [diagChecking, setDiagChecking] = useState<Record<number, boolean>>({})
   const [accountDensities, setAccountDensities] = useState<Record<string, string>>(readAccountDensities)
+  const [reminderEnabled, setReminderEnabled] = useState(false)
+  const [reminderDays, setReminderDays] = useState('3')
+  const [reminderBusy, setReminderBusy] = useState(false)
+  const [reminders, setReminders] = useState<Reminder[]>([])
   const [labelName, setLabelName] = useState('')
   const [labelColor, setLabelColor] = useState('blue')
   const [labelBusy, setLabelBusy] = useState(false)
@@ -196,6 +200,39 @@ export function SettingsDialog({
       onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
     } finally {
       setDiagChecking((prev) => ({ ...prev, [id]: false }))
+    }
+  }
+
+  const loadReminders = async () => {
+    try {
+      const result = await api.reminders()
+      setReminders(result.reminders)
+    } catch {
+      // напоминания не критичны для настроек
+    }
+  }
+
+  const saveReminders = async () => {
+    setReminderBusy(true)
+    try {
+      const cfg = await api.saveReplyReminder({ enabled: reminderEnabled, days: Number(reminderDays) || 3 })
+      setReminderEnabled(cfg.enabled)
+      setReminderDays(String(cfg.days))
+      onMessage(t('reminders.saved'))
+      await loadReminders()
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setReminderBusy(false)
+    }
+  }
+
+  const dismissReminder = async (id: number) => {
+    try {
+      await api.dismissReminder(id)
+      setReminders((current) => current.map((item) => (item.id === id ? { ...item, reminded: true } : item)))
+    } catch {
+      onMessage(t('common.error'))
     }
   }
 
@@ -491,6 +528,20 @@ export function SettingsDialog({
       .diagnostics()
       .then((view) => {
         if (alive) setDiag(view)
+      })
+      .catch(() => undefined)
+    api
+      .replyReminder()
+      .then((cfg) => {
+        if (!alive) return
+        setReminderEnabled(cfg.enabled)
+        setReminderDays(String(cfg.days || 3))
+      })
+      .catch(() => undefined)
+    api
+      .reminders()
+      .then((result) => {
+        if (alive) setReminders(result.reminders)
       })
       .catch(() => undefined)
     return () => {
@@ -1542,6 +1593,56 @@ export function SettingsDialog({
     </section>
   )
 
+  const remindersSection = templates['settings-reminders'] ? (
+    <ThemeTemplate
+      html={templates['settings-reminders']}
+      t={t}
+      data={{
+        reminderEnabled,
+        reminderDays,
+        reminderBusy,
+        reminderSaveLabel: reminderBusy ? t('common.loading') : t('reminders.save'),
+        remindersEmpty: reminders.length === 0,
+        remindersList: reminders.map((item) => ({
+          id: String(item.id),
+          subject: item.subject || t('list.no_subject'),
+          meta: t('reminders.meta', { recipients: item.recipients, days: item.days }),
+          canDismiss: !item.reminded
+        }))
+      }}
+      models={{
+        reminderEnabled: { value: 'false', onChange: (value: string) => setReminderEnabled(value === 'true') },
+        reminderDays: { value: reminderDays, onChange: setReminderDays }
+      }}
+      actions={{
+        saveReminders: () => void saveReminders(),
+        dismissReminder: (_event, id) => void dismissReminder(Number(id))
+      }}
+    />
+  ) : (
+    <section className="dialog-section" data-section="reminders">
+      <h3>{t('reminders.title')}</h3>
+      <p className="dialog-hint">{t('reminders.hint')}</p>
+      <label className="check-row">
+        <input type="checkbox" checked={reminderEnabled} onChange={(event) => setReminderEnabled(event.target.checked)} />
+        {t('reminders.enabled')}
+      </label>
+      <label className="field"><span>{t('reminders.days')}</span><input type="number" min={1} max={30} value={reminderDays} onChange={(event) => setReminderDays(event.target.value)} /></label>
+      <div className="rule-inline"><button type="button" className="primary-button" disabled={reminderBusy} onClick={() => void saveReminders()}>{reminderBusy ? t('common.loading') : t('reminders.save')}</button></div>
+      <h4>{t('reminders.waiting')}</h4>
+      {reminders.length === 0 ? <p className="dialog-hint">{t('reminders.empty')}</p> : null}
+      {reminders.map((item) => (
+        <div className="reminder-row" key={item.id}>
+          <div className="reminder-main">
+            <strong>{item.subject || t('list.no_subject')}</strong>
+            <span className="reminder-meta">{t('reminders.meta', { recipients: item.recipients, days: item.days })}</span>
+          </div>
+          {!item.reminded ? <button type="button" className="ghost-button" onClick={() => void dismissReminder(item.id)}>{t('reminders.dismiss')}</button> : <span className="reminder-done">{t('reminders.shown')}</span>}
+        </div>
+      ))}
+    </section>
+  )
+
   const accountDensitySection = templates['settings-account-density'] ? (
     <ThemeTemplate
       html={templates['settings-account-density']}
@@ -1680,6 +1781,8 @@ export function SettingsDialog({
 
 {senderListsSection}
 
+{remindersSection}
+
 {accountDensitySection}
 
 {diagnosticsSection}
@@ -1711,6 +1814,7 @@ export function SettingsDialog({
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],
+              ['reminders', 'reminders.title'],
               ['senderlists', 'lists.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
@@ -1765,6 +1869,7 @@ export function SettingsDialog({
               ['signatures', 'signatures.title'],
               ['templates', 'templates.title'],
               ['autoresponder', 'autoresponder.title'],
+              ['reminders', 'reminders.title'],
               ['senderlists', 'lists.title'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],

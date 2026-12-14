@@ -445,5 +445,17 @@
   "accountDensity.normal": "Normal",
   "accountDensity.compact": "Compact",
   "accountDensity.spacious": "Spacious",
-  "theme.option.density": "Interface density"
+  "theme.option.density": "Interface density",
+  "reminders.title": "Reminders",
+  "reminders.hint": "If there is no reply within the period, the hub shows a reminder. Reminders track sent messages and clear when a reply arrives from a recipient in the same thread.",
+  "reminders.enabled": "Remind when there is no reply",
+  "reminders.days": "After how many days",
+  "reminders.save": "Save reminders",
+  "reminders.saved": "Reminders saved",
+  "reminders.waiting": "Waiting for a reply",
+  "reminders.empty": "No unanswered messages",
+  "reminders.dismiss": "Hide",
+  "reminders.shown": "Shown",
+  "reminders.meta": "{recipients} · waiting {days} d.",
+  "reminders.toast": "No reply: {count}. See Settings, Reminders."
 }

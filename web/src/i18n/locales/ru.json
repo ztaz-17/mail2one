@@ -445,5 +445,17 @@
   "accountDensity.normal": "Обычная",
   "accountDensity.compact": "Компактная",
   "accountDensity.spacious": "Просторная",
-  "theme.option.density": "Плотность интерфейса"
+  "theme.option.density": "Плотность интерфейса",
+  "reminders.title": "Напоминания",
+  "reminders.hint": "Если ответа нет дольше срока, хаб покажет напоминание. Напоминания считаются по отправленным письмам и снимаются, когда приходит ответ от адресата по той же теме.",
+  "reminders.enabled": "Напоминать, если нет ответа",
+  "reminders.days": "Через сколько дней",
+  "reminders.save": "Сохранить напоминания",
+  "reminders.saved": "Напоминания сохранены",
+  "reminders.waiting": "Ждут ответа",
+  "reminders.empty": "Писем без ответа нет",
+  "reminders.dismiss": "Скрыть",
+  "reminders.shown": "Показано",
+  "reminders.meta": "{recipients} · ждёт {days} дн.",
+  "reminders.toast": "Без ответа: {count}. Подробнее в настройках, раздел «Напоминания»."
 }

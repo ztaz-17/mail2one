@@ -27,6 +27,16 @@ import { RulesDialog } from './RulesDialog'
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
+function threadKey(subject: string): string {
+  let value = subject.trim().toLowerCase()
+  let previous = ''
+  while (previous !== value) {
+    previous = value
+    value = value.replace(/^(re|fwd?|fw|ответ|пересл)\s*(\[\d+\])?\s*:\s*/, '')
+  }
+  return value.replace(/\s+/g, ' ').trim()
+}
+
 type Selection =
   | { kind: 'folder'; id: number }
   | { kind: 'label'; id: number }
@@ -562,6 +572,14 @@ export function MailPage() {
   }, [])
 
 
+  const threadMessages = useMemo(() => {
+    if (!full) return []
+    const key = threadKey(full.subject)
+    const items = displayedMessages.filter((item) => item.account_id === full.account_id && threadKey(item.subject) === key)
+    if (!items.some((item) => item.id === full.id)) items.push(full)
+    return items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+  }, [full, displayedMessages])
+
   const openUnsubscribe = (message: MessageFull, url: string, mailto: string) => {
     if (url) {
       window.open(url, '_blank', 'noopener,noreferrer')
@@ -785,6 +803,8 @@ export function MailPage() {
             onReplyAll={(message) => openReply(message, 'replyAll')}
             onForward={(message) => openReply(message, 'forward')}
             onUnsubscribe={(message, url, mailto) => openUnsubscribe(message, url, mailto)}
+            thread={threadMessages}
+            onOpenThreadMessage={(id) => setSelectedId(id)}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

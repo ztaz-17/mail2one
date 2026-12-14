@@ -3732,3 +3732,79 @@ html[data-layout='12+3'] .reading-back {
   gap: var(--spacing-xs);
   text-decoration: none;
 }
+
+/* Переписка в панели чтения */
+.reading-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  margin: var(--spacing-sm) 0;
+  padding: var(--spacing-sm);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-subtle);
+}
+
+.reading-thread-title {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.reading-thread-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.reading-thread-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px var(--spacing-sm);
+  width: 100%;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.reading-thread-item:hover {
+  background: var(--color-surface-hover);
+}
+
+.reading-thread-item.is-current {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.reading-thread-from {
+  font-weight: var(--font-weight-medium);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-thread-date {
+  color: var(--color-text-faint);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+
+.reading-thread-subj {
+  grid-column: 1 / -1;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reading-quote-toggle {
+  padding: var(--spacing-sm) var(--spacing-xl) 0;
+}

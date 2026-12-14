@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName } from '../../lib/labels'
 import { absoluteURL, api } from '../../lib/api'
-import type { Draft, Folder, Label, MessageFull } from '../../lib/api'
+import type { Draft, Folder, Label, MessageFull, MessageSummary } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 import { useTheme } from '../../theme'
@@ -15,6 +15,22 @@ function formatFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
   if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB'
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
+}
+
+function splitQuote(message: MessageFull): {
+  htmlHas: boolean
+  htmlHead: string
+  textHas: boolean
+  textHead: string
+} {
+  const lines = message.text.split(/\r?\n/)
+  const quoteIndex = lines.findIndex((line) => /^\s*>\s*\S/.test(line))
+  const textHas = quoteIndex >= 0
+  const textHead = textHas ? lines.slice(0, quoteIndex).join('\n').trimEnd() : message.text
+  const match = /<blockquote\b/i.exec(message.html)
+  const htmlHas = Boolean(match && match.index !== undefined)
+  const htmlHead = htmlHas && match?.index !== undefined ? message.html.slice(0, match.index) : message.html
+  return { htmlHas, htmlHead, textHas, textHead }
 }
 
 function unsubscribeLinks(message: MessageFull): { url: string; mailto: string } {
@@ -56,6 +72,8 @@ interface ReadingPaneProps {
   onReplyAll: (message: MessageFull) => void
   onForward: (message: MessageFull) => void
   onUnsubscribe: (message: MessageFull, url: string, mailto: string) => void
+  thread?: MessageSummary[]
+  onOpenThreadMessage: (id: number) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -79,6 +97,8 @@ export function ReadingPane({
   onReplyAll,
   onForward,
   onUnsubscribe,
+  thread,
+  onOpenThreadMessage,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -88,10 +108,12 @@ export function ReadingPane({
   const { t, locale } = useI18n()
   const { templates } = useTheme()
   const [mode, setMode] = useState<Mode>('html')
+  const [quoteCollapsed, setQuoteCollapsed] = useState(true)
   const pickerRef = useRef<HTMLDetailsElement>(null)
 
   useEffect(() => {
     setMode('html')
+    setQuoteCollapsed(true)
   }, [message?.id])
 
   if (loading) {
@@ -165,12 +187,18 @@ export function ReadingPane({
         </div>
       </details>
     )
+    const quote = splitQuote(message)
+    const hasQuote = mode === 'html' ? quote.htmlHas : mode === 'text' ? quote.textHas : false
     const body = (
       <>
         {mode === 'html' ? (
-          message.html ? <HtmlBody html={message.html} /> : <pre className="mail-text">{message.text}</pre>
+          message.html ? (
+            <HtmlBody html={hasQuote && quoteCollapsed ? quote.htmlHead : message.html} />
+          ) : (
+            <pre className="mail-text">{quote.textHas && quoteCollapsed ? quote.textHead : message.text}</pre>
+          )
         ) : null}
-        {mode === 'text' ? <pre className="mail-text">{message.text}</pre> : null}
+        {mode === 'text' ? <pre className="mail-text">{quote.textHas && quoteCollapsed ? quote.textHead : message.text}</pre> : null}
         {mode === 'headers' ? (
           <table className="headers-table">
             <tbody>
@@ -216,6 +244,13 @@ export function ReadingPane({
         </div>
       </div>
     )
+    const threadItems = (thread ?? []).map((item) => ({
+      id: item.id,
+      from: item.from_name || item.from_addr,
+      date: formatFullDate(item.date, locale),
+      subject: item.subject || t('list.no_subject'),
+      current: item.id === message.id
+    }))
     const recipients = message.to
       .split(',')
       .map((item) => item.trim())
@@ -239,6 +274,10 @@ export function ReadingPane({
       hasAttachments: message.attachments.length > 0,
       canReply: true,
       emlURL: absoluteURL(api.messageRawURL(message.id)),
+      hasThread: threadItems.length > 1,
+      threadItems,
+      hasQuote,
+      quoteToggleLabel: quoteCollapsed ? t('read.show_quote') : t('read.hide_quote'),
       canUnsubscribe: Boolean(unsubscribeLinks(message).url || unsubscribeLinks(message).mailto),
       isDraft: Boolean(draft),
       draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
@@ -269,6 +308,8 @@ export function ReadingPane({
           cancelDraft: () => { if (draft) onCancelDraftSend(draft) },
           sendDraft: () => { if (draft) onSendDraft(draft) },
           deleteDraft: () => { if (draft) onDeleteDraft(draft) },
+          toggleQuote: () => setQuoteCollapsed((value) => !value),
+          openThread: (_event, id) => onOpenThreadMessage(Number(id)),
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
           delete: () => onDelete(message.folder_role === 'trash'),
@@ -287,6 +328,25 @@ export function ReadingPane({
       </button>
       <header className="reading-head">
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
+        {(thread?.length ?? 0) > 1 ? (
+          <div className="reading-thread">
+            <span className="reading-thread-title">{t('read.thread')}</span>
+            <div className="reading-thread-list">
+              {thread?.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={'reading-thread-item' + (item.id === message.id ? ' is-current' : '')}
+                  onClick={() => onOpenThreadMessage(item.id)}
+                >
+                  <span className="reading-thread-from">{item.from_name || item.from_addr}</span>
+                  <span className="reading-thread-date">{formatFullDate(item.date, locale)}</span>
+                  <span className="reading-thread-subj">{item.subject || t('list.no_subject')}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <div className="reading-actions">
           <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
           <button type="button" className="ghost-button" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
@@ -457,12 +517,12 @@ export function ReadingPane({
       <div className="reading-body">
         {mode === 'html' ? (
           message.html ? (
-            <HtmlBody html={message.html} />
+            <HtmlBody html={splitQuote(message).htmlHas && quoteCollapsed ? splitQuote(message).htmlHead : message.html} />
           ) : (
-            <pre className="mail-text">{message.text}</pre>
+            <pre className="mail-text">{splitQuote(message).textHas && quoteCollapsed ? splitQuote(message).textHead : message.text}</pre>
           )
         ) : null}
-        {mode === 'text' ? <pre className="mail-text">{message.text}</pre> : null}
+        {mode === 'text' ? <pre className="mail-text">{splitQuote(message).textHas && quoteCollapsed ? splitQuote(message).textHead : message.text}</pre> : null}
         {mode === 'headers' ? (
           <table className="headers-table">
             <tbody>
@@ -476,6 +536,13 @@ export function ReadingPane({
           </table>
         ) : null}
       </div>
+      {(mode === 'html' ? splitQuote(message).htmlHas : mode === 'text' ? splitQuote(message).textHas : false) ? (
+        <div className="reading-quote-toggle">
+          <button type="button" className="ghost-button" onClick={() => setQuoteCollapsed((value) => !value)}>
+            {quoteCollapsed ? t('read.show_quote') : t('read.hide_quote')}
+          </button>
+        </div>
+      ) : null}
 
       {message.attachments.length > 0 ? (
         <div className="reading-attachments">

@@ -33,6 +33,18 @@
       <a class="ghost-button" data-href="emlURL" data-i18n="read.download_eml"></a>
       <button type="button" class="ghost-button" data-if="canUnsubscribe" data-action="unsubscribe" data-i18n="read.unsubscribe"></button>
     </div>
+    <div class="reading-thread" data-if="hasThread">
+      <span class="reading-thread-title" data-i18n="read.thread"></span>
+      <div class="reading-thread-list">
+        <div data-repeat="threadItems">
+          <button type="button" class="reading-thread-item" data-class-extra="is-current" data-class-if="current" data-action="openThread" data-action-arg-field="id">
+            <span class="reading-thread-from" data-field="from"></span>
+            <span class="reading-thread-date" data-field="date"></span>
+            <span class="reading-thread-subj" data-field="subject"></span>
+          </button>
+        </div>
+      </div>
+    </div>
     <div class="reading-toolbar">
       <button type="button" class="icon-button" data-class-field="starClass" data-action="toggleStar" title="">
         <span data-icon="star" data-icon-size="17" data-icon-filled-field="flagged"></span>
@@ -66,5 +78,8 @@
     </div>
   </header>
   <div class="reading-body" data-slot="body"></div>
+  <div class="reading-quote-toggle" data-if="hasQuote">
+    <button type="button" class="ghost-button" data-action="toggleQuote" data-field="quoteToggleLabel"></button>
+  </div>
   <div class="reading-attachments" data-if="hasAttachments" data-slot="attachments"></div>
 </section>

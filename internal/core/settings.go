@@ -10,8 +10,6 @@ type SettingsView struct {
 	HasPassword bool   `json:"has_password"`
 	Locked      bool   `json:"locked"`
 	SyncEvery   string `json:"sync_every"`
-	BackupDir   string `json:"backup_dir"`
-	BackupKeep  int    `json:"backup_keep"`
 	BasePath    string `json:"base_path"`
 	DBSize      int64  `json:"db_size"`
 }
@@ -26,8 +24,6 @@ func (s *Service) Settings(ctx context.Context) (SettingsView, error) {
 		HasPassword: has,
 		Locked:      s.Locked(),
 		SyncEvery:   s.cfg.SyncEvery.String(),
-		BackupDir:   s.cfg.BackupDirOr(),
-		BackupKeep:  s.cfg.BackupKeep,
 		BasePath:    s.cfg.BasePath,
 	}
 	if info, err := os.Stat(s.cfg.DBPath()); err == nil {

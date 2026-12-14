@@ -12,7 +12,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 	"time"
 
@@ -308,17 +307,6 @@ func (s *Store) SetMeta(ctx context.Context, key, value string) error {
 		}
 		return nil
 	})
-}
-
-// BackupTo делает снимок базы в отдельный файл через VACUUM INTO.
-func (s *Store) BackupTo(ctx context.Context, path string) error {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	quoted := strings.ReplaceAll(path, "'", "''")
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO '"+quoted+"'"); err != nil {
-		return fmt.Errorf("store: бэкап: %w", err)
-	}
-	return nil
 }
 
 // DeleteMeta удаляет ключ служебной таблицы.

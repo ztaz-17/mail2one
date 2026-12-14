@@ -806,11 +806,7 @@ export function SettingsDialog({
               <span className="settings-value">{formatSize(settings.db_size)}</span>
             </div>
             <div className="settings-row">
-              <span className="settings-label">{t('settings.backup')}</span>
-              <span className="settings-value">{settings.backup_dir}</span>
-            </div>
-            <div className="settings-row">
-              <span className="settings-label">{t('settings.backup_keep', { count: settings.backup_keep })}</span>
+              <span className="settings-label">{t('settings.sync')}</span>
               <span className="settings-value">{settings.sync_every}</span>
             </div>
           </section>

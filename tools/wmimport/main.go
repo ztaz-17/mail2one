@@ -46,7 +46,15 @@ func main() {
 	email := flag.String("email", "", "адрес ящика")
 	password := flag.String("password", "", "мастер-пароль для mail2one")
 	out := flag.String("out", "", "куда записать JSON настройки")
+	all := flag.Bool("all", false, "выгрузить все ящики прототипа")
 	flag.Parse()
+	if *all {
+		if *dbPath == "" || *keyPath == "" || *out == "" {
+			fail("нужны -db, -key, -out")
+		}
+		importAll(*dbPath, *keyPath, *out)
+		return
+	}
 	if *dbPath == "" || *keyPath == "" || *email == "" || *out == "" {
 		fail("нужны -db, -key, -email, -out")
 	}
@@ -108,6 +116,69 @@ func main() {
 		fail("запись файла: " + err.Error())
 	}
 	fmt.Printf("wmimport: %s (%s), пароль расшифрован, файл %s записан\n", *email, imapHost, *out)
+}
+
+// importAll выгружает все ящики прототипа с расшифрованными секретами.
+func importAll(dbPath, keyPath, out string) {
+	key, err := readKey(keyPath)
+	if err != nil {
+		fail(err.Error())
+	}
+	box, err := newBox(key)
+	if err != nil {
+		fail(err.Error())
+	}
+	db, err := sql.Open("sqlite", "file:"+dbPath+"?mode=ro")
+	if err != nil {
+		fail("открытие базы: " + err.Error())
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT email, name, imap_host, imap_port, imap_security, imap_user, imap_secret,
+		smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret FROM accounts ORDER BY id`)
+	if err != nil {
+		fail("чтение списка ящиков: " + err.Error())
+	}
+	defer rows.Close()
+	var accounts []account
+	for rows.Next() {
+		var (
+			email, name                    string
+			imapHost, imapUser, imapSecret string
+			imapPort                       int
+			imapSec                        string
+			smtpHost, smtpUser, smtpSecret string
+			smtpPort                       int
+			smtpSec                        string
+		)
+		if err := rows.Scan(&email, &name, &imapHost, &imapPort, &imapSec, &imapUser, &imapSecret,
+			&smtpHost, &smtpPort, &smtpSec, &smtpUser, &smtpSecret); err != nil {
+			fail("чтение ящика: " + err.Error())
+		}
+		imapPass, err := box.open(imapSecret)
+		if err != nil {
+			fail("расшифровка IMAP-пароля " + email + ": " + err.Error())
+		}
+		smtpPass, err := box.open(smtpSecret)
+		if err != nil {
+			fail("расшифровка SMTP-пароля " + email + ": " + err.Error())
+		}
+		accounts = append(accounts, account{
+			Email: email, Name: name,
+			IMAP: server{Host: imapHost, Port: imapPort, Security: imapSec, User: imapUser, Secret: imapPass},
+			SMTP: server{Host: smtpHost, Port: smtpPort, Security: smtpSec, User: smtpUser, Secret: smtpPass},
+		})
+	}
+	if err := rows.Err(); err != nil {
+		fail("чтение ящиков: " + err.Error())
+	}
+	raw, err := json.MarshalIndent(map[string]any{"accounts": accounts}, "", "  ")
+	if err != nil {
+		fail("json: " + err.Error())
+	}
+	if err := os.WriteFile(out, raw, 0o600); err != nil {
+		fail("запись файла: " + err.Error())
+	}
+	fmt.Printf("wmimport: выгружено ящиков %d, файл %s записан\n", len(accounts), out)
 }
 
 func readKey(path string) ([]byte, error) {

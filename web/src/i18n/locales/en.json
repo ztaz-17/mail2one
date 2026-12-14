@@ -258,5 +258,6 @@
   "theme.options": "Theme options",
   "theme.delete": "Delete theme",
   "theme.delete_confirm": "Delete theme",
-  "theme.deleted": "Theme deleted"
+  "theme.deleted": "Theme deleted",
+  "settings.sync": "Sync every"
 }

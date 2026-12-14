@@ -130,11 +130,6 @@ func (s *Service) DeleteFolder(ctx context.Context, folderID int64, allowNonEmpt
 	if !account.Enabled {
 		return fmt.Errorf("%w: ящик выключен", ErrInvalidFolder)
 	}
-	if folder.Total > 0 {
-		if _, err := s.Backup(ctx); err != nil {
-			return fmt.Errorf("core: бэкап перед удалением папки: %w", err)
-		}
-	}
 	session, err := s.openAccountSession(ctx, folder.AccountID)
 	if err != nil {
 		return err

@@ -138,8 +138,6 @@ export interface Settings {
   has_password: boolean
   locked: boolean
   sync_every: string
-  backup_dir: string
-  backup_keep: number
   base_path: string
   db_size: number
 }

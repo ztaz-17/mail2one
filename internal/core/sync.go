@@ -20,23 +20,14 @@ func (s *Service) StartBackground(ctx context.Context) {
 	go func() {
 		s.backfillSearch(ctx)
 		s.runSync(ctx)
-		if _, err := s.Backup(ctx); err != nil {
-			s.log.Error("первый бэкап", "error", err)
-		}
 		syncTick := time.NewTicker(s.cfg.SyncEvery)
 		defer syncTick.Stop()
-		backupTick := time.NewTicker(24 * time.Hour)
-		defer backupTick.Stop()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-syncTick.C:
 				s.runSync(ctx)
-			case <-backupTick.C:
-				if _, err := s.Backup(ctx); err != nil {
-					s.log.Error("бэкап", "error", err)
-				}
 			}
 		}
 	}()

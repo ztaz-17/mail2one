@@ -167,22 +167,7 @@ func (s *Service) ApplyRule(ctx context.Context, id int64) (RuleApplyResult, err
 	if err != nil {
 		return RuleApplyResult{}, err
 	}
-	if matches, err := s.st.CountRuleMatches(ctx, rule); err == nil && matches > 0 {
-		if _, err := s.Backup(ctx); err != nil {
-			s.log.Warn("бэкап перед правилом", "error", err)
-		}
-	}
 	return s.applyRule(ctx, rule, ruleApplyLimit)
-}
-
-// ruleHasMailboxActions сообщает, меняет ли правило место письма.
-func ruleHasMailboxActions(rule store.Rule) bool {
-	for _, action := range rule.Actions {
-		if action.Type == "move" || action.Type == "trash" {
-			return true
-		}
-	}
-	return false
 }
 
 func (s *Service) applyRule(ctx context.Context, rule store.Rule, limit int) (RuleApplyResult, error) {
@@ -280,22 +265,6 @@ func (s *Service) ApplyEnabledRules(ctx context.Context) {
 	if err != nil {
 		s.log.Error("правила", "error", err)
 		return
-	}
-	// Перед автоматическим перемещением писем снимаем один бэкап на проход.
-	needsBackup := false
-	for _, rule := range rules {
-		if !rule.Enabled || !ruleHasMailboxActions(rule) {
-			continue
-		}
-		if matches, err := s.st.CountRuleMatches(ctx, rule); err == nil && matches > 0 {
-			needsBackup = true
-			break
-		}
-	}
-	if needsBackup {
-		if _, err := s.Backup(ctx); err != nil {
-			s.log.Warn("бэкап перед правилами", "error", err)
-		}
 	}
 	skip := make(map[int64]bool)
 	for _, rule := range rules {

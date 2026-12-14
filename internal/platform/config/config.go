@@ -27,21 +27,18 @@ const (
 	defaultMode     = ModeAll
 	defaultLogLevel = "info"
 	defaultSync     = "5m"
-	defaultKeep     = "7"
 	defaultBasePath = "/mail2one"
 )
 
 // Config настройки одного процесса.
 type Config struct {
-	Addr       string
-	DataDir    string
-	Mode       Mode
-	LogLevel   string
-	SyncEvery  time.Duration
-	BackupDir  string
-	BackupKeep int
-	SetupFile  string
-	BasePath   string
+	Addr      string
+	DataDir   string
+	Mode      Mode
+	LogLevel  string
+	SyncEvery time.Duration
+	SetupFile string
+	BasePath  string
 }
 
 // Load читает окружение и подставляет значения по умолчанию.
@@ -51,7 +48,6 @@ func Load() (Config, error) {
 		DataDir:   env("MAIL2ONE_DATA", defaultDataDir),
 		Mode:      Mode(env("MAIL2ONE_MODE", string(defaultMode))),
 		LogLevel:  env("MAIL2ONE_LOG_LEVEL", defaultLogLevel),
-		BackupDir: env("MAIL2ONE_BACKUP_DIR", ""),
 		SetupFile: env("MAIL2ONE_SETUP", ""),
 		BasePath:  env("MAIL2ONE_BASE_PATH", defaultBasePath),
 	}
@@ -60,10 +56,6 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("config: интервал синхронизации: %w", err)
 	}
 	cfg.SyncEvery = every
-	keep := env("MAIL2ONE_BACKUP_KEEP", defaultKeep)
-	if _, err := fmt.Sscanf(keep, "%d", &cfg.BackupKeep); err != nil || cfg.BackupKeep < 1 {
-		return Config{}, fmt.Errorf("config: сколько копий бэкапа хранить, ожидалось число, получено %q", keep)
-	}
 	return cfg, cfg.Validate()
 }
 
@@ -110,14 +102,6 @@ func (m Mode) RunsSync() bool {
 // DBPath путь к файлу базы.
 func (c Config) DBPath() string {
 	return filepath.Join(c.DataDir, "mail2one.db")
-}
-
-// BackupDirOr возвращает каталог бэкапов: настройку или каталог рядом с данными.
-func (c Config) BackupDirOr() string {
-	if c.BackupDir != "" {
-		return c.BackupDir
-	}
-	return filepath.Join(c.DataDir, "backup")
 }
 
 func env(key, def string) string {

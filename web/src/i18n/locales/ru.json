@@ -258,5 +258,6 @@
   "theme.options": "Настройки темы",
   "theme.delete": "Удалить тему",
   "theme.delete_confirm": "Удалить тему",
-  "theme.deleted": "Тема удалена"
+  "theme.deleted": "Тема удалена",
+  "settings.sync": "Синхронизация"
 }

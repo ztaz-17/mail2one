@@ -58,7 +58,10 @@ export function MessageRow({
       labels: message.labels.map((item) => ({ id: item.id, name: labelDisplayName(item, t), colorClass: 'color-' + item.color })),
       starIcon: 'star',
       starClass: message.flagged ? 'is-on' : '',
-      seenIcon: message.seen ? 'circle' : 'inbox'
+      starTitle: message.flagged ? t('actions.unstar') : t('actions.star'),
+      seenIcon: message.seen ? 'circle' : 'inbox',
+      seenTitle: message.seen ? t('actions.mark_unread') : t('actions.mark_read'),
+      deleteTitle: t('actions.delete')
     }
     const actions = {
       select: () => onSelect(message.id),

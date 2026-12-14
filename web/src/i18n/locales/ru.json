@@ -376,5 +376,6 @@
   "welcome.close": "Понятно",
   "read.load_images": "Показать картинки",
   "read.attachment_blocked": "Опасный тип, скачивание заблокировано",
-  "journal.export": "Выгрузить CSV"
+  "journal.export": "Выгрузить CSV",
+  "list.title": "Письма"
 }

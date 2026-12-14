@@ -9,8 +9,8 @@ import (
 
 // Search ищет письма по локальному индексу FTS5 с операторами.
 func (s *Service) Search(ctx context.Context, query string, folderID int64, limit int) ([]MessageView, error) {
-	if limit <= 0 || limit > 100 {
-		limit = 50
+	if limit <= 0 || limit > 200 {
+		limit = 100
 	}
 	if strings.TrimSpace(query) == "" {
 		return []MessageView{}, nil
@@ -42,13 +42,15 @@ func (s *Service) backfillSearch(ctx context.Context) {
 			if err != nil {
 				continue
 			}
-			_, bodyText, _, perr := messages.ParseForIndex(raw)
-			if perr != nil {
-				continue
-			}
 			meta, err := s.st.GetMessage(ctx, item.ID)
 			if err != nil {
 				continue
+			}
+			bodyText := ""
+			if _, text, _, perr := messages.ParseForIndex(raw); perr == nil {
+				bodyText = text
+			} else {
+				s.log.Warn("индексация без тела", "message_id", meta.ID, "error", perr)
 			}
 			if err := s.st.IndexMessage(ctx, meta.ID, meta.Subject, bodyText, meta.FromName, meta.FromAddr); err != nil {
 				s.log.Warn("индексация письма", "message_id", meta.ID, "error", err)

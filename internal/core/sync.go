@@ -280,11 +280,12 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			if err := s.st.SetBody(ctx, msg.ID, raw.Raw, snippet, hasAttach); err != nil {
 				return err
 			}
-			if perr == nil {
-				if meta, merr := s.st.GetMessage(ctx, msg.ID); merr == nil {
-					if err := s.st.IndexMessage(ctx, meta.ID, meta.Subject, bodyText, meta.FromName, meta.FromAddr); err != nil {
-						s.log.Warn("индекс письма", "message_id", meta.ID, "error", err)
-					}
+			if meta, merr := s.st.GetMessage(ctx, msg.ID); merr == nil {
+				if perr != nil {
+					bodyText = ""
+				}
+				if err := s.st.IndexMessage(ctx, meta.ID, meta.Subject, bodyText, meta.FromName, meta.FromAddr); err != nil {
+					s.log.Warn("индекс письма", "message_id", meta.ID, "error", err)
 				}
 			}
 		}

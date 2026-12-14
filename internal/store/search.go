@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 )
@@ -99,7 +100,9 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 	for _, token := range splitSearchTokens(query) {
 		key, value, ok := strings.Cut(token, ":")
 		if !ok || value == "" {
-			ftsParts = append(ftsParts, ftsQuote(token))
+			if term := ftsFreeTerm(token); term != "" {
+				ftsParts = append(ftsParts, term)
+			}
 			continue
 		}
 		key = strings.ToLower(key)
@@ -126,18 +129,22 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 			case "unflagged":
 				where = append(where, "m.flagged = 0")
 			default:
-				ftsParts = append(ftsParts, ftsQuote(token))
+				if term := ftsFreeTerm(token); term != "" {
+					ftsParts = append(ftsParts, term)
+				}
 			}
 		case "has":
 			if strings.ToLower(value) == "attachment" || strings.ToLower(value) == "attach" {
 				where = append(where, "m.has_attach = 1")
-			} else {
-				ftsParts = append(ftsParts, ftsQuote(token))
+			} else if term := ftsFreeTerm(token); term != "" {
+				ftsParts = append(ftsParts, term)
 			}
 		case "before", "after":
 			date, err := time.Parse("2006-01-02", value)
 			if err != nil {
-				ftsParts = append(ftsParts, ftsQuote(token))
+				if term := ftsFreeTerm(token); term != "" {
+					ftsParts = append(ftsParts, term)
+				}
 				continue
 			}
 			if key == "before" {
@@ -147,10 +154,79 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 			}
 			args = append(args, date.Unix())
 		default:
-			ftsParts = append(ftsParts, ftsQuote(token))
+			if term := ftsFreeTerm(token); term != "" {
+				ftsParts = append(ftsParts, term)
+			}
 		}
 	}
 	return strings.Join(ftsParts, " AND "), where, args
+}
+
+var russianEndings = []string{
+	"ами", "ями", "ого", "его", "ому", "ему", "ыми", "ими", "ость", "ости",
+	"ая", "яя", "ое", "ее", "ые", "ие", "ый", "ий", "ой", "ей", "ую", "юю",
+	"ом", "ем", "ам", "ям", "ах", "ях", "ов", "ев", "а", "я", "о", "е", "ы",
+	"и", "у", "ю", "ь",
+}
+
+// ftsFreeTerm строит запрос по свободным словам: префикс после отсечения
+// частых русских окончаний и варианты с е/ё. Так «заказ» находит «заказы»,
+// «счет» находит «счёт», а кириллица ищется по словоформам.
+func ftsFreeTerm(value string) string {
+	words := strings.Fields(value)
+	if len(words) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(words))
+	for _, word := range words {
+		if expr := ftsWordForms(word); expr != "" {
+			parts = append(parts, expr)
+		}
+	}
+	return strings.Join(parts, " AND ")
+}
+
+func ftsWordForms(word string) string {
+	lower := strings.ToLower(strings.TrimSpace(word))
+	if lower == "" {
+		return ""
+	}
+	stems := map[string]bool{lower: true}
+	if stem := stemRussian(lower); stem != "" && stem != lower {
+		stems[stem] = true
+	}
+	variants := make(map[string]bool, len(stems)*3)
+	for stem := range stems {
+		variants[stem] = true
+		variant := strings.ReplaceAll(stem, "ё", "е")
+		if variant != "" {
+			variants[variant] = true
+		}
+		variant = strings.ReplaceAll(stem, "е", "ё")
+		if variant != "" {
+			variants[variant] = true
+		}
+	}
+	list := make([]string, 0, len(variants))
+	for variant := range variants {
+		list = append(list, ftsQuote(variant)+"*")
+	}
+	sort.Strings(list)
+	if len(list) == 1 {
+		return list[0]
+	}
+	return "(" + strings.Join(list, " OR ") + ")"
+}
+
+func stemRussian(word string) string {
+	runes := []rune(word)
+	for _, ending := range russianEndings {
+		endRunes := []rune(ending)
+		if len(runes)-len(endRunes) >= 3 && strings.HasSuffix(word, ending) {
+			return string(runes[:len(runes)-len(endRunes)])
+		}
+	}
+	return word
 }
 
 // ftsQuote оформляет значение как фразу FTS5.

@@ -376,5 +376,6 @@
   "welcome.close": "Got it",
   "read.load_images": "Load images",
   "read.attachment_blocked": "Dangerous type, download blocked",
-  "journal.export": "Export CSV"
+  "journal.export": "Export CSV",
+  "list.title": "Mail"
 }

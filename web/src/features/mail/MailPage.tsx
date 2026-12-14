@@ -83,14 +83,9 @@ export function MailPage() {
     setFolders(folderRes.folders)
     setAccounts(accountRes.accounts)
     setSelection((previous) => {
-      if (previous && previous.kind === 'folder' && folderRes.folders.some((f) => f.id === previous.id)) {
-        return previous
-      }
-      if (previous) return previous
-      const inbox = folderRes.folders.find((folder) => folder.role === 'inbox')
-      if (inbox) return { kind: 'folder', id: inbox.id }
-      const first = folderRes.folders[0]
-      return first ? { kind: 'folder', id: first.id } : null
+      if (!previous) return null
+      if (previous.kind === 'folder' && !folderRes.folders.some((f) => f.id === previous.id)) return null
+      return previous
     })
   }, [])
 
@@ -111,6 +106,7 @@ export function MailPage() {
   const loadVirtual = useCallback(async () => {
     const result = await api.virtualFolders()
     setVirtualFolders(result.virtual)
+    return result.virtual
   }, [])
 
   const loadPage = useCallback(async (target: Selection, beforeId: number) => {
@@ -134,7 +130,14 @@ export function MailPage() {
   useEffect(() => {
     let alive = true
     Promise.all([loadFolders(), loadLabels(), loadVirtual(), loadDrafts()])
-      .then(() => api.syncStatus())
+      .then(([, , virtuals]) => {
+        setSelection((previous) => {
+          if (previous) return previous
+          const first = virtuals[0]
+          return first ? { kind: 'virtual', id: first.id } : null
+        })
+        return api.syncStatus()
+      })
       .then((status) => {
         if (!alive) return
         setSync(status)
@@ -224,7 +227,7 @@ export function MailPage() {
     let alive = true
     const timer = window.setTimeout(() => {
       api
-        .search(needle, 50, searchFolderID)
+        .search(needle, 200, searchFolderID)
         .then((result) => {
           if (alive) setSearchResults(result.messages)
         })
@@ -372,7 +375,7 @@ export function MailPage() {
     const needle = query.trim()
     if (needle.length < 2) return
     try {
-      const result = await api.search(needle, 50, searchFolderID)
+      const result = await api.search(needle, 200, searchFolderID)
       setSearchResults(result.messages)
     } catch {
       // список поиска обновится следующим запросом
@@ -381,7 +384,7 @@ export function MailPage() {
 
   const title = useMemo(() => {
     if (searching) return t('search.results') + ': ' + query.trim()
-    if (!selection) return t('common.loading')
+    if (!selection) return t('list.title')
     if (selection.kind === 'label') {
       return labels.find((label) => label.id === selection.id)?.name ?? t('labels.title')
     }

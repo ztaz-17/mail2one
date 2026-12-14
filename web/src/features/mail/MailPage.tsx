@@ -3,7 +3,6 @@ import { AppShell } from '../../components/layout/AppShell'
 import { Sidebar } from '../../components/layout/Sidebar'
 import { useAuth } from '../../app/AuthProvider'
 import { useI18n } from '../../i18n'
-import { useTheme } from '../../theme'
 import { api } from '../../lib/api'
 import type {
   Account,
@@ -16,7 +15,7 @@ import type {
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
-import { ACCOUNT_DENSITY_EVENT, readAccountDensities, readOnboarded, readPageSize, readSendDelay, saveOnboarded } from '../../lib/preferences'
+import { readPageSize, readSendDelay } from '../../lib/preferences'
 import { formatFullDate } from '../../lib/format'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
@@ -26,7 +25,6 @@ import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
 import { HotkeysHelpDialog } from './HotkeysHelpDialog'
-import { WelcomeDialog } from './WelcomeDialog'
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
@@ -48,7 +46,6 @@ type Selection =
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
   const { t, locale } = useI18n()
-  const { options: themeOptions } = useTheme()
   const { logout } = useAuth()
   const [accounts, setAccounts] = useState<Account[]>([])
   const [folders, setFolders] = useState<Folder[]>([])
@@ -68,8 +65,6 @@ export function MailPage() {
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [composerInitial, setComposerInitial] = useState<ComposerInitial | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [welcomeOpen, setWelcomeOpen] = useState(() => !readOnboarded())
-  const [accountDensities, setAccountDensities] = useState<Record<string, string>>(readAccountDensities)
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
@@ -219,22 +214,6 @@ export function MailPage() {
     return () => window.clearInterval(timer)
   }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
 
-  // Плотность на аккаунт: у открытой папки или письма свой override.
-  const densityAccountID = full?.account_id ?? (selection?.kind === 'folder'
-    ? folders.find((folder) => folder.id === selection.id)?.account_id
-    : undefined)
-  useEffect(() => {
-    const override = densityAccountID ? accountDensities[String(densityAccountID)] : ''
-    const global = String(themeOptions.density ?? '')
-    if (override || global) document.documentElement.dataset.density = override || global
-  }, [densityAccountID, accountDensities, themeOptions.density])
-
-  useEffect(() => {
-    const update = () => setAccountDensities(readAccountDensities())
-    window.addEventListener(ACCOUNT_DENSITY_EVENT, update)
-    return () => window.removeEventListener(ACCOUNT_DENSITY_EVENT, update)
-  }, [])
-
   // Живые события: IDLE на сервере присылает mail/sync, плюс запасной
   // опрос статуса синхронизации, если поток SSE через прокси не проходит.
   const syncAtRef = useRef(sync.last_at)
@@ -308,7 +287,6 @@ export function MailPage() {
   }, [query, selection, searchFolderID, showToast, t])
 
   useEffect(() => {
-    if (welcomeOpen) return
     let alive = true
     api
       .reminders()
@@ -324,7 +302,7 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [showToast, t, welcomeOpen])
+  }, [showToast, t])
 
   useEffect(() => {
     if (!toast) return
@@ -611,15 +589,13 @@ export function MailPage() {
     messages: [] as MessageSummary[],
     selectedId: null as number | null,
     dialogsOpen: false,
-    helpOpen: false,
-    welcomeOpen: false
+    helpOpen: false
   })
   hotkeys.current = {
     messages: listMessages,
     selectedId,
-    dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || welcomeOpen,
-    helpOpen,
-    welcomeOpen
+    dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen,
+    helpOpen
   }
   const hotkeyActions = useRef({
     select: (id: number | null) => setSelectedId(id),
@@ -652,7 +628,7 @@ export function MailPage() {
         target.tagName === 'TEXTAREA' ||
         (target.tagName === 'INPUT' && inputType !== 'checkbox' && inputType !== 'radio' && inputType !== 'button' && inputType !== 'submit')
       )
-      if (event.key === '?' && !typing && !hotkeys.current.dialogsOpen && !hotkeys.current.helpOpen && !hotkeys.current.welcomeOpen) {
+      if (event.key === '?' && !typing && !hotkeys.current.dialogsOpen && !hotkeys.current.helpOpen) {
         event.preventDefault()
         setHelpOpen(true)
         return
@@ -660,12 +636,6 @@ export function MailPage() {
       if (event.key === 'Escape' && hotkeys.current.helpOpen) {
         event.preventDefault()
         setHelpOpen(false)
-        return
-      }
-      if (event.key === 'Escape' && hotkeys.current.welcomeOpen) {
-        event.preventDefault()
-        setWelcomeOpen(false)
-        saveOnboarded()
         return
       }
       if (typing || hotkeys.current.dialogsOpen) return
@@ -980,30 +950,51 @@ export function MailPage() {
           activeFolderId={selection?.kind === 'folder' ? selection.id : null}
           activeLabelId={selection?.kind === 'label' ? selection.id : null}
           activeVirtualId={selection?.kind === 'virtual' ? selection.id : null}
+          settingsOpen={settingsOpen}
           onSelectFolder={(id) => {
+            setSettingsOpen(false)
             setQuery('')
             setSearchResults(null)
             setSelection({ kind: 'folder', id })
           }}
           onSelectLabel={(id) => {
+            setSettingsOpen(false)
             setQuery('')
             setSearchResults(null)
             setSelection({ kind: 'label', id })
           }}
           onSelectVirtual={(id) => {
+            setSettingsOpen(false)
             setQuery('')
             setSearchResults(null)
             setSelection({ kind: 'virtual', id })
           }}
-          onCompose={() => { setComposerInitial(null); setComposeOpen(true) }}
+          onCompose={() => { setSettingsOpen(false); setComposerInitial(null); setComposeOpen(true) }}
           onOpenSettings={() => setSettingsOpen(true)}
-          onOpenJournal={() => setJournalOpen(true)}
-          onOpenRules={() => setRulesOpen(true)}
+          onOpenJournal={() => { setSettingsOpen(false); setJournalOpen(true) }}
+          onOpenRules={() => { setSettingsOpen(false); setRulesOpen(true) }}
           onOpenHelp={() => setHelpOpen(true)}
           onLogout={() => void logout()}
         />
       }
     >
+      {settingsOpen ? (
+        <SettingsDialog
+          accounts={accounts}
+          folders={folders}
+          labels={labels}
+          virtualFolders={virtualFolders}
+          onClose={() => setSettingsOpen(false)}
+          onMessage={showToast}
+          onLabelsChanged={() => void loadLabels()}
+          onVirtualChanged={() => void loadVirtual()}
+          onAccountsChanged={() => void loadFolders()}
+          onPageSizeChanged={(size) => {
+            setPageSize(size)
+            if (selection) void loadPage(selection, 0)
+          }}
+        />
+      ) : (
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '') + (composeOpen ? ' is-composing' : '')}>
         <MessageList
           title={title}
@@ -1026,7 +1017,7 @@ export function MailPage() {
           canEmptyFolder={selection?.kind === 'folder' && ['trash', 'junk'].includes(folders.find((item) => item.id === selection.id)?.role ?? '')}
           onMarkAllRead={() => void markAllRead()}
           onEmptyFolder={() => void emptyFolder()}
-          onCompose={() => { setComposerInitial(null); setComposeOpen(true) }}
+          onCompose={() => { setSettingsOpen(false); setComposerInitial(null); setComposeOpen(true) }}
           onSelect={setSelectedId}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
@@ -1078,26 +1069,9 @@ export function MailPage() {
           />
         )}
       </div>
+      )}
 
       {helpOpen ? <HotkeysHelpDialog onClose={() => setHelpOpen(false)} /> : null}
-      {welcomeOpen ? <WelcomeDialog onClose={() => { setWelcomeOpen(false); saveOnboarded() }} /> : null}
-      {settingsOpen ? (
-        <SettingsDialog
-          accounts={accounts}
-          folders={folders}
-          labels={labels}
-          virtualFolders={virtualFolders}
-          onClose={() => setSettingsOpen(false)}
-          onMessage={showToast}
-          onLabelsChanged={() => void loadLabels()}
-          onVirtualChanged={() => void loadVirtual()}
-          onAccountsChanged={() => void loadFolders()}
-          onPageSizeChanged={(size) => {
-            setPageSize(size)
-            if (selection) void loadPage(selection, 0)
-          }}
-        />
-      ) : null}
       {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}
       {rulesOpen ? (
         <RulesDialog

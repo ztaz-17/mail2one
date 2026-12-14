@@ -42,17 +42,6 @@ export function saveIdleLockMinutes(minutes: number): void {
 }
 
 
-const ONBOARDED_KEY = 'mail2one.onboarded'
-
-export function readOnboarded(): boolean {
-  return localStorage.getItem(ONBOARDED_KEY) === '1'
-}
-
-export function saveOnboarded(): void {
-  localStorage.setItem(ONBOARDED_KEY, '1')
-}
-
-
 const SIDEBAR_COLLAPSED_KEY = 'mail2one.sidebarCollapsed'
 
 export function readSidebarCollapsed(): boolean {
@@ -63,26 +52,3 @@ export function saveSidebarCollapsed(collapsed: boolean): void {
   localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0')
 }
 
-
-const ACCOUNT_DENSITY_KEY = 'mail2one.accountDensity'
-export const ACCOUNT_DENSITY_EVENT = 'mail2one:account-density'
-
-export function readAccountDensities(): Record<string, string> {
-  try {
-    const raw = localStorage.getItem(ACCOUNT_DENSITY_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const out: Record<string, string> = {}
-    for (const [key, value] of Object.entries(parsed)) {
-      if (typeof value === 'string' && ['normal', 'compact', 'spacious'].includes(value)) out[key] = value
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-export function saveAccountDensities(map: Record<string, string>): void {
-  localStorage.setItem(ACCOUNT_DENSITY_KEY, JSON.stringify(map))
-  window.dispatchEvent(new Event(ACCOUNT_DENSITY_EVENT))
-}

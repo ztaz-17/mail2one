@@ -1,25 +1,19 @@
-<div class="dialog-backdrop" role="presentation" data-action="backdrop">
-  <div class="dialog settings-dialog">
-    <header class="dialog-head">
-      <h2 data-i18n="settings.title"></h2>
-      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
-        <span data-icon="x" data-icon-size="18"></span>
-      </button>
-    </header>
-    <div class="settings-body">
-      <nav class="settings-nav" aria-label="Настройки">
-        <div data-repeat="sections">
-          <button type="button" data-class-extra="is-active" data-class-if="active" data-action="selectSection" data-action-arg-field="id" data-field="label"></button>
-        </div>
-      </nav>
-      <div class="settings-content" data-attr-data-active="section" data-slot="content"></div>
+<div class="settings-page">
+  <header class="settings-page-head">
+    <div class="settings-page-top">
+      <div class="settings-page-titles">
+        <h1 data-i18n="settings.title"></h1>
+        <p data-i18n="settings.subtitle"></p>
+      </div>
+      <button type="button" class="ghost-button settings-back" data-action="close" data-i18n="actions.back_to_mail"></button>
     </div>
-    <footer class="dialog-foot">
-      <button type="button" class="ghost-button" data-action="logout">
-        <span data-icon="logout" data-icon-size="15"></span>
-        <span data-i18n="settings.logout"></span>
-      </button>
-      <button type="button" class="primary-button" data-action="close" data-i18n="actions.close"></button>
-    </footer>
+    <nav class="settings-tabs" role="tablist">
+      <div data-repeat="sections">
+        <button type="button" role="tab" data-class-extra="is-active" data-class-if="active" data-action="selectSection" data-action-arg-field="id" data-field="label"></button>
+      </div>
+    </nav>
+  </header>
+  <div class="settings-page-scroll">
+    <div class="settings-content" data-attr-data-active="section" data-slot="content"></div>
   </div>
 </div>

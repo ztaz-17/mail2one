@@ -1,7 +1,7 @@
 {
   "id": "default",
   "name": "Стандартная",
-  "version": "2.16.0",
+  "version": "2.17.0",
   "author": "mail2one",
   "description": "Светлая и тёмная тема, три плотности, раскладки 123 и 12+3.",
   "css": "theme.css",
@@ -67,11 +67,9 @@
     "settings-signatures": "templates/settings-signatures.html",
     "settings-templates": "templates/settings-templates.html",
     "hotkeys-help": "templates/hotkeys-help.html",
-    "welcome": "templates/welcome.html",
     "settings-autoresponder": "templates/settings-autoresponder.html",
     "settings-senderlists": "templates/settings-senderlists.html",
     "settings-diagnostics": "templates/settings-diagnostics.html",
-    "settings-account-density": "templates/settings-account-density.html",
     "settings-reminders": "templates/settings-reminders.html"
   }
 }

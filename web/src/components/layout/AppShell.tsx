@@ -7,6 +7,7 @@ import { ThemeTemplate } from '../../theme/Template'
 
 interface AppShellContextValue {
   openSidebar: () => void
+  closeSidebar: () => void
 }
 
 const AppShellContext = createContext<AppShellContextValue | null>(null)
@@ -55,7 +56,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sidebarOpen, closeSidebar])
 
-  const context = useMemo(() => ({ openSidebar }), [openSidebar])
+  const context = useMemo(() => ({ openSidebar, closeSidebar }), [openSidebar, closeSidebar])
 
   if (templates['app-shell']) {
     return (

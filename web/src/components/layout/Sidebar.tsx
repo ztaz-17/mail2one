@@ -34,6 +34,7 @@ interface SidebarProps {
   activeFolderId: number | null
   activeLabelId: number | null
   activeVirtualId: string | null
+  settingsOpen: boolean
   onSelectFolder: (folderId: number) => void
   onSelectLabel: (labelId: number) => void
   onSelectVirtual: (virtualId: string) => void
@@ -79,6 +80,7 @@ export function Sidebar({
   activeFolderId,
   activeLabelId,
   activeVirtualId,
+  settingsOpen,
   onSelectFolder,
   onSelectLabel,
   onSelectVirtual,
@@ -132,6 +134,7 @@ export function Sidebar({
   })
 
   const sidebarData = {
+    settingsActive: settingsOpen,
     firstEmail: accounts[0]?.email ?? t('app.subtitle'),
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
@@ -159,16 +162,17 @@ export function Sidebar({
     ]
   }
 
+  const closeMobile = () => appShell.closeSidebar()
   const sidebarActions = {
-    compose: () => onCompose(),
-    selectFolder: (_event: React.SyntheticEvent, arg: string) => onSelectFolder(Number(arg)),
-    selectLabel: (_event: React.SyntheticEvent, arg: string) => onSelectLabel(Number(arg)),
-    selectVirtual: (_event: React.SyntheticEvent, arg: string) => onSelectVirtual(arg),
+    compose: () => { closeMobile(); onCompose() },
+    selectFolder: (_event: React.SyntheticEvent, arg: string) => { closeMobile(); onSelectFolder(Number(arg)) },
+    selectLabel: (_event: React.SyntheticEvent, arg: string) => { closeMobile(); onSelectLabel(Number(arg)) },
+    selectVirtual: (_event: React.SyntheticEvent, arg: string) => { closeMobile(); onSelectVirtual(arg) },
     toggleAccount: (_event: React.SyntheticEvent, arg: string) => toggleAccount(Number(arg)),
-    settings: () => onOpenSettings(),
-    rules: () => onOpenRules(),
-    journal: () => onOpenJournal(),
-    help: () => onOpenHelp(),
+    settings: () => { closeMobile(); onOpenSettings() },
+    rules: () => { closeMobile(); onOpenRules() },
+    journal: () => { closeMobile(); onOpenJournal() },
+    help: () => { closeMobile(); onOpenHelp() },
     collapse: () => appShell.openSidebar(),
     logout: () => onLogout(),
     setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode),
@@ -214,7 +218,7 @@ export function Sidebar({
                 type="button"
                 className={'nav-item' + (active ? ' is-active' : '')}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => onSelectVirtual(item.id)}
+                onClick={() => { closeMobile(); onSelectVirtual(item.id) }}
                 title={label}
               >
                 <span className="nav-icon"><Icon name="search" size={16} /></span>
@@ -236,7 +240,7 @@ export function Sidebar({
                 type="button"
                 className={'label-nav color-' + label.color + (active ? ' is-active' : '')}
                 aria-current={active ? 'page' : undefined}
-                onClick={() => onSelectLabel(label.id)}
+                onClick={() => { closeMobile(); onSelectLabel(label.id) }}
                 title={label.keyword}
               >
                 <span className="label-nav-name">{label.name}</span>
@@ -291,7 +295,7 @@ export function Sidebar({
                           type="button"
                           className={'nav-item folder-item' + (active ? ' is-active' : '')}
                           aria-current={active ? 'page' : undefined}
-                          onClick={() => onSelectFolder(folder.id)}
+                          onClick={() => { closeMobile(); onSelectFolder(folder.id) }}
                           title={folder.name}
                         >
                           <span className="nav-icon">
@@ -313,15 +317,15 @@ export function Sidebar({
       </div>
 
       <div className="sidebar-actions">
-        <button type="button" className="sidebar-action" onClick={onOpenSettings} title={t('actions.settings')}>
+        <button type="button" className={'sidebar-action' + (settingsOpen ? ' is-active' : '')} onClick={() => { closeMobile(); onOpenSettings() }} title={t('actions.settings')}>
           <Icon name="settings" size={16} />
           <span>{t('actions.settings')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={onOpenRules} title={t('actions.rules')}>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
           <Icon name="filter" size={16} />
           <span>{t('actions.rules')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={onOpenJournal} title={t('actions.journal')}>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
           <Icon name="journal" size={16} />
           <span>{t('actions.journal')}</span>
         </button>
@@ -329,7 +333,7 @@ export function Sidebar({
           <Icon name="menu" size={16} />
           <span>{t('actions.collapse_sidebar')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={onOpenHelp} title={t('actions.help')}>
+        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
           <Icon name="help" size={16} />
           <span>{t('actions.help')}</span>
         </button>

@@ -107,6 +107,16 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     return () => window.clearInterval(timer)
   }, [])
 
+  // Если композер закрывают переходом в настройки или другой раздел,
+  // не теряем несохранённый текст: сохраняем черновик при размонтировании.
+  useEffect(() => {
+    return () => {
+      if (dirtyRef.current) {
+        void saveNow().catch(() => undefined)
+      }
+    }
+  }, [])
+
   useEffect(() => {
     let alive = true
     api

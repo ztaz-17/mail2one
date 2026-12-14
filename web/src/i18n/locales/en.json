@@ -457,5 +457,9 @@
   "reminders.dismiss": "Hide",
   "reminders.shown": "Shown",
   "reminders.meta": "{recipients} · waiting {days} d.",
-  "reminders.toast": "No reply: {count}. See Settings, Reminders."
+  "reminders.toast": "No reply: {count}. See Settings, Reminders.",
+  "account.detect": "Detect settings",
+  "account.detecting": "Detecting...",
+  "account.detected": "Servers found; review and add the account",
+  "account.detect_hint": "The wizard picks IMAP and SMTP by the address domain and checks port availability. Login is verified when the account is added."
 }

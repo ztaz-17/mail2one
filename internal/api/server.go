@@ -165,6 +165,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "send.invalid_from", err.Error())
 	case errors.Is(err, core.ErrAccountExists):
 		writeError(w, http.StatusConflict, "account.exists", "ящик уже подключён")
+	case errors.Is(err, core.ErrDetectFailed):
+		writeError(w, http.StatusBadRequest, "account.detect_failed", err.Error())
 	case errors.Is(err, core.ErrAccountInvalid):
 		writeError(w, http.StatusBadRequest, "account.invalid", "не удалось подключиться к ящику")
 	case errors.Is(err, core.ErrInvalidRule):

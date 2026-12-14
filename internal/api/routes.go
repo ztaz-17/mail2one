@@ -41,6 +41,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/themes/{id}/download", s.authRequired(s.wrap(s.handleDownloadTheme)))
 	mux.HandleFunc("DELETE /api/v1/themes/{id}", s.authRequired(s.wrap(s.handleDeleteTheme)))
 	mux.HandleFunc("GET /api/v1/accounts", s.authRequired(s.wrap(s.handleAccounts)))
+	mux.HandleFunc("POST /api/v1/accounts/detect", s.authRequired(s.wrap(s.handleDetectAccount)))
 	mux.HandleFunc("POST /api/v1/accounts", s.authRequired(s.wrap(s.handleAddAccount)))
 	mux.HandleFunc("PATCH /api/v1/accounts/{id}", s.authRequired(s.wrap(s.handleUpdateAccount)))
 	mux.HandleFunc("POST /api/v1/accounts/{id}/test", s.authRequired(s.wrap(s.handleTestAccount)))

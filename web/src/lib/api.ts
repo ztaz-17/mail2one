@@ -186,6 +186,18 @@ export interface AutoresponderConfig {
   since: number
 }
 
+export interface DetectedServer {
+  host: string
+  port: number
+  security: string
+  user: string
+}
+
+export interface DetectedAccount {
+  imap: DetectedServer
+  smtp: DetectedServer
+}
+
 export interface ReplyReminderConfig {
   enabled: boolean
   days: number
@@ -353,6 +365,8 @@ export const api = {
   saveSignatures: (signatures: Signature[]) =>
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
+  detectAccount: (email: string) =>
+    request<DetectedAccount>('/accounts/detect', { method: 'POST', body: JSON.stringify({ email }) }),
   addAccount: (payload: Record<string, unknown>) =>
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(payload) }),
   updateAccount: (id: number, payload: { name: string; color: string; enabled?: boolean }) =>

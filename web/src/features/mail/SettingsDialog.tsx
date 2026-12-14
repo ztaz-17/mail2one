@@ -108,6 +108,7 @@ export function SettingsDialog({
   const [idleLock, setIdleLock] = useState(readIdleLockMinutes)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
+  const [detectBusy, setDetectBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
   const [accountName, setAccountName] = useState('')
   const [accountPassword, setAccountPassword] = useState('')
@@ -240,6 +241,25 @@ export function SettingsDialog({
     setPageSize(value)
     savePageSize(value)
     onPageSizeChanged(value)
+  }
+
+  const detectAccount = async () => {
+    if (!accountEmail.trim() || detectBusy) return
+    setDetectBusy(true)
+    try {
+      const found = await api.detectAccount(accountEmail.trim())
+      setImapHost(found.imap.host)
+      setImapPort(String(found.imap.port))
+      setImapSecurity(found.imap.security)
+      setSmtpHost(found.smtp.host)
+      setSmtpPort(String(found.smtp.port))
+      setSmtpSecurity(found.smtp.security)
+      onMessage(t('account.detected'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setDetectBusy(false)
+    }
   }
 
   const addAccount = async (event: React.FormEvent) => {
@@ -1220,6 +1240,8 @@ export function SettingsDialog({
         })),
         showAddAccount,
         accountBusy,
+        detectBusy,
+        detectLabel: detectBusy ? t('account.detecting') : t('account.detect'),
         addLabel: accountBusy ? t('common.loading') : t('account.add'),
         accountEmail,
         accountName,
@@ -1275,6 +1297,7 @@ export function SettingsDialog({
           if (account) void deleteAccount(account)
         },
         addAccount: (event) => void addAccount(event as React.FormEvent),
+        detectAccount: () => void detectAccount(),
         cancelAdd: () => setShowAddAccount(false),
         showAdd: () => setShowAddAccount(true)
       }}

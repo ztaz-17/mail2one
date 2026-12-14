@@ -457,5 +457,9 @@
   "reminders.dismiss": "Скрыть",
   "reminders.shown": "Показано",
   "reminders.meta": "{recipients} · ждёт {days} дн.",
-  "reminders.toast": "Без ответа: {count}. Подробнее в настройках, раздел «Напоминания»."
+  "reminders.toast": "Без ответа: {count}. Подробнее в настройках, раздел «Напоминания».",
+  "account.detect": "Определить настройки",
+  "account.detecting": "Определяю...",
+  "account.detected": "Серверы найдены, проверьте и добавьте ящик",
+  "account.detect_hint": "Мастер подберёт IMAP и SMTP по домену адреса и проверит доступность портов. Вход проверится при добавлении ящика."
 }

@@ -75,6 +75,7 @@ interface ReadingPaneProps {
   thread?: MessageSummary[]
   onOpenThreadMessage: (id: number) => void
   onSnooze: (message: MessageFull, until: number) => void
+  onLoadImages: (message: MessageFull) => void
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -101,6 +102,7 @@ export function ReadingPane({
   thread,
   onOpenThreadMessage,
   onSnooze,
+  onLoadImages,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -217,7 +219,7 @@ export function ReadingPane({
     )
     const attachmentCards = (
       <div className="attachment-grid-wrap">
-        {message.attachments.length > 0 ? (
+        {message.attachments.some((attachment) => !attachment.blocked) ? (
           <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
             <Icon name="download" size={14} />
             {t('read.download_all')}
@@ -225,23 +227,36 @@ export function ReadingPane({
         ) : null}
         <div className="attachment-grid">
         {message.attachments.map((attachment) => (
-          <a
-            key={attachment.index}
-            className="attachment-card"
-            href={absoluteURL(attachment.url)}
-            target="_blank"
-            rel="noopener noreferrer"
-            download={attachment.filename || undefined}
-          >
-            <span className="attachment-card-icon" aria-hidden="true">
-              <Icon name="file" size={17} />
-            </span>
-            <span className="attachment-card-info">
-              <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-              <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-            </span>
-            <Icon name="download" size={15} className="attachment-card-dl" />
-          </a>
+          attachment.blocked ? (
+            <div key={attachment.index} className="attachment-card is-blocked">
+              <span className="attachment-card-icon" aria-hidden="true">
+                <Icon name="alert" size={17} />
+              </span>
+              <span className="attachment-card-info">
+                <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+                <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+                <span className="attachment-card-blocked">{t('read.attachment_blocked')}</span>
+              </span>
+            </div>
+          ) : (
+            <a
+              key={attachment.index}
+              className="attachment-card"
+              href={absoluteURL(attachment.url)}
+              target="_blank"
+              rel="noopener noreferrer"
+              download={attachment.filename || undefined}
+            >
+              <span className="attachment-card-icon" aria-hidden="true">
+                <Icon name="file" size={17} />
+              </span>
+              <span className="attachment-card-info">
+                <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+                <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+              </span>
+              <Icon name="download" size={15} className="attachment-card-dl" />
+            </a>
+          )
         ))}
         </div>
       </div>
@@ -284,7 +299,7 @@ export function ReadingPane({
       to: message.to,
       recipients,
       hasRecipients: recipients.length > 0,
-      imagesBlocked: !message.images_allowed,
+      imagesBlocked: !message.images_allowed && Boolean(message.has_remote_images),
       flagged: message.flagged,
       starClass: message.flagged ? 'is-starred' : '',
       seenIcon: message.seen ? 'circle' : 'inbox',
@@ -331,6 +346,7 @@ export function ReadingPane({
           toggleQuote: () => setQuoteCollapsed((value) => !value),
           openThread: (_event, id) => onOpenThreadMessage(Number(id)),
           snooze: (_event, until) => onSnooze(message, Number(until)),
+          loadImages: () => onLoadImages(message),
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
           delete: () => onDelete(message.folder_role === 'trash'),
@@ -487,7 +503,12 @@ export function ReadingPane({
             </div>
           </details>
 
-          {!message.images_allowed ? <span className="reading-note">{t('read.images_blocked')}</span> : null}
+          {!message.images_allowed && message.has_remote_images ? (
+            <span className="reading-note">
+              {t('read.images_blocked')}
+              <button type="button" className="ghost-button" onClick={() => onLoadImages(message)}>{t('read.load_images')}</button>
+            </span>
+          ) : null}
 
           <span className="reading-toolbar-spacer" />
 
@@ -603,23 +624,34 @@ export function ReadingPane({
           ) : null}
           <div className="attachment-grid">
             {message.attachments.map((attachment) => (
-              <a
-                key={attachment.index}
-                className="attachment-card"
-                href={absoluteURL(attachment.url)}
-                target="_blank"
-                rel="noopener noreferrer"
-                download={attachment.filename || undefined}
-              >
-                <span className="attachment-card-icon" aria-hidden="true">
-                  <Icon name="file" size={17} />
-                </span>
-                <span className="attachment-card-info">
-                  <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-                  <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-                </span>
-                <Icon name="download" size={15} className="attachment-card-dl" />
-              </a>
+              attachment.blocked ? (
+                <div key={attachment.index} className="attachment-card is-blocked">
+                  <span className="attachment-card-icon" aria-hidden="true"><Icon name="alert" size={17} /></span>
+                  <span className="attachment-card-info">
+                    <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+                    <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+                    <span className="attachment-card-blocked">{t('read.attachment_blocked')}</span>
+                  </span>
+                </div>
+              ) : (
+                <a
+                  key={attachment.index}
+                  className="attachment-card"
+                  href={absoluteURL(attachment.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  download={attachment.filename || undefined}
+                >
+                  <span className="attachment-card-icon" aria-hidden="true">
+                    <Icon name="file" size={17} />
+                  </span>
+                  <span className="attachment-card-info">
+                    <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
+                    <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
+                  </span>
+                  <Icon name="download" size={15} className="attachment-card-dl" />
+                </a>
+              )
             ))}
           </div>
         </div>

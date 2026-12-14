@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/url"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -60,8 +61,11 @@ type AttachmentView struct {
 	ContentType string `json:"content_type"`
 	Size        int64  `json:"size"`
 	Inline      bool   `json:"inline"`
+	Blocked     bool   `json:"blocked"`
 	URL         string `json:"url"`
 }
+
+var remoteImageRe = regexp.MustCompile(`(?i)<img[^>]+src\s*=\s*["']?(?:https?:)?//`)
 
 // MessageFull письмо целиком для панели чтения.
 type MessageFull struct {
@@ -71,6 +75,7 @@ type MessageFull struct {
 	Headers       []HeaderView     `json:"headers"`
 	Attachments   []AttachmentView `json:"attachments"`
 	ImagesAllowed bool             `json:"images_allowed"`
+	HasRemote     bool             `json:"has_remote_images"`
 	FolderRole    string           `json:"folder_role"`
 }
 
@@ -167,6 +172,16 @@ func toMessageView(m store.Message) MessageView {
 
 // Message отдаёт письмо целиком с очищенным HTML.
 func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
+	return s.messageWithOptions(ctx, id, false)
+}
+
+// MessageWithImages отдаёт письмо с разрешёнными внешними картинками:
+// ручная загрузка для Корзины и Спама (ADR-009).
+func (s *Service) MessageWithImages(ctx context.Context, id int64) (MessageFull, error) {
+	return s.messageWithOptions(ctx, id, true)
+}
+
+func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages bool) (MessageFull, error) {
 	m, err := s.st.GetMessage(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -186,9 +201,11 @@ func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
 	if err != nil {
 		return MessageFull{}, err
 	}
-	// Внешние картинки не грузятся в Корзине и Спаме (ADR-009).
-	imagesAllowed := folder.Role != "trash" && folder.Role != "junk"
+	// Внешние картинки не грузятся в Корзине и Спаме (ADR-009), если их не
+	// запросили вручную.
+	imagesAllowed := allowImages || (folder.Role != "trash" && folder.Role != "junk")
 
+	hasRemote := remoteImageRe.MatchString(parsed.HTML)
 	htmlBody := ""
 	if parsed.HTML != "" {
 		htmlBody, err = security.SanitizeHTML(parsed.HTML, security.SanitizeOptions{
@@ -211,8 +228,8 @@ func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
 	for _, a := range parsed.Attachments {
 		attachments = append(attachments, AttachmentView{
 			Index: a.Index, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size,
-			Inline: a.Inline,
-			URL:    fmt.Sprintf("%s/api/v1/messages/%d/attachments/%d", s.cfg.BasePath, id, a.Index),
+			Inline: a.Inline, Blocked: DangerousAttachment(a.Filename),
+			URL: fmt.Sprintf("%s/api/v1/messages/%d/attachments/%d", s.cfg.BasePath, id, a.Index),
 		})
 	}
 
@@ -231,11 +248,30 @@ func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
 		Headers:       headers,
 		Attachments:   attachments,
 		ImagesAllowed: imagesAllowed,
+		HasRemote:     hasRemote,
 		FolderRole:    folder.Role,
 	}
 	full.Labels = labels
 	full.FolderName = folder.Name
 	return full, nil
+}
+
+// ErrAttachmentBlocked опасный тип вложения заблокирован.
+var ErrAttachmentBlocked = errors.New("core: опасный тип вложения заблокирован")
+
+var dangerousAttachmentExt = map[string]bool{
+	".exe": true, ".bat": true, ".cmd": true, ".com": true, ".scr": true,
+	".pif": true, ".vbs": true, ".vbe": true, ".js": true, ".jse": true,
+	".wsf": true, ".wsh": true, ".hta": true, ".ps1": true, ".psm1": true,
+	".msi": true, ".msp": true, ".dll": true, ".jar": true, ".sh": true,
+	".bash": true, ".cpl": true, ".lnk": true, ".reg": true, ".docm": true,
+	".xlsm": true, ".pptm": true, ".dotm": true, ".xltm": true, ".potm": true,
+}
+
+// DangerousAttachment проверяет расширение вложения по списку опасных.
+func DangerousAttachment(filename string) bool {
+	ext := strings.ToLower(path.Ext(strings.TrimSpace(filename)))
+	return dangerousAttachmentExt[ext]
 }
 
 // Attachment отдаёт вложение письма по индексу.
@@ -253,6 +289,9 @@ func (s *Service) Attachment(ctx context.Context, messageID int64, index int) (m
 	}
 	for _, a := range parsed.Attachments {
 		if a.Index == index {
+			if DangerousAttachment(a.Filename) {
+				return messages.Attachment{}, ErrAttachmentBlocked
+			}
 			return a, nil
 		}
 	}
@@ -310,6 +349,9 @@ func (s *Service) MessageAttachmentsZip(ctx context.Context, id int64) ([]byte, 
 	writer := zip.NewWriter(&buf)
 	used := make(map[string]bool)
 	for index, attachment := range parsed.Attachments {
+		if DangerousAttachment(attachment.Filename) {
+			continue
+		}
 		name := strings.TrimSpace(path.Base(strings.ReplaceAll(attachment.Filename, "\\", "/")))
 		if name == "" || name == "." || name == "/" {
 			name = fmt.Sprintf("attachment-%d", index+1)

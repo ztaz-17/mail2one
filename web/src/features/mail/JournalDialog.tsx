@@ -61,7 +61,8 @@ export function JournalDialog({ onClose }: JournalDialogProps) {
       })),
       loading,
       error,
-      empty: !loading && entries.length === 0
+      empty: !loading && entries.length === 0,
+      exportURL: api.journalExportURL(kind)
     }
     return (
       <ThemeTemplate
@@ -88,6 +89,7 @@ export function JournalDialog({ onClose }: JournalDialogProps) {
           </button>
         </header>
 
+        <a className="ghost-button journal-export" href={api.journalExportURL(kind)}>{t('journal.export')}</a>
         <div className="journal-filter segmented" role="group" aria-label={t('journal.title')}>
           {KINDS.map((item) => (
             <button

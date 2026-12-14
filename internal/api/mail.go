@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/csv"
 	"fmt"
 	"mime"
 	"net/http"
@@ -8,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"mail2one/internal/core"
 )
 
 // handleAccounts отдаёт список ящиков.
@@ -52,7 +55,12 @@ func (s *Server) handleMessage(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return badRequest("неверный id письма")
 	}
-	msg, err := s.core.Message(r.Context(), id)
+	var msg core.MessageFull
+	if r.URL.Query().Get("images") == "1" {
+		msg, err = s.core.MessageWithImages(r.Context(), id)
+	} else {
+		msg, err = s.core.Message(r.Context(), id)
+	}
 	if err != nil {
 		return err
 	}
@@ -218,4 +226,43 @@ func (s *Server) handleMessageAttachmentsZip(w http.ResponseWriter, r *http.Requ
 	w.Header().Set("Cache-Control", "private, no-store")
 	_, _ = w.Write(data)
 	return nil
+}
+
+// handleJournalExport выгружает журнал в CSV с учётом фильтра по типу.
+func (s *Server) handleJournalExport(w http.ResponseWriter, r *http.Request) error {
+	kind := r.URL.Query().Get("kind")
+	list, err := s.core.Journal(r.Context(), kind, 5000)
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "journal.csv"}))
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write([]byte{0xEF, 0xBB, 0xBF})
+	writer := csv.NewWriter(w)
+	_ = writer.Write([]string{"id", "at", "kind", "account_id", "message", "detail"})
+	for _, entry := range list {
+		_ = writer.Write([]string{
+			strconv.FormatInt(entry.ID, 10),
+			entry.At.Format(time.RFC3339),
+			csvSafe(entry.Kind),
+			strconv.FormatInt(entry.AccountID, 10),
+			csvSafe(entry.Message),
+			csvSafe(entry.Detail),
+		})
+	}
+	writer.Flush()
+	return nil
+}
+
+// csvSafe защищает от формул в табличных редакторах.
+func csvSafe(value string) string {
+	if value == "" {
+		return value
+	}
+	switch value[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + value
+	}
+	return value
 }

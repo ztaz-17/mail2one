@@ -112,6 +112,7 @@ export interface Attachment {
   content_type: string
   size: number
   inline: boolean
+  blocked?: boolean
   url: string
 }
 
@@ -126,6 +127,7 @@ export interface MessageFull extends MessageSummary {
   headers: MailHeader[]
   attachments: Attachment[]
   images_allowed: boolean
+  has_remote_images?: boolean
   folder_role: string
 }
 
@@ -302,11 +304,14 @@ export const api = {
     request<{ messages: MessageSummary[] }>(
       `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`
     ),
-  message: (id: number) => request<MessageFull>(`/messages/${id}`),
+  message: (id: number, allowImages = false) =>
+    request<MessageFull>(`/messages/${id}${allowImages ? '?images=1' : ''}`),
   snoozeMessage: (id: number, until: number) =>
     request<{ ok: boolean }>(`/messages/${id}/snooze`, { method: 'POST', body: JSON.stringify({ until }) }),
   unsnoozeMessage: (id: number) =>
     request<{ ok: boolean }>(`/messages/${id}/snooze`, { method: 'DELETE' }),
+  journalExportURL: (kind = '') =>
+    `${import.meta.env.BASE_URL}api/v1/journal/export${kind ? `?kind=${encodeURIComponent(kind)}` : ''}`,
   messageRawURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/raw`,
   messageAttachmentsURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/attachments.zip`,
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),

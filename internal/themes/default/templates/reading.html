@@ -72,7 +72,10 @@
         </div>
       </div>
     </div>
-    <span class="reading-note" data-if="imagesBlocked" data-i18n="read.images_blocked"></span>
+    <span class="reading-note" data-if="imagesBlocked">
+      <span data-i18n="read.images_blocked"></span>
+      <button type="button" class="ghost-button" data-action="loadImages" data-i18n="read.load_images"></button>
+    </span>
     <div class="reading-labels" data-if="hasLabels">
       <div data-repeat="labels">
         <span class="label-chip">

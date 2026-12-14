@@ -615,6 +615,15 @@ export function MailPage() {
     return items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
   }, [full, displayedMessages])
 
+  const loadImages = async (message: MessageFull) => {
+    try {
+      const updated = await api.message(message.id, true)
+      setFull(updated)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const snoozeMessage = async (message: MessageFull, until: number) => {
     try {
       const next = pickNextAfter(message.id)
@@ -858,6 +867,7 @@ export function MailPage() {
             thread={threadMessages}
             onOpenThreadMessage={(id) => setSelectedId(id)}
             onSnooze={(message, until) => void snoozeMessage(message, until)}
+            onLoadImages={(message) => void loadImages(message)}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

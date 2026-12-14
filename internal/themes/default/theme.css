@@ -3892,3 +3892,21 @@ html[data-layout='12+3'] .reading-back {
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
+
+/* Заблокированные вложения и выгрузка журнала */
+.attachment-card.is-blocked {
+  cursor: not-allowed;
+  opacity: 0.75;
+  border-color: var(--color-danger);
+}
+
+.attachment-card-blocked {
+  color: var(--color-danger);
+  font-size: var(--font-size-xs);
+}
+
+.journal-export {
+  align-self: flex-start;
+  margin-bottom: var(--spacing-sm);
+  text-decoration: none;
+}

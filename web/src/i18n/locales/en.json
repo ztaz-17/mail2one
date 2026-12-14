@@ -373,5 +373,8 @@
   "welcome.step2.text": "The theme settings switch between 123 and 12+3 layouts. In 12+3 the message replaces the list.",
   "welcome.step3.title": "Replies, signatures, templates and delayed sending.",
   "welcome.step3.text": "Write, reply and forward. Signatures and templates live in Settings.",
-  "welcome.close": "Got it"
+  "welcome.close": "Got it",
+  "read.load_images": "Load images",
+  "read.attachment_blocked": "Dangerous type, download blocked",
+  "journal.export": "Export CSV"
 }

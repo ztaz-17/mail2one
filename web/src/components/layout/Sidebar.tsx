@@ -4,6 +4,7 @@ import type { IconName } from '../icons'
 import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 import type { ThemeMode } from '../../theme'
 
 const FOLDER_ICONS: Record<string, IconName> = {
@@ -85,7 +86,7 @@ export function Sidebar({
   onLogout
 }: SidebarProps) {
   const { t, locale, setLocale } = useI18n()
-  const { mode, setMode } = useTheme()
+  const { mode, setMode, templates } = useTheme()
   const [expandedAccounts, setExpandedAccounts] = useState<ReadonlySet<number>>(new Set())
 
   const toggleAccount = (accountID: number) => {
@@ -95,6 +96,86 @@ export function Sidebar({
       else next.add(accountID)
       return next
     })
+  }
+
+  const accountsView = accounts.map((account) => {
+    const { unread, total } = accountCounts(folders, account.id)
+    const accountFolders = folders
+      .filter((folder) => folder.account_id === account.id)
+      .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
+      .map((folder) => {
+        const count = folder.unread > 0 ? folder.unread : folder.total > 0 ? folder.total : ''
+        return {
+          id: folder.id,
+          label: folderLabel(folder, t),
+          icon: FOLDER_ICONS[folder.role] ?? 'folder',
+          count,
+          active: folder.id === activeFolderId
+        }
+      })
+    return {
+      id: account.id,
+      email: account.email,
+      color: account.color,
+      disabled: !account.enabled,
+      open: expandedAccounts.has(account.id),
+      unread,
+      total,
+      folders: accountFolders
+    }
+  })
+
+  const sidebarData = {
+    firstEmail: accounts[0]?.email ?? t('app.subtitle'),
+    virtuals: virtualFolders.map((item) => ({
+      id: item.id,
+      label: item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id),
+      count: item.count,
+      active: activeVirtualId === item.id
+    })),
+    labels: labels.map((label) => ({
+      id: label.id,
+      name: label.name,
+      count: label.count,
+      colorClass: 'color-' + label.color,
+      active: activeLabelId === label.id
+    })),
+    labelsEmpty: labels.length === 0,
+    accounts: accountsView,
+    themeButtons: THEME_OPTIONS.map((option) => ({
+      mode: option.mode,
+      icon: option.icon,
+      active: mode === option.mode
+    })),
+    languages: [
+      { locale: 'en', label: 'EN', active: locale === 'en' },
+      { locale: 'ru', label: 'RU', active: locale === 'ru' }
+    ]
+  }
+
+  const sidebarActions = {
+    compose: () => onCompose(),
+    selectFolder: (_event: React.SyntheticEvent, arg: string) => onSelectFolder(Number(arg)),
+    selectLabel: (_event: React.SyntheticEvent, arg: string) => onSelectLabel(Number(arg)),
+    selectVirtual: (_event: React.SyntheticEvent, arg: string) => onSelectVirtual(arg),
+    toggleAccount: (_event: React.SyntheticEvent, arg: string) => toggleAccount(Number(arg)),
+    settings: () => onOpenSettings(),
+    rules: () => onOpenRules(),
+    journal: () => onOpenJournal(),
+    logout: () => onLogout(),
+    setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode),
+    setLocale: (_event: React.SyntheticEvent, arg: string) => setLocale(arg === 'en' ? 'en' : 'ru')
+  }
+
+  if (templates.sidebar) {
+    return (
+      <ThemeTemplate
+        html={templates.sidebar}
+        t={t}
+        data={sidebarData}
+        actions={sidebarActions}
+      />
+    )
   }
 
   return (

@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n'
+import { useTheme } from '../../theme'
+import { ThemeTemplate } from '../../theme/Template'
 
 interface AppShellContextValue {
   openSidebar: () => void
@@ -26,6 +28,7 @@ interface AppShellProps {
  */
 export function AppShell({ sidebar, children }: AppShellProps) {
   const { t } = useI18n()
+  const { templates } = useTheme()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
@@ -41,6 +44,20 @@ export function AppShell({ sidebar, children }: AppShellProps) {
   }, [sidebarOpen, closeSidebar])
 
   const context = useMemo(() => ({ openSidebar }), [openSidebar])
+
+  if (templates['app-shell']) {
+    return (
+      <AppShellContext.Provider value={context}>
+        <ThemeTemplate
+          html={templates['app-shell']}
+          t={t}
+          data={{ sidebarOpen }}
+          actions={{ closeSidebar: () => closeSidebar() }}
+          slots={{ sidebar, content: children }}
+        />
+      </AppShellContext.Provider>
+    )
+  }
 
   return (
     <AppShellContext.Provider value={context}>

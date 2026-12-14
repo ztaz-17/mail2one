@@ -1,5 +1,7 @@
 import { createElement, useMemo } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
+import { Icon } from '../components/icons'
+import type { IconName } from '../components/icons'
 
 // Декларативный рендер шаблонов темы. Никакого исполняемого кода из темы:
 // только HTML с data-атрибутами, привязка к данным и разрешённым действиям.
@@ -58,6 +60,17 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   const tag = element.tagName.toLowerCase()
   if (tag === 'script' || tag === 'style') return null
 
+  const condition = element.getAttribute('data-if')
+  if (condition) {
+    let expected = true
+    let path = condition
+    if (condition.startsWith('!')) {
+      expected = false
+      path = condition.slice(1)
+    }
+    if (truthy(valueOf(ctx.data, path)) !== expected) return null
+  }
+
   const repeatPath = element.getAttribute('data-repeat')
   if (repeatPath) {
     const items = valueOf(ctx.data, repeatPath)
@@ -77,17 +90,6 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
         />
       )
     })
-  }
-
-  const condition = element.getAttribute('data-if')
-  if (condition) {
-    let expected = true
-    let path = condition
-    if (condition.startsWith('!')) {
-      expected = false
-      path = condition.slice(1)
-    }
-    if (truthy(valueOf(ctx.data, path)) !== expected) return null
   }
 
   const slotName = element.getAttribute('data-slot')
@@ -127,6 +129,26 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
     }
   }
 
+  const classField = element.getAttribute('data-class-field')
+  if (classField) {
+    const extra = valueOf(ctx.data, classField)
+    if (typeof extra === 'string' && extra) {
+      props.className = [(props.className as string | undefined) ?? '', extra].filter(Boolean).join(' ')
+    }
+  }
+  const classExtra = element.getAttribute('data-class-extra')
+  const classIf = element.getAttribute('data-class-if')
+  if (classExtra && (!classIf || truthy(valueOf(ctx.data, classIf)))) {
+    props.className = [(props.className as string | undefined) ?? '', classExtra].filter(Boolean).join(' ')
+  }
+  const backgroundField = element.getAttribute('data-style-background-field')
+  if (backgroundField) {
+    const color = valueOf(ctx.data, backgroundField)
+    if (typeof color === 'string' && color) props.style = { ...(props.style as CSSProperties | undefined), background: color }
+  }
+  const disabledIf = element.getAttribute('data-disabled-if')
+  if (disabledIf) props.disabled = truthy(valueOf(ctx.data, disabledIf))
+
   const model = element.getAttribute('data-model')
   if (model && ctx.models && ctx.models[model] && tag === 'input') {
     const binding = ctx.models[model]
@@ -143,12 +165,26 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   const actionName = element.getAttribute('data-action')
   if (actionName && ctx.actions && ctx.actions[actionName]) {
     const handler = ctx.actions[actionName]
-    const arg = element.getAttribute('data-action-arg') ?? ''
+    const argField = element.getAttribute('data-action-arg-field')
+    const arg = argField ? String(valueOf(ctx.data, argField) ?? '') : (element.getAttribute('data-action-arg') ?? '')
     if (tag === 'form') {
       props.onSubmit = (event: React.FormEvent) => handler(event, arg)
     } else {
       props.onClick = (event: React.MouseEvent) => handler(event, arg)
     }
+  }
+
+  const iconField = element.getAttribute('data-icon-field')
+  const iconName = iconField ? String(valueOf(ctx.data, iconField) ?? '') : element.getAttribute('data-icon')
+  if (iconName) {
+    const size = Number(element.getAttribute('data-icon-size') ?? 16)
+    return createElement(Icon, {
+      key,
+      name: iconName as IconName,
+      size,
+      className: props.className as string | undefined,
+      filled: element.hasAttribute('data-icon-filled')
+    })
   }
 
   const field = element.getAttribute('data-field')

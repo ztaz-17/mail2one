@@ -1,0 +1,147 @@
+<aside class="app-sidebar" aria-label="Почта">
+  <div class="brand">
+    <span class="brand-badge" aria-hidden="true" data-icon="mail" data-icon-size="19"></span>
+    <span class="brand-text">
+      <span class="brand-title" data-i18n="app.title"></span>
+      <span class="brand-subtitle" data-field="firstEmail"></span>
+    </span>
+  </div>
+
+  <button type="button" class="compose-button" data-action="compose">
+    <span data-icon="compose" data-icon-size="17"></span>
+    <span data-i18n="actions.compose"></span>
+  </button>
+
+  <div class="app-sidebar-scroll">
+    <div class="nav-section">
+      <div data-repeat="virtuals">
+        <button
+          type="button"
+          class="nav-item"
+          data-class-extra="is-active"
+          data-class-if="active"
+          data-action="selectVirtual"
+          data-action-arg-field="id"
+          title=""
+        >
+          <span class="nav-icon" data-icon="search" data-icon-size="16"></span>
+          <span class="nav-label" data-field="label"></span>
+          <span class="nav-count" data-if="count" data-field="count"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-heading" data-i18n="labels.title"></div>
+      <p class="sidebar-hint" data-if="labelsEmpty" data-i18n="labels.empty"></p>
+      <div data-repeat="labels">
+        <button
+          type="button"
+          class="label-nav"
+          data-class-field="colorClass"
+          data-class-extra="is-active"
+          data-class-if="active"
+          data-action="selectLabel"
+          data-action-arg-field="id"
+        >
+          <span class="label-nav-name" data-field="name"></span>
+          <span class="label-nav-count" data-if="count" data-field="count"></span>
+        </button>
+      </div>
+    </div>
+
+    <div class="nav-section">
+      <div class="nav-heading" data-i18n="nav.mailbox"></div>
+      <div
+        class="account-group"
+        data-repeat="accounts"
+        data-class-extra="is-disabled"
+        data-class-if="disabled"
+      >
+        <button
+          type="button"
+          class="account-header"
+          data-action="toggleAccount"
+          data-action-arg-field="id"
+        >
+          <span class="account-dot" data-style-background-field="color" aria-hidden="true"></span>
+          <span class="account-meta"><span class="account-name" data-field="email"></span></span>
+          <span class="account-count">
+            <span class="account-count-unread" data-if="unread" data-field="unread"></span>
+            <span class="account-count-sep" data-if="unread">/</span>
+            <span data-field="total"></span>
+          </span>
+          <span
+            class="account-chevron"
+            data-icon="chevron-right"
+            data-icon-size="14"
+            data-class-extra="is-open"
+            data-class-if="open"
+          ></span>
+        </button>
+        <div class="account-folders" data-if="open" data-repeat="folders">
+          <button
+            type="button"
+            class="nav-item folder-item"
+            data-class-extra="is-active"
+            data-class-if="active"
+            data-action="selectFolder"
+            data-action-arg-field="id"
+            title=""
+          >
+            <span class="nav-icon" data-icon-field="icon" data-icon-size="15"></span>
+            <span class="nav-label" data-field="label"></span>
+            <span class="nav-count" data-field="count"></span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="sidebar-actions">
+    <button type="button" class="sidebar-action" data-action="settings">
+      <span data-icon="settings" data-icon-size="16"></span>
+      <span data-i18n="actions.settings"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="rules">
+      <span data-icon="filter" data-icon-size="16"></span>
+      <span data-i18n="actions.rules"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="journal">
+      <span data-icon="journal" data-icon-size="16"></span>
+      <span data-i18n="actions.journal"></span>
+    </button>
+    <button type="button" class="sidebar-action" data-action="logout">
+      <span data-icon="logout" data-icon-size="16"></span>
+      <span data-i18n="actions.logout"></span>
+    </button>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="segmented" role="group">
+      <div data-repeat="themeButtons">
+        <button
+          type="button"
+          data-class-extra="is-active"
+          data-class-if="active"
+          data-action="setMode"
+          data-action-arg-field="mode"
+          title=""
+        ><span data-icon-field="icon" data-icon-size="15"></span></button>
+      </div>
+    </div>
+    <div class="segmented" role="group">
+      <div data-repeat="languages">
+        <button
+          type="button"
+          class="lang-button"
+          data-class-extra="is-active"
+          data-class-if="active"
+          data-action="setLocale"
+          data-action-arg-field="locale"
+          data-field="label"
+        ></button>
+      </div>
+    </div>
+  </div>
+</aside>

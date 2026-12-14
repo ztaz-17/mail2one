@@ -3379,3 +3379,16 @@ svg {
     overflow-x: auto;
   }
 }
+
+/* Обёртка слота сайдбара в шаблоне оболочки */
+.app-sidebar-slot {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+}
+
+.app-sidebar-slot > .app-sidebar {
+  flex: 1;
+  height: 100%;
+}

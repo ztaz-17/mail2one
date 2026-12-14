@@ -437,6 +437,25 @@ export function MailPage() {
 
   const displayedMessages = searchResults ?? messages
   const searching = searchResults !== null
+  // В списке одна строка на тему; все письма темы остаются в displayedMessages
+  // для цепочки в панели чтения и поиска.
+  const listMessages = useMemo(() => {
+    if (searching) return displayedMessages
+    const groups = new Map<string, MessageSummary>()
+    const out: MessageSummary[] = []
+    for (const message of displayedMessages) {
+      const key = message.account_id + ':' + threadKey(message.subject)
+      const existing = groups.get(key)
+      if (existing) {
+        existing.thread_count = (existing.thread_count ?? 1) + 1
+        continue
+      }
+      const copy: MessageSummary = { ...message, thread_count: 1 }
+      groups.set(key, copy)
+      out.push(copy)
+    }
+    return out
+  }, [displayedMessages, searching])
   const listTotal = searchResults
     ? searchResults.length
     : selection?.kind === 'folder'
@@ -515,8 +534,8 @@ export function MailPage() {
 
   const toggleSelectAll = () => {
     setSelectedIds((current) => {
-      if (current.size === displayedMessages.length) return new Set()
-      return new Set(displayedMessages.map((message) => message.id))
+      if (current.size === listMessages.length) return new Set()
+      return new Set(listMessages.map((message) => message.id))
     })
   }
 
@@ -558,7 +577,7 @@ export function MailPage() {
     welcomeOpen: false
   })
   hotkeys.current = {
-    messages: displayedMessages,
+    messages: listMessages,
     selectedId,
     dialogsOpen: settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || welcomeOpen,
     helpOpen,
@@ -950,7 +969,7 @@ export function MailPage() {
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '') + (composeOpen ? ' is-composing' : '')}>
         <MessageList
           title={title}
-          messages={displayedMessages}
+          messages={listMessages}
           total={listTotal}
           selectedId={selectedId}
           selectedIds={selectedIds}

@@ -433,5 +433,6 @@
   "templates.empty_body": "В письме нет текста для шаблона",
   "templates.untitled": "Шаблон из письма",
   "read.forward_attachment": "Переслать как вложение",
-  "compose.attachments_partial": "Не все вложения удалось перенести"
+  "compose.attachments_partial": "Не все вложения удалось перенести",
+  "list.thread_count": "Писем в теме: {count}"
 }

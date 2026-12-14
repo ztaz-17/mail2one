@@ -53,6 +53,8 @@ export function MessageRow({
       accountEmail: account?.email ?? '',
       time,
       hasAttach: message.has_attach,
+      threadCount: message.thread_count && message.thread_count > 1 ? message.thread_count : 0,
+      threadLabel: message.thread_count && message.thread_count > 1 ? t('list.thread_count', { count: message.thread_count }) : '',
       labels: message.labels.map((item) => ({ id: item.id, name: labelDisplayName(item, t), colorClass: 'color-' + item.color })),
       starIcon: 'star',
       starClass: message.flagged ? 'is-on' : '',
@@ -92,6 +94,11 @@ export function MessageRow({
             {message.has_attach ? (
               <span className="row-attach" title={t('read.attachments')}>
                 <Icon name="paperclip" size={13} />
+              </span>
+            ) : null}
+            {message.thread_count && message.thread_count > 1 ? (
+              <span className="row-thread" title={t('list.thread_count', { count: message.thread_count })}>
+                {message.thread_count}
               </span>
             ) : null}
             {message.labels.slice(0, 2).map((item) => (

@@ -3987,3 +3987,18 @@ html[data-layout='12+3'] .reading-back {
   margin: 0;
   pointer-events: none;
 }
+
+/* Счётчик писем в теме */
+.row-thread {
+  flex-shrink: 0;
+  min-width: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-bg-subtle);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  text-align: center;
+}

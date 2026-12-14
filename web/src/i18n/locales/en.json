@@ -433,5 +433,6 @@
   "templates.empty_body": "This message has no text for a template",
   "templates.untitled": "Template from message",
   "read.forward_attachment": "Forward as attachment",
-  "compose.attachments_partial": "Some attachments could not be carried over"
+  "compose.attachments_partial": "Some attachments could not be carried over",
+  "list.thread_count": "Messages in thread: {count}"
 }

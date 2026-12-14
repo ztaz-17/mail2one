@@ -104,6 +104,7 @@ export interface MessageSummary {
   snippet: string
   folder_name?: string
   labels: Label[]
+  thread_count?: number
 }
 
 export interface Attachment {

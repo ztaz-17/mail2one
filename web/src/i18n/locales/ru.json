@@ -108,7 +108,7 @@
   "actions.deleted_forever": "Письмо удалено",
   "confirm.delete": "Переместить письмо в Корзину?",
   "confirm.delete_forever": "Удалить письмо навсегда? Отменить будет нельзя.",
-  "virtual.title": "Виртуальные",
+  "virtual.title": "Общие папки",
   "virtual.all": "Все входящие",
   "virtual.unread": "Непрочитанные",
   "virtual.attachments": "С вложениями",
@@ -261,5 +261,13 @@
   "theme.deleted": "Тема удалена",
   "settings.sync": "Синхронизация",
   "compose.from_name": "Имя отправителя",
-  "compose.from_addr": "Адрес отправителя"
+  "compose.from_addr": "Адрес отправителя",
+  "preset.all": "Все входящие",
+  "preset.unread": "Непрочитанное",
+  "preset.important": "Важное",
+  "preset.spam": "Спам",
+  "preset.trash": "Корзина",
+  "folders.role": "Роль папки",
+  "folders.role.none": "не назначена",
+  "folders.role_saved": "Роль сохранена"
 }

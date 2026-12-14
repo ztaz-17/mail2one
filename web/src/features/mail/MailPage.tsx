@@ -347,7 +347,7 @@ export function MailPage() {
     if (selection.kind === 'virtual') {
       const item = virtualFolders.find((folder) => folder.id === selection.id)
       if (!item) return t('virtual.title')
-      return item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id)
+      return item.name ?? item.id
     }
     const folder = folders.find((item) => item.id === selection.id)
     if (!folder) return t('common.loading')

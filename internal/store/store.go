@@ -25,7 +25,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "7"
+const schemaVersion = "8"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -56,6 +56,7 @@ CREATE TABLE IF NOT EXISTS folders (
 	name TEXT NOT NULL,
 	delimiter TEXT NOT NULL DEFAULT '',
 	role TEXT NOT NULL DEFAULT '',
+	manual_role INTEGER NOT NULL DEFAULT 0,
 	uid_validity INTEGER NOT NULL DEFAULT 0,
 	last_uid INTEGER NOT NULL DEFAULT 0,
 	total_cnt INTEGER NOT NULL DEFAULT 0,
@@ -222,6 +223,9 @@ func (s *Store) migrate() error {
 	if err := s.ensureAccountColumn(ctx, "enabled", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
 	}
+	if err := s.ensureFolderColumn(ctx, "manual_role", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO meta(key, value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
 		schemaVersion); err != nil {
@@ -261,6 +265,41 @@ func (s *Store) ensureAccountColumn(ctx context.Context, column, definition stri
 	if _, err := s.db.ExecContext(ctx,
 		"ALTER TABLE accounts ADD COLUMN "+column+" "+definition); err != nil {
 		return fmt.Errorf("store: добавление колонки ящика: %w", err)
+	}
+	return nil
+}
+
+// ensureFolderColumn добавляет колонку в старые базы папок.
+func (s *Store) ensureFolderColumn(ctx context.Context, column, definition string) error {
+	rows, err := s.db.QueryContext(ctx, "PRAGMA table_info(folders)")
+	if err != nil {
+		return fmt.Errorf("store: колонки папок: %w", err)
+	}
+	found := false
+	for rows.Next() {
+		var (
+			cid     int
+			name    string
+			ctype   string
+			notnull int
+			dflt    sql.NullString
+			pk      int
+		)
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("store: колонки папок: %w", err)
+		}
+		if name == column {
+			found = true
+		}
+	}
+	_ = rows.Close()
+	if found {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"ALTER TABLE folders ADD COLUMN "+column+" "+definition); err != nil {
+		return fmt.Errorf("store: добавление колонки папки: %w", err)
 	}
 	return nil
 }

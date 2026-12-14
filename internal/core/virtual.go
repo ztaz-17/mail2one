@@ -19,53 +19,28 @@ var (
 	ErrBuiltinQuery = errors.New("core: встроенную папку удалить нельзя")
 )
 
-// VirtualFolderView виртуальная папка для интерфейса.
+// VirtualFolderView общая папка для интерфейса.
 type VirtualFolderView struct {
-	ID       string       `json:"id"`
-	Name     string       `json:"name,omitempty"`
-	TitleKey string       `json:"title_key,omitempty"`
-	Builtin  bool         `json:"builtin"`
-	Rules    VirtualRules `json:"rules"`
-	Count    int          `json:"count"`
+	ID    string       `json:"id"`
+	Name  string       `json:"name,omitempty"`
+	Rules VirtualRules `json:"rules"`
+	Count int          `json:"count"`
 }
 
 const customPrefix = "custom:"
 
-func builtinVirtuals() []VirtualFolderView {
-	return []VirtualFolderView{
-		{
-			ID: "all", TitleKey: "virtual.all", Builtin: true,
-			Rules: VirtualRules{Scope: "inbox"},
-		},
-		{
-			ID: "unread", TitleKey: "virtual.unread", Builtin: true,
-			Rules: VirtualRules{Scope: "all", Unread: true},
-		},
-		{
-			ID: "attachments", TitleKey: "virtual.attachments", Builtin: true,
-			Rules: VirtualRules{Scope: "all", HasAttach: true},
-		},
-	}
-}
-
-// VirtualFolders отдаёт встроенные и сохранённые запросы.
+// VirtualFolders отдаёт сохранённые общие папки.
 func (s *Service) VirtualFolders(ctx context.Context) ([]VirtualFolderView, error) {
-	out := builtinVirtuals()
-	for i := range out {
-		if count, err := s.st.CountMessagesVirtual(ctx, out[i].Rules); err == nil {
-			out[i].Count = count
-		}
-	}
+	out := []VirtualFolderView{}
 	saved, err := s.st.ListVirtualFolders(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for _, item := range saved {
 		view := VirtualFolderView{
-			ID:      customPrefix + strconv.FormatInt(item.ID, 10),
-			Name:    item.Name,
-			Builtin: false,
-			Rules:   item.Rules,
+			ID:    customPrefix + strconv.FormatInt(item.ID, 10),
+			Name:  item.Name,
+			Rules: item.Rules,
 		}
 		if count, err := s.st.CountMessagesVirtual(ctx, item.Rules); err == nil {
 			view.Count = count
@@ -107,11 +82,6 @@ func (s *Service) virtualRules(ctx context.Context, id string) (VirtualRules, er
 		}
 		return item.Rules, nil
 	}
-	for _, item := range builtinVirtuals() {
-		if item.ID == id {
-			return item.Rules, nil
-		}
-	}
 	return VirtualRules{}, ErrNotFound
 }
 
@@ -142,6 +112,11 @@ func (s *Service) validateVirtualRules(ctx context.Context, rules VirtualRules) 
 	case "", "inbox", "all", "any":
 	default:
 		return fmt.Errorf("%w: неизвестная область", ErrInvalidQuery)
+	}
+	switch rules.Role {
+	case "", "inbox", "sent", "drafts", "archive", "junk", "trash":
+	default:
+		return fmt.Errorf("%w: неизвестная роль папки", ErrInvalidQuery)
 	}
 	if len([]rune(rules.Text)) > 120 {
 		return fmt.Errorf("%w: слишком длинный текст", ErrInvalidQuery)

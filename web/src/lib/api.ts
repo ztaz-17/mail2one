@@ -185,13 +185,14 @@ export interface VirtualRules {
   label_ids: number[]
   text: string
   account_id: number
+  role: string
 }
 
 export interface VirtualFolder {
   id: string
   name?: string
   title_key?: string
-  builtin: boolean
+  builtin?: boolean
   rules: VirtualRules
   count: number
 }
@@ -233,6 +234,11 @@ export const api = {
     request<{ ok: boolean }>('/folders', {
       method: 'POST',
       body: JSON.stringify({ account_id: accountID, name })
+    }),
+  setFolderRole: (id: number, role: string) =>
+    request<{ ok: boolean }>(`/folders/${id}/role`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role })
     }),
   renameFolder: (id: number, name: string) =>
     request<{ ok: boolean }>(`/folders/${id}`, {

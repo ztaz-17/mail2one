@@ -247,6 +247,34 @@ export function SettingsDialog({
     setVirtualText(item.rules.text ?? '')
   }
 
+  const addPreset = async (preset: string) => {
+    const presets: Record<string, { name: string; rules: Record<string, unknown> }> = {
+      all: { name: t('preset.all'), rules: { scope: 'inbox' } },
+      unread: { name: t('preset.unread'), rules: { scope: 'all', unread: true } },
+      important: { name: t('preset.important'), rules: { scope: 'all', flagged: true } },
+      spam: { name: t('preset.spam'), rules: { scope: 'any', role: 'junk' } },
+      trash: { name: t('preset.trash'), rules: { scope: 'any', role: 'trash' } }
+    }
+    const item = presets[preset]
+    if (!item) return
+    try {
+      await api.createVirtualFolder({
+        name: item.name,
+        scope: item.rules.scope ?? 'all',
+        unread: Boolean(item.rules.unread),
+        flagged: Boolean(item.rules.flagged),
+        has_attach: false,
+        label_ids: [],
+        text: '',
+        role: item.rules.role ?? ''
+      })
+      onMessage(t('virtual.created'))
+      onVirtualChanged()
+    } catch {
+      onMessage(t('common.error'))
+    }
+  }
+
   const createVirtual = async (event: React.FormEvent) => {
     event.preventDefault()
     const name = virtualName.trim()
@@ -259,7 +287,8 @@ export function SettingsDialog({
       flagged: virtualFlagged,
       has_attach: virtualAttach,
       label_ids: virtualLabel > 0 ? [virtualLabel] : [],
-      text: virtualText.trim()
+      text: virtualText.trim(),
+      role: ''
     }
     try {
       if (virtualEditID) {
@@ -289,7 +318,7 @@ export function SettingsDialog({
     }
   }
 
-  const customVirtuals = virtualFolders.filter((item) => !item.builtin)
+  const customVirtuals = virtualFolders
 
   const changeLabelColor = async (id: number, color: string) => {
     try {
@@ -717,6 +746,13 @@ export function SettingsDialog({
 
         <section className="dialog-section" data-section="virtual">
           <h3>{t('virtual.title')}</h3>
+          <div className="preset-row">
+            {(['all', 'unread', 'important', 'spam', 'trash'] as const).map((preset) => (
+              <button key={preset} type="button" className="ghost-button" onClick={() => void addPreset(preset)}>
+                {t('preset.' + preset)}
+              </button>
+            ))}
+          </div>
           <form className="virtual-create" onSubmit={createVirtual}>
             <input
               value={virtualName}

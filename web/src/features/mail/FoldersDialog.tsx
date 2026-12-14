@@ -121,6 +121,28 @@ export function FoldersDialog({ account, folders, onClose, onMessage, onChanged 
               ) : (
                 <span className="folder-row-name">{folder.name}</span>
               )}
+              <select
+                className="folder-role-select"
+                value={folder.role}
+                aria-label={t('folders.role')}
+                onChange={(event) => {
+                  const role = event.target.value
+                  api.setFolderRole(folder.id, role)
+                    .then(() => {
+                      onMessage(t('folders.role_saved'))
+                      onChanged()
+                    })
+                    .catch(() => onMessage(t('common.error')))
+                }}
+              >
+                <option value="">{t('folders.role.none')}</option>
+                <option value="inbox">{t('folder.inbox')}</option>
+                <option value="sent">{t('folder.sent')}</option>
+                <option value="drafts">{t('folder.drafts')}</option>
+                <option value="archive">{t('folder.archive')}</option>
+                <option value="junk">{t('folder.junk')}</option>
+                <option value="trash">{t('folder.trash')}</option>
+              </select>
               {folder.role ? (
                 <span className="folder-row-system">{t('folders.system')}</span>
               ) : (

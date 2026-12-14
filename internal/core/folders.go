@@ -17,6 +17,31 @@ var (
 	ErrFolderNotEmpty = errors.New("core: папка не пустая")
 )
 
+var folderRoles = map[string]bool{
+	"": true, "inbox": true, "sent": true, "drafts": true,
+	"archive": true, "junk": true, "trash": true,
+}
+
+// SetFolderRole назначает папке роль вручную.
+func (s *Service) SetFolderRole(ctx context.Context, folderID int64, role string) error {
+	if !folderRoles[role] {
+		return fmt.Errorf("%w: неизвестная роль %q", ErrInvalidFolder, role)
+	}
+	folder, err := s.st.GetFolder(ctx, folderID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if err := s.st.SetFolderRole(ctx, folderID, role); err != nil {
+		return err
+	}
+	_ = s.addJournal(ctx, journalSystemKind, folder.AccountID,
+		"Роль папки "+folder.Name+": "+role, "")
+	return nil
+}
+
 // CreateFolder создаёт папку на сервере и запускает синхронизацию.
 func (s *Service) CreateFolder(ctx context.Context, accountID int64, name string) error {
 	name, err := validateFolderName(name)

@@ -15,6 +15,7 @@ type Folder struct {
 	Name        string
 	Delimiter   string
 	Role        string
+	ManualRole  bool
 	UIDValidity uint32
 	LastUID     uint32
 	Total       int
@@ -69,7 +70,7 @@ VALUES(?, ?, ?, ?, ?, 0)`, f.AccountID, f.Name, f.Delimiter, f.Role, f.UIDValidi
 			return fmt.Errorf("store: папка: %w", err)
 		}
 		if _, err := tx.ExecContext(ctx,
-			"UPDATE folders SET delimiter = ?, role = ?, uid_validity = ? WHERE id = ?",
+			"UPDATE folders SET delimiter = ?, role = CASE WHEN manual_role = 1 THEN role ELSE ? END, uid_validity = ? WHERE id = ?",
 			f.Delimiter, f.Role, f.UIDValidity, id); err != nil {
 			return fmt.Errorf("store: папка: %w", err)
 		}
@@ -87,6 +88,41 @@ VALUES(?, ?, ?, ?, ?, 0)`, f.AccountID, f.Name, f.Delimiter, f.Role, f.UIDValidi
 		return nil
 	})
 	return id, err
+}
+
+// SetFolderRole назначает роль папке вручную и снимает эту роль с других.
+func (s *Store) SetFolderRole(ctx context.Context, id int64, role string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		folder, err := tx.QueryContext(ctx, "SELECT account_id FROM folders WHERE id = ?", id)
+		if err != nil {
+			return fmt.Errorf("store: роль папки: %w", err)
+		}
+		var accountID int64
+		ok := folder.Next()
+		if ok {
+			if err := folder.Scan(&accountID); err != nil {
+				_ = folder.Close()
+				return fmt.Errorf("store: роль папки: %w", err)
+			}
+		}
+		_ = folder.Close()
+		if !ok {
+			return ErrNotFound
+		}
+		if role != "" {
+			if _, err := tx.ExecContext(ctx,
+				"UPDATE folders SET role = '', manual_role = 0 WHERE account_id = ? AND role = ? AND id <> ?",
+				accountID, role, id); err != nil {
+				return fmt.Errorf("store: роль папки: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE folders SET role = ?, manual_role = ? WHERE id = ?",
+			role, boolInt(role != ""), id); err != nil {
+			return fmt.Errorf("store: роль папки: %w", err)
+		}
+		return nil
+	})
 }
 
 // UpdateFolderName переименовывает папку локально.
@@ -137,7 +173,7 @@ UPDATE folders SET last_uid = ?, total_cnt = ?, unread_cnt = ?, synced_at = ? WH
 // ListFolders отдаёт папки ящика.
 func (s *Store) ListFolders(ctx context.Context, accountID int64) ([]Folder, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT id, account_id, name, delimiter, role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
+SELECT id, account_id, name, delimiter, role, manual_role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
 FROM folders WHERE account_id = ? ORDER BY id`, accountID)
 	if err != nil {
 		return nil, fmt.Errorf("store: список папок: %w", err)
@@ -147,10 +183,12 @@ FROM folders WHERE account_id = ? ORDER BY id`, accountID)
 	for rows.Next() {
 		var f Folder
 		var synced int64
-		if err := rows.Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role, &f.UIDValidity,
+		var manual int
+		if err := rows.Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role, &manual, &f.UIDValidity,
 			&f.LastUID, &f.Total, &f.Unread, &synced); err != nil {
 			return nil, fmt.Errorf("store: чтение папки: %w", err)
 		}
+		f.ManualRole = manual != 0
 		if synced > 0 {
 			f.SyncedAt = time.Unix(synced, 0)
 		}
@@ -163,9 +201,10 @@ FROM folders WHERE account_id = ? ORDER BY id`, accountID)
 func (s *Store) GetFolder(ctx context.Context, id int64) (Folder, error) {
 	var f Folder
 	var synced int64
+	var manual int
 	err := s.read.QueryRowContext(ctx, `
-SELECT id, account_id, name, delimiter, role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
-FROM folders WHERE id = ?`, id).Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role,
+SELECT id, account_id, name, delimiter, role, manual_role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
+FROM folders WHERE id = ?`, id).Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role, &manual,
 		&f.UIDValidity, &f.LastUID, &f.Total, &f.Unread, &synced)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Folder{}, ErrNotFound
@@ -173,6 +212,7 @@ FROM folders WHERE id = ?`, id).Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter,
 	if err != nil {
 		return Folder{}, fmt.Errorf("store: папка %d: %w", id, err)
 	}
+	f.ManualRole = manual != 0
 	if synced > 0 {
 		f.SyncedAt = time.Unix(synced, 0)
 	}

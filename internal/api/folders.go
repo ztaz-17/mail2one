@@ -56,3 +56,24 @@ func (s *Server) handleDeleteFolder(w http.ResponseWriter, r *http.Request) erro
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }
+
+type folderRoleRequest struct {
+	Role string `json:"role"`
+}
+
+// handleFolderRole назначает роль папке вручную.
+func (s *Server) handleFolderRole(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id папки")
+	}
+	var req folderRoleRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	if err := s.core.SetFolderRole(r.Context(), id, req.Role); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}

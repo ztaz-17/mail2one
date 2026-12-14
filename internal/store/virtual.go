@@ -18,6 +18,7 @@ type VirtualRules struct {
 	HasAttach bool    `json:"has_attach"`
 	LabelIDs  []int64 `json:"label_ids"`
 	Text      string  `json:"text"`
+	Role      string  `json:"role"`
 	AccountID int64   `json:"account_id"`
 }
 
@@ -154,6 +155,10 @@ func virtualWhere(rules VirtualRules) (string, []any) {
 	}
 	if rules.HasAttach {
 		query += " AND m.has_attach = 1"
+	}
+	if rules.Role != "" {
+		query += " AND f.role = ?"
+		args = append(args, rules.Role)
 	}
 	if rules.AccountID > 0 {
 		query += " AND m.account_id = ?"

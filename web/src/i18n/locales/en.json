@@ -108,7 +108,7 @@
   "actions.deleted_forever": "Message deleted",
   "confirm.delete": "Move this message to Trash?",
   "confirm.delete_forever": "Delete this message forever? This cannot be undone.",
-  "virtual.title": "Virtual",
+  "virtual.title": "Shared folders",
   "virtual.all": "All inboxes",
   "virtual.unread": "Unread",
   "virtual.attachments": "With attachments",
@@ -261,5 +261,13 @@
   "theme.deleted": "Theme deleted",
   "settings.sync": "Sync every",
   "compose.from_name": "Sender name",
-  "compose.from_addr": "Sender address"
+  "compose.from_addr": "Sender address",
+  "preset.all": "All inboxes",
+  "preset.unread": "Unread",
+  "preset.important": "Starred",
+  "preset.spam": "Spam",
+  "preset.trash": "Trash",
+  "folders.role": "Folder role",
+  "folders.role.none": "not assigned",
+  "folders.role_saved": "Role saved"
 }

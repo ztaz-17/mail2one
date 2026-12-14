@@ -25,6 +25,7 @@ type virtualCreateRequest struct {
 	HasAttach bool    `json:"has_attach"`
 	LabelIDs  []int64 `json:"label_ids"`
 	Text      string  `json:"text"`
+	Role      string  `json:"role"`
 	AccountID int64   `json:"account_id"`
 }
 
@@ -36,7 +37,7 @@ func (s *Server) handleCreateVirtualFolder(w http.ResponseWriter, r *http.Reques
 	}
 	rules := core.VirtualRules{
 		Scope: req.Scope, Unread: req.Unread, Flagged: req.Flagged,
-		HasAttach: req.HasAttach, LabelIDs: req.LabelIDs, Text: req.Text, AccountID: req.AccountID,
+		HasAttach: req.HasAttach, LabelIDs: req.LabelIDs, Text: req.Text, Role: req.Role, AccountID: req.AccountID,
 	}
 	view, err := s.core.CreateVirtualFolder(r.Context(), req.Name, rules)
 	if err != nil {
@@ -81,6 +82,7 @@ func (s *Server) handleUpdateVirtualFolder(w http.ResponseWriter, r *http.Reques
 		HasAttach: req.HasAttach,
 		LabelIDs:  req.LabelIDs,
 		Text:      req.Text,
+		Role:      req.Role,
 	}
 	item, err := s.core.UpdateVirtualFolder(r.Context(), id, req.Name, rules)
 	if err != nil {

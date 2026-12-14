@@ -129,7 +129,7 @@ export function Sidebar({
     firstEmail: accounts[0]?.email ?? t('app.subtitle'),
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
-      label: item.builtin && item.title_key ? t(item.title_key) : (item.name ?? item.id),
+      label: item.name ?? item.id,
       count: item.count,
       active: activeVirtualId === item.id
     })),

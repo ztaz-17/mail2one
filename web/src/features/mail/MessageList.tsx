@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
 import { useAppShell } from '../../components/layout/AppShell'
@@ -94,6 +94,73 @@ export function MessageList({
   onBulkAction,
   onLoadMore
 }: MessageListProps) {
+  const VIRTUAL_THRESHOLD = 120
+  const OVERSCAN = 6
+  const virtual = messages.length > VIRTUAL_THRESHOLD
+  const [listWindow, setListWindow] = useState({ top: 0, height: 800 })
+  const rowHeightRef = useRef(69)
+
+  // Виртуализация: при длинном списке держим в DOM только видимые строки,
+  // а у нижнего края сами догружаем следующую страницу.
+  useEffect(() => {
+    const container = document.querySelector<HTMLElement>('.mail-list-pane .mail-list')
+    if (!container) {
+      if (!virtual) setListWindow({ top: 0, height: 800 })
+      return
+    }
+    let frame = 0
+    const measure = () => {
+      const first = container.querySelector<HTMLElement>('.mail-row')
+      if (first && first.offsetHeight > 0) {
+        rowHeightRef.current = first.offsetHeight + 1
+      } else {
+        const raw = getComputedStyle(document.documentElement).getPropertyValue('--mail-row-height')
+        const value = parseFloat(raw)
+        if (value > 0) rowHeightRef.current = value + 1
+      }
+      if (virtual) setListWindow({ top: container.scrollTop, height: container.clientHeight || 800 })
+    }
+    const onScroll = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        measure()
+        if (hasMore && !loading && container.scrollTop + container.clientHeight >= container.scrollHeight - 240) {
+          onLoadMore()
+        }
+      })
+    }
+    measure()
+    container.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', measure)
+    return () => {
+      container.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', measure)
+      if (frame) cancelAnimationFrame(frame)
+    }
+  }, [virtual, messages.length, hasMore, loading, onLoadMore])
+
+  // Выбранное письмо всегда должно оказаться в зоне видимости, даже если
+  // его строка ещё не отрисована после перехода с клавиатуры.
+  useEffect(() => {
+    if (!virtual || selectedId === null) return
+    const container = document.querySelector<HTMLElement>('.mail-list-pane .mail-list')
+    if (!container) return
+    const index = messages.findIndex((item) => item.id === selectedId)
+    if (index < 0) return
+    const rowHeight = rowHeightRef.current
+    const top = index * rowHeight
+    const bottom = top + rowHeight
+    if (top < container.scrollTop + 4 || bottom > container.scrollTop + container.clientHeight - 4) {
+      container.scrollTo({ top: Math.max(0, top - Math.floor(container.clientHeight / 2) + Math.floor(rowHeight / 2)) })
+    }
+  }, [selectedId, virtual, messages])
+
+  const rowHeight = rowHeightRef.current
+  const start = virtual ? Math.max(0, Math.floor(listWindow.top / rowHeight) - OVERSCAN) : 0
+  const end = virtual ? Math.min(messages.length, Math.ceil((listWindow.top + listWindow.height) / rowHeight) + OVERSCAN) : messages.length
+  const topPad = virtual ? start * rowHeight : 0
+  const bottomPad = virtual ? (messages.length - end) * rowHeight : 0
   const { t, locale } = useI18n()
   const { templates } = useTheme()
   const { openSidebar } = useAppShell()
@@ -130,7 +197,8 @@ export function MessageList({
   if (templates['message-list']) {
     const rows = (
       <>
-        {messages.map((message) => (
+        {topPad > 0 ? <li className="mail-row-spacer" style={{ height: topPad }} aria-hidden="true" /> : null}
+        {messages.slice(start, end).map((message) => (
           <MessageRow
             key={message.id}
             message={message}
@@ -144,6 +212,7 @@ export function MessageList({
             onDelete={onDelete}
           />
         ))}
+        {bottomPad > 0 ? <li className="mail-row-spacer" style={{ height: bottomPad }} aria-hidden="true" /> : null}
       </>
     )
     const empty = messages.length === 0 ? (
@@ -312,7 +381,8 @@ export function MessageList({
         </div>
       ) : (
         <ul className="mail-list" role="list">
-          {messages.map((message) => (
+          {topPad > 0 ? <li className="mail-row-spacer" style={{ height: topPad }} aria-hidden="true" /> : null}
+          {messages.slice(start, end).map((message) => (
             <MessageRow
               key={message.id}
               message={message}
@@ -326,6 +396,7 @@ export function MessageList({
               onDelete={onDelete}
             />
           ))}
+          {bottomPad > 0 ? <li className="mail-row-spacer" style={{ height: bottomPad }} aria-hidden="true" /> : null}
         </ul>
       )}
       {hasMore ? (

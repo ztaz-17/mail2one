@@ -40,8 +40,9 @@ func (s *Server) handleMessages(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("неверный folder_id")
 	}
 	beforeID, _ := parseInt64(r.URL.Query().Get("before_id"))
+	beforeDate, _ := parseInt64(r.URL.Query().Get("before_date"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.core.Messages(r.Context(), folderID, beforeID, limit)
+	list, err := s.core.Messages(r.Context(), folderID, beforeDate, beforeID, limit)
 	if err != nil {
 		return err
 	}

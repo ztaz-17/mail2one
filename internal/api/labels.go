@@ -72,8 +72,9 @@ func (s *Server) handleLabelMessages(w http.ResponseWriter, r *http.Request) err
 		return badRequest("неверный id метки")
 	}
 	beforeID, _ := parseInt64(r.URL.Query().Get("before_id"))
+	beforeDate, _ := parseInt64(r.URL.Query().Get("before_date"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.core.LabelMessages(r.Context(), id, beforeID, limit)
+	list, err := s.core.LabelMessages(r.Context(), id, beforeDate, beforeID, limit)
 	if err != nil {
 		return err
 	}

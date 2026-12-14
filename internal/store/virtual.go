@@ -186,12 +186,12 @@ func virtualWhere(rules VirtualRules) (string, []any) {
 }
 
 // ListMessagesVirtual выполняет запрос по локальной копии.
-func (s *Store) ListMessagesVirtual(ctx context.Context, rules VirtualRules, beforeID int64, limit int) ([]Message, error) {
+func (s *Store) ListMessagesVirtual(ctx context.Context, rules VirtualRules, beforeDate, beforeID int64, limit int) ([]Message, error) {
 	where, args := virtualWhere(rules)
 	query := messageListSelect + where
 	if beforeID > 0 {
-		query += " AND m.id < ?"
-		args = append(args, beforeID)
+		query += paginationCondition("m", beforeDate, beforeID)
+		args = append(args, paginationArgs(beforeDate, beforeID)...)
 	}
 	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
 	args = append(args, limit)

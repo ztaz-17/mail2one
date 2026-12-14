@@ -109,16 +109,16 @@ export function MailPage() {
     return result.virtual
   }, [])
 
-  const loadPage = useCallback(async (target: Selection, beforeId: number) => {
+  const loadPage = useCallback(async (target: Selection, beforeId: number, beforeDate = 0) => {
     setLoadingList(true)
     try {
       let result
       if (target.kind === 'folder') {
-        result = await api.messages(target.id, beforeId, pageSize)
+        result = await api.messages(target.id, beforeId, pageSize, beforeDate)
       } else if (target.kind === 'label') {
-        result = await api.labelMessages(target.id, beforeId, pageSize)
+        result = await api.labelMessages(target.id, beforeId, pageSize, beforeDate)
       } else {
-        result = await api.virtualMessages(target.id, beforeId, pageSize)
+        result = await api.virtualMessages(target.id, beforeId, pageSize, beforeDate)
       }
       setMessages((previous) => (beforeId > 0 ? [...previous, ...result.messages] : result.messages))
       setHasMore(result.messages.length === pageSize)
@@ -220,6 +220,8 @@ export function MailPage() {
   // опрос статуса синхронизации, если поток SSE через прокси не проходит.
   const syncAtRef = useRef(sync.last_at)
   syncAtRef.current = sync.last_at
+  const listLengthRef = useRef(messages.length)
+  listLengthRef.current = messages.length
   useEffect(() => {
     let timer: number | undefined
     let disposed = false
@@ -229,7 +231,9 @@ export function MailPage() {
       timer = window.setTimeout(() => {
         void Promise.all([loadFolders(), loadLabels(), loadVirtual()])
           .then(async () => {
-            if (selection) await loadPage(selection, 0)
+            // Если пользователь уже догрузил длинный список, не сбрасываем
+            // его на первую страницу; обновляем только счётчики.
+            if (selection && listLengthRef.current <= pageSize) await loadPage(selection, 0)
           })
           .catch(() => undefined)
       }, 500)
@@ -257,7 +261,7 @@ export function MailPage() {
       window.clearInterval(poll)
       if (timer) window.clearTimeout(timer)
     }
-  }, [selection, loadFolders, loadLabels, loadVirtual, loadPage])
+  }, [selection, pageSize, loadFolders, loadLabels, loadVirtual, loadPage])
 
   const searchFolderID = selection?.kind === 'folder' ? selection.id : 0
 
@@ -304,7 +308,8 @@ export function MailPage() {
   const loadMore = () => {
     if (!selection || messages.length === 0) return
     const last = messages[messages.length - 1]
-    void loadPage(selection, last.id)
+    const date = Math.floor(new Date(last.date).getTime() / 1000)
+    void loadPage(selection, last.id, Number.isFinite(date) && date > 0 ? date : 0)
   }
 
   const refreshAfterAction = async () => {

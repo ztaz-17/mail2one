@@ -102,7 +102,7 @@ func (s *Service) Folders(ctx context.Context) ([]FolderView, error) {
 }
 
 // Messages отдаёт страницу писем папки.
-func (s *Service) Messages(ctx context.Context, folderID, beforeID int64, limit int) ([]MessageView, error) {
+func (s *Service) Messages(ctx context.Context, folderID, beforeDate, beforeID int64, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -112,7 +112,7 @@ func (s *Service) Messages(ctx context.Context, folderID, beforeID int64, limit 
 		}
 		return nil, err
 	}
-	list, err := s.st.ListMessages(ctx, folderID, beforeID, limit)
+	list, err := s.st.ListMessages(ctx, folderID, beforeDate, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +120,7 @@ func (s *Service) Messages(ctx context.Context, folderID, beforeID int64, limit 
 }
 
 // LabelMessages отдаёт письма с меткой из всех папок.
-func (s *Service) LabelMessages(ctx context.Context, labelID, beforeID int64, limit int) ([]MessageView, error) {
+func (s *Service) LabelMessages(ctx context.Context, labelID, beforeDate, beforeID int64, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -130,7 +130,7 @@ func (s *Service) LabelMessages(ctx context.Context, labelID, beforeID int64, li
 		}
 		return nil, err
 	}
-	list, err := s.st.ListMessagesByLabel(ctx, labelID, beforeID, limit)
+	list, err := s.st.ListMessagesByLabel(ctx, labelID, beforeDate, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

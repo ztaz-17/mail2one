@@ -60,8 +60,9 @@ func (s *Server) handleDeleteVirtualFolder(w http.ResponseWriter, r *http.Reques
 // handleVirtualMessages отдаёт письма виртуальной папки.
 func (s *Server) handleVirtualMessages(w http.ResponseWriter, r *http.Request) error {
 	beforeID, _ := parseInt64(r.URL.Query().Get("before_id"))
+	beforeDate, _ := parseInt64(r.URL.Query().Get("before_date"))
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	list, err := s.core.VirtualMessages(r.Context(), r.PathValue("id"), beforeID, limit)
+	list, err := s.core.VirtualMessages(r.Context(), r.PathValue("id"), beforeDate, beforeID, limit)
 	if err != nil {
 		return err
 	}

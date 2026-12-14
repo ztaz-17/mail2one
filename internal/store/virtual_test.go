@@ -61,7 +61,7 @@ func TestVirtualQueries(t *testing.T) {
 		{"всё включая спам", VirtualRules{Scope: "any"}, []int64{m1, m2, m3, m1 + 3}},
 	}
 	for _, tc := range cases {
-		got, err := st.ListMessagesVirtual(ctx, tc.rules, 0, 50)
+		got, err := st.ListMessagesVirtual(ctx, tc.rules, 0, 0, 50)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.name, err)
 		}

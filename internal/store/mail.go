@@ -285,13 +285,13 @@ JOIN folders f ON f.id = m.folder_id
 LEFT JOIN bodies b ON b.message_id = m.id`
 
 // ListMessages отдаёт страницу писем папки, новые сверху.
-// beforeID = 0 начинает с первой страницы.
-func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limit int) ([]Message, error) {
+// beforeDate/beforeID = 0 начинает с первой страницы.
+func (s *Store) ListMessages(ctx context.Context, folderID, beforeDate, beforeID int64, limit int) ([]Message, error) {
 	query := messageListSelect + " WHERE m.folder_id = ? AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	args := []any{folderID}
 	if beforeID > 0 {
-		query += " AND m.id < ?"
-		args = append(args, beforeID)
+		query += paginationCondition("m", beforeDate, beforeID)
+		args = append(args, paginationArgs(beforeDate, beforeID)...)
 	}
 	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
 	args = append(args, limit)
@@ -299,12 +299,12 @@ func (s *Store) ListMessages(ctx context.Context, folderID, beforeID int64, limi
 }
 
 // ListMessagesByLabel отдаёт страницу писем с меткой из всех папок.
-func (s *Store) ListMessagesByLabel(ctx context.Context, labelID, beforeID int64, limit int) ([]Message, error) {
+func (s *Store) ListMessagesByLabel(ctx context.Context, labelID, beforeDate, beforeID int64, limit int) ([]Message, error) {
 	query := messageListSelect + " JOIN message_labels ml ON ml.message_id = m.id WHERE ml.label_id = ? AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	args := []any{labelID}
 	if beforeID > 0 {
-		query += " AND m.id < ?"
-		args = append(args, beforeID)
+		query += paginationCondition("m", beforeDate, beforeID)
+		args = append(args, paginationArgs(beforeDate, beforeID)...)
 	}
 	query += " ORDER BY m.msg_date DESC, m.id DESC LIMIT ?"
 	args = append(args, limit)

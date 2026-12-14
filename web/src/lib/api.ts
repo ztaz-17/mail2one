@@ -353,9 +353,9 @@ export const api = {
     }),
   deleteFolder: (id: number, nonempty: boolean) =>
     request<{ ok: boolean }>(`/folders/${id}${nonempty ? '?nonempty=1' : ''}`, { method: 'DELETE' }),
-  messages: (folderId: number, beforeId = 0, limit = 50) =>
+  messages: (folderId: number, beforeId = 0, limit = 50, beforeDate = 0) =>
     request<{ messages: MessageSummary[] }>(
-      `/messages?folder_id=${folderId}&before_id=${beforeId}&limit=${limit}`
+      `/messages?folder_id=${folderId}&before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`
     ),
   message: (id: number, allowImages = false) =>
     request<MessageFull>(`/messages/${id}${allowImages ? '?images=1' : ''}`),
@@ -411,9 +411,9 @@ export const api = {
     request<VirtualFolder>('/virtual', { method: 'POST', body: JSON.stringify(payload) }),
   deleteVirtualFolder: (id: string) =>
     request<{ ok: boolean }>(`/virtual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  virtualMessages: (id: string, beforeId = 0, limit = 50) =>
+  virtualMessages: (id: string, beforeId = 0, limit = 50, beforeDate = 0) =>
     request<{ messages: MessageSummary[] }>(
-      `/virtual/${encodeURIComponent(id)}/messages?before_id=${beforeId}&limit=${limit}`
+      `/virtual/${encodeURIComponent(id)}/messages?before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`
     ),
   labels: () => request<{ labels: Label[] }>('/labels'),
   createLabel: (name: string, color: string) =>
@@ -423,9 +423,9 @@ export const api = {
   updateLabelColor: (id: number, color: string) =>
     request<{ ok: boolean }>(`/labels/${id}`, { method: 'PATCH', body: JSON.stringify({ color }) }),
   deleteLabel: (id: number) => request<{ ok: boolean }>(`/labels/${id}`, { method: 'DELETE' }),
-  labelMessages: (labelId: number, beforeId = 0, limit = 50) =>
+  labelMessages: (labelId: number, beforeId = 0, limit = 50, beforeDate = 0) =>
     request<{ messages: MessageSummary[] }>(
-      `/labels/${labelId}/messages?before_id=${beforeId}&limit=${limit}`
+      `/labels/${labelId}/messages?before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`
     ),
   setFlags: (id: number, flags: { seen?: boolean; flagged?: boolean }) =>
     request<{ ok: boolean }>(`/messages/${id}/flags`, {

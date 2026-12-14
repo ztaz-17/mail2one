@@ -3979,3 +3979,11 @@ html[data-layout='12+3'] .reading-back {
   color: var(--color-danger);
   word-break: break-word;
 }
+
+/* Виртуализация длинного списка */
+.mail-row-spacer {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  pointer-events: none;
+}

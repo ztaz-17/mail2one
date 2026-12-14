@@ -82,7 +82,7 @@ func TestMessageLabelsAndLabelList(t *testing.T) {
 	if len(labels[messageID]) != 1 || labels[messageID][0].Keyword != "work" {
 		t.Fatalf("метки письма: %+v", labels)
 	}
-	messages, err := st.ListMessagesByLabel(ctx, labelID, 0, 10)
+	messages, err := st.ListMessagesByLabel(ctx, labelID, 0, 0, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

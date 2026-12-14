@@ -51,7 +51,7 @@ func (s *Service) VirtualFolders(ctx context.Context) ([]VirtualFolderView, erro
 }
 
 // VirtualMessages отдаёт письма по условиям виртуальной папки.
-func (s *Service) VirtualMessages(ctx context.Context, id string, beforeID int64, limit int) ([]MessageView, error) {
+func (s *Service) VirtualMessages(ctx context.Context, id string, beforeDate, beforeID int64, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
@@ -59,7 +59,7 @@ func (s *Service) VirtualMessages(ctx context.Context, id string, beforeID int64
 	if err != nil {
 		return nil, err
 	}
-	list, err := s.st.ListMessagesVirtual(ctx, rules, beforeID, limit)
+	list, err := s.st.ListMessagesVirtual(ctx, rules, beforeDate, beforeID, limit)
 	if err != nil {
 		return nil, err
 	}

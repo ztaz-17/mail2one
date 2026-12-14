@@ -97,7 +97,7 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 		}
 		return err
 	}
-	messages, err := s.st.ListMessagesByLabel(ctx, id, 0, 100000)
+	messages, err := s.st.ListMessagesByLabel(ctx, id, 0, 0, 100000)
 	if err != nil {
 		return err
 	}

@@ -44,6 +44,12 @@
             </div>
           </div>
         </details>
+        <button type="button" class="icon-button" data-if="folderBulk" data-action="markAllRead" title="Отметить всё прочитанным">
+          <span data-icon="check" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button row-action-danger" data-if="canEmptyFolder" data-action="emptyFolder" title="Очистить папку">
+          <span data-icon="trash" data-icon-size="15"></span>
+        </button>
         <button type="button" class="icon-button" data-action="trash" data-disabled-if="noSelection" title="Удалить">
           <span data-icon="trash" data-icon-size="15"></span>
         </button>

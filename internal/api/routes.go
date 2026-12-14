@@ -49,6 +49,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/v1/folders/{id}", s.authRequired(s.wrap(s.handleDeleteFolder)))
 	mux.HandleFunc("GET /api/v1/messages", s.authRequired(s.wrap(s.handleMessages)))
 	mux.HandleFunc("POST /api/v1/messages/bulk", s.authRequired(s.wrap(s.handleBulkMessageAction)))
+	mux.HandleFunc("POST /api/v1/folders/{id}/bulk", s.authRequired(s.wrap(s.handleBulkFolderAction)))
 	mux.HandleFunc("GET /api/v1/messages/{id}", s.authRequired(s.wrap(s.handleMessage)))
 	mux.HandleFunc("POST /api/v1/messages/{id}/snooze", s.authRequired(s.wrap(s.handleSnoozeMessage)))
 	mux.HandleFunc("DELETE /api/v1/messages/{id}/snooze", s.authRequired(s.wrap(s.handleUnsnoozeMessage)))

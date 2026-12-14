@@ -522,3 +522,12 @@ func (s *Store) ClearExpiredSnoozes(ctx context.Context, now time.Time) (int64, 
 	})
 	return count, err
 }
+
+// ListFolderMessages отдаёт все письма папки для массовых операций.
+func (s *Store) ListFolderMessages(ctx context.Context, folderID int64, limit int) ([]Message, error) {
+	if limit <= 0 || limit > 5000 {
+		limit = 1000
+	}
+	query := messageListSelect + " WHERE m.folder_id = ? ORDER BY m.id ASC LIMIT ?"
+	return s.queryMessages(ctx, query, folderID, limit)
+}

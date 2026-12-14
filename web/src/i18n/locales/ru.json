@@ -414,5 +414,10 @@
   "diagnostics.sync_idle": "не идёт",
   "diagnostics.errors_count": "Ошибок: {count}",
   "diagnostics.last_error": "Последняя ошибка",
-  "diagnostics.protocol_state": "{protocol}: {state}, {ms} мс"
+  "diagnostics.protocol_state": "{protocol}: {state}, {ms} мс",
+  "bulk.mark_all_read": "Отметить всё прочитанным",
+  "bulk.empty_folder": "Очистить папку",
+  "confirm.empty_folder": "Удалить все письма из папки безвозвратно?",
+  "bulk.all_read": "Отмечено прочитанным: {count}",
+  "bulk.emptied": "Удалено писем: {count}"
 }

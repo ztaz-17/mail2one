@@ -26,6 +26,10 @@ interface MessageListProps {
   onQueryChange: (query: string) => void
   onRefresh: () => void
   onCompose: () => void
+  folderBulk: boolean
+  canEmptyFolder: boolean
+  onMarkAllRead: () => void
+  onEmptyFolder: () => void
   onSelect: (id: number) => void
   onToggleStar: (message: MessageSummary) => void
   onToggleSeen: (message: MessageSummary) => void
@@ -77,6 +81,10 @@ export function MessageList({
   onQueryChange,
   onRefresh,
   onCompose,
+  folderBulk,
+  canEmptyFolder,
+  onMarkAllRead,
+  onEmptyFolder,
   onSelect,
   onToggleStar,
   onToggleSeen,
@@ -162,6 +170,8 @@ export function MessageList({
       hasSelection,
       noSelection: !hasSelection,
       selectedText: t('bulk.selected', { count: selectedCount }),
+      folderBulk,
+      canEmptyFolder,
       busy,
       syncVisible: Boolean(sync.last_at) || Boolean(sync.last_error) || busy || sync.running,
       syncClass: sync.last_error ? 'is-error' : busy || sync.running ? 'is-busy' : '',
@@ -185,6 +195,8 @@ export function MessageList({
           unstar: () => onBulkAction('unstar'),
           trash: () => onBulkAction('trash'),
           bulkMove: (_event, arg) => onBulkAction('move', Number(arg)),
+          markAllRead: () => onMarkAllRead(),
+          emptyFolder: () => onEmptyFolder(),
           refresh: () => onRefresh()
         }}
         slots={{ rows, empty, more }}
@@ -238,6 +250,16 @@ export function MessageList({
           />
           {hasSelection ? <span className="list-toolbar-count">{t('bulk.selected', { count: selectedCount })}</span> : null}
           <div className="list-toolbar-actions">
+            {folderBulk ? (
+              <button type="button" className="icon-button" title={t('bulk.mark_all_read')} onClick={onMarkAllRead}>
+                <Icon name="check" size={15} />
+              </button>
+            ) : null}
+            {canEmptyFolder ? (
+              <button type="button" className="icon-button row-action-danger" title={t('bulk.empty_folder')} onClick={onEmptyFolder}>
+                <Icon name="trash" size={15} />
+              </button>
+            ) : null}
             <button type="button" className="icon-button" title={t('actions.mark_read')} disabled={!hasSelection} onClick={() => onBulkAction('mark_read')}>
               <Icon name="inbox" size={15} />
             </button>

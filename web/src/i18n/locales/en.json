@@ -414,5 +414,10 @@
   "diagnostics.sync_idle": "idle",
   "diagnostics.errors_count": "Errors: {count}",
   "diagnostics.last_error": "Last error",
-  "diagnostics.protocol_state": "{protocol}: {state}, {ms} ms"
+  "diagnostics.protocol_state": "{protocol}: {state}, {ms} ms",
+  "bulk.mark_all_read": "Mark all as read",
+  "bulk.empty_folder": "Empty folder",
+  "confirm.empty_folder": "Permanently delete all messages in this folder?",
+  "bulk.all_read": "Marked as read: {count}",
+  "bulk.emptied": "Deleted messages: {count}"
 }

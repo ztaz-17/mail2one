@@ -119,6 +119,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
 	case errors.Is(err, core.ErrNotFound):
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
+	case errors.Is(err, core.ErrFolderBulkRestricted):
+		writeError(w, http.StatusBadRequest, "bulk.restricted", err.Error())
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
 	case errors.Is(err, themes.ErrNotFound):

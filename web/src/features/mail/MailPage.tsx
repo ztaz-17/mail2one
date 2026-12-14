@@ -404,6 +404,32 @@ export function MailPage() {
     }
   }
 
+  const markAllRead = async () => {
+    if (!selection || selection.kind !== 'folder') return
+    try {
+      const result = await api.bulkFolder(selection.id, 'mark_read')
+      showToast(t('bulk.all_read', { count: result.updated }))
+      await loadFolders()
+      await loadPage(selection, 0)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  const emptyFolder = async () => {
+    if (!selection || selection.kind !== 'folder') return
+    if (!window.confirm(t('confirm.empty_folder'))) return
+    try {
+      const result = await api.bulkFolder(selection.id, 'empty')
+      showToast(t('bulk.emptied', { count: result.updated }))
+      await loadFolders()
+      await loadPage(selection, 0)
+      await loadVirtual()
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
   const displayedMessages = searchResults ?? messages
   const searching = searchResults !== null
   const listTotal = searchResults
@@ -873,6 +899,10 @@ export function MailPage() {
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
           onQueryChange={setQuery}
           onRefresh={() => void startSync()}
+          folderBulk={selection?.kind === 'folder'}
+          canEmptyFolder={selection?.kind === 'folder' && ['trash', 'junk'].includes(folders.find((item) => item.id === selection.id)?.role ?? '')}
+          onMarkAllRead={() => void markAllRead()}
+          onEmptyFolder={() => void emptyFolder()}
           onCompose={() => { setComposerInitial(null); setComposeOpen(true) }}
           onSelect={setSelectedId}
           onToggleStar={(message) => void quickToggleStar(message)}

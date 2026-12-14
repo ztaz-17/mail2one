@@ -1,8 +1,11 @@
 <aside class="app-sidebar" aria-label="Почта">
   <div class="brand">
-    <span class="brand-badge" aria-hidden="true" data-icon="mail" data-icon-size="19"></span>
+    <span class="brand-badge" data-if="!hasBrandIcon" aria-hidden="true" data-icon="mail" data-icon-size="19"></span>
+    <span class="brand-badge brand-badge-image" data-if="hasBrandIcon" aria-hidden="true">
+      <img data-attr-src="brandIcon" alt="" />
+    </span>
     <span class="brand-text">
-      <span class="brand-title" data-i18n="app.title"></span>
+      <span class="brand-title" data-field="brandTitle"></span>
       <span class="brand-subtitle" data-field="firstEmail"></span>
     </span>
   </div>
@@ -136,19 +139,6 @@
           data-action-arg-field="mode"
           title=""
         ><span data-icon-field="icon" data-icon-size="15"></span></button>
-      </div>
-    </div>
-    <div class="segmented" role="group">
-      <div data-repeat="languages">
-        <button
-          type="button"
-          class="lang-button"
-          data-class-extra="is-active"
-          data-class-if="active"
-          data-action="setLocale"
-          data-action-arg-field="locale"
-          data-field="label"
-        ></button>
       </div>
     </div>
   </div>

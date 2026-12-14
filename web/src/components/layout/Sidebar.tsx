@@ -35,6 +35,8 @@ interface SidebarProps {
   activeLabelId: number | null
   activeVirtualId: string | null
   settingsOpen: boolean
+  brandTitle: string
+  brandIcon: string
   onSelectFolder: (folderId: number) => void
   onSelectLabel: (labelId: number) => void
   onSelectVirtual: (virtualId: string) => void
@@ -81,6 +83,8 @@ export function Sidebar({
   activeLabelId,
   activeVirtualId,
   settingsOpen,
+  brandTitle,
+  brandIcon,
   onSelectFolder,
   onSelectLabel,
   onSelectVirtual,
@@ -93,7 +97,7 @@ export function Sidebar({
 }: SidebarProps) {
   const appShell = useAppShell()
 
-  const { t, locale, setLocale } = useI18n()
+  const { t } = useI18n()
   const { mode, setMode, templates } = useTheme()
   const [expandedAccounts, setExpandedAccounts] = useState<ReadonlySet<number>>(new Set())
 
@@ -135,6 +139,9 @@ export function Sidebar({
 
   const sidebarData = {
     settingsActive: settingsOpen,
+    brandTitle,
+    brandIcon,
+    hasBrandIcon: Boolean(brandIcon),
     firstEmail: accounts[0]?.email ?? t('app.subtitle'),
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
@@ -155,11 +162,7 @@ export function Sidebar({
       mode: option.mode,
       icon: option.icon,
       active: mode === option.mode
-    })),
-    languages: [
-      { locale: 'en', label: 'EN', active: locale === 'en' },
-      { locale: 'ru', label: 'RU', active: locale === 'ru' }
-    ]
+    }))
   }
 
   const closeMobile = () => appShell.closeSidebar()
@@ -175,8 +178,7 @@ export function Sidebar({
     help: () => { closeMobile(); onOpenHelp() },
     collapse: () => appShell.openSidebar(),
     logout: () => onLogout(),
-    setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode),
-    setLocale: (_event: React.SyntheticEvent, arg: string) => setLocale(arg === 'en' ? 'en' : 'ru')
+    setMode: (_event: React.SyntheticEvent, arg: string) => setMode(arg as ThemeMode)
   }
 
   if (templates.sidebar) {
@@ -193,11 +195,17 @@ export function Sidebar({
   return (
     <aside className="app-sidebar" aria-label={t('nav.mailbox')}>
       <div className="brand">
-        <span className="brand-badge" aria-hidden="true">
-          <Icon name="mail" size={19} />
-        </span>
+        {brandIcon ? (
+          <span className="brand-badge brand-badge-image" aria-hidden="true">
+            <img src={brandIcon} alt="" />
+          </span>
+        ) : (
+          <span className="brand-badge" aria-hidden="true">
+            <Icon name="mail" size={19} />
+          </span>
+        )}
         <span className="brand-text">
-          <span className="brand-title">{t('app.title')}</span>
+          <span className="brand-title">{brandTitle || t('app.title')}</span>
           <span className="brand-subtitle">{accounts[0]?.email ?? t('app.subtitle')}</span>
         </span>
       </div>
@@ -358,26 +366,6 @@ export function Sidebar({
               <Icon name={option.icon} size={15} />
             </button>
           ))}
-        </div>
-        <div className="segmented" role="group" aria-label={t('language.label')}>
-          <button
-            type="button"
-            className={'lang-button' + (locale === 'en' ? ' is-active' : '')}
-            aria-pressed={locale === 'en'}
-            aria-label={t('lang.en')}
-            onClick={() => setLocale('en')}
-          >
-            EN
-          </button>
-          <button
-            type="button"
-            className={'lang-button' + (locale === 'ru' ? ' is-active' : '')}
-            aria-pressed={locale === 'ru'}
-            aria-label={t('lang.ru')}
-            onClick={() => setLocale('ru')}
-          >
-            RU
-          </button>
         </div>
       </div>
     </aside>

@@ -33,7 +33,7 @@ export function readIdleLockMinutes(): number {
   const raw = localStorage.getItem(IDLE_LOCK_KEY)
   if (raw === null) return 15
   const saved = Number(raw)
-  return Number.isFinite(saved) && saved > 0 ? saved : 15
+  return Number.isFinite(saved) && saved >= 0 ? saved : 15
 }
 
 export function saveIdleLockMinutes(minutes: number): void {
@@ -52,3 +52,15 @@ export function saveSidebarCollapsed(collapsed: boolean): void {
   localStorage.setItem(SIDEBAR_COLLAPSED_KEY, collapsed ? '1' : '0')
 }
 
+
+
+const SEND_SHORTCUT_KEY = 'mail2one.sendShortcut'
+export type SendShortcut = 'ctrl-enter' | 'enter'
+
+export function readSendShortcut(): SendShortcut {
+  return localStorage.getItem(SEND_SHORTCUT_KEY) === 'enter' ? 'enter' : 'ctrl-enter'
+}
+
+export function saveSendShortcut(value: SendShortcut): void {
+  localStorage.setItem(SEND_SHORTCUT_KEY, value === 'enter' ? 'enter' : 'ctrl-enter')
+}

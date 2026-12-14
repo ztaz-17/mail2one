@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { ApiError, api } from '../../lib/api'
 import type { Account, Contact, Draft, MailTemplate, Signature } from '../../lib/api'
-import { readSendDelay } from '../../lib/preferences'
+import { readSendDelay, readSendShortcut } from '../../lib/preferences'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
@@ -275,13 +275,39 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     }
   }
 
-  const send = async (event: React.FormEvent) => {
-    event.preventDefault()
+  const sendNow = async () => {
     if (busy) return
     const delay = readSendDelay()
     const at = new Date(Date.now() + delay * 1000)
     await schedule(at)
   }
+  const sendNowRef = useRef(sendNow)
+  sendNowRef.current = sendNow
+
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault()
+    await sendNowRef.current()
+  }
+
+  // Отправка с клавиатуры: Ctrl+Enter или Enter по настройке; Shift+Enter — перенос строки.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.isComposing) return
+      const target = event.target as HTMLElement | null
+      if (!target || target.tagName !== 'TEXTAREA' || !target.closest('.compose-pane')) return
+      const shortcut = readSendShortcut()
+      const modifier = event.ctrlKey || event.metaKey
+      if (shortcut === 'enter') {
+        if (event.shiftKey || modifier || event.altKey) return
+      } else if (!modifier || event.shiftKey || event.altKey) {
+        return
+      }
+      event.preventDefault()
+      void sendNowRef.current()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const sendAt = async () => {
     if (!sendLater) return

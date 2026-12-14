@@ -1,64 +1,114 @@
-<section class="dialog-section" data-section="appearance">
-  <h3 data-i18n="settings.appearance"></h3>
-  <p class="dialog-hint" data-i18n="settings.appearance_hint"></p>
-  <div class="settings-row">
-    <div class="settings-row-text">
-      <span class="settings-label" data-i18n="settings.page_size"></span>
-      <span class="settings-desc" data-i18n="settings.page_size_hint"></span>
+<section class="dialog-section settings-stack" data-section="appearance">
+  <div class="settings-card">
+    <h2 class="settings-card-title" data-i18n="brand.title"></h2>
+    <p class="settings-card-sub" data-i18n="brand.hint"></p>
+    <div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="brand.name"></span>
+        <span class="settings-desc" data-i18n="brand.name_hint"></span>
+      </div>
+      <div class="settings-row-control">
+        <input data-model="brandTitle" maxlength="40" placeholder="mail2one" aria-label="Название" />
+      </div>
     </div>
-    <div class="settings-row-control">
-      <select data-model="pageSize" aria-label="Писем на страницу">
-        <option data-repeat="pageSizes" data-attr-value="value" data-field="value"></option>
-      </select>
+    <div class="settings-row settings-row-last">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="brand.icon"></span>
+        <span class="settings-desc" data-i18n="brand.icon_hint"></span>
+      </div>
+      <div class="settings-row-control brand-control">
+        <span class="brand-preview" data-if="hasBrandIcon"><img data-attr-src="brandIcon" alt="" /></span>
+        <span class="brand-preview" data-if="!hasBrandIcon"><span data-icon="mail" data-icon-size="18"></span></span>
+        <label class="ghost-button">
+          <span data-i18n="brand.pick"></span>
+          <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden data-change-action="pickBrandIcon" />
+        </label>
+        <button type="button" class="ghost-button" data-if="hasBrandIcon" data-action="removeBrandIcon" data-i18n="brand.remove"></button>
+      </div>
     </div>
-  </div>
-  <div class="settings-row">
-    <div class="settings-row-text">
-      <span class="settings-label" data-i18n="settings.send_delay"></span>
-      <span class="settings-desc" data-i18n="settings.send_delay_hint"></span>
-    </div>
-    <div class="settings-row-control">
-      <select data-model="sendDelay" aria-label="Отправка писем">
-        <option value="0" data-i18n="settings.send_delay.now"></option>
-        <option value="30" data-i18n="settings.send_delay.30"></option>
-        <option value="60" data-i18n="settings.send_delay.60"></option>
-        <option value="120" data-i18n="settings.send_delay.120"></option>
-      </select>
-    </div>
-  </div>
-  <div class="settings-row">
-    <div class="settings-row-text">
-      <span class="settings-label" data-i18n="settings.idle_lock"></span>
-      <span class="settings-desc" data-i18n="settings.idle_lock_hint"></span>
-    </div>
-    <div class="settings-row-control">
-      <select data-model="idleLock" aria-label="Автоблокировка">
-        <option value="5" data-i18n="settings.idle_lock.5"></option>
-        <option value="15" data-i18n="settings.idle_lock.15"></option>
-        <option value="30" data-i18n="settings.idle_lock.30"></option>
-        <option value="60" data-i18n="settings.idle_lock.60"></option>
-      </select>
+    <div class="rule-inline">
+      <button type="button" class="primary-button" data-action="saveBranding" data-disabled-if="brandDisabled" data-field="brandSaveLabel"></button>
     </div>
   </div>
-  <div class="settings-row settings-hotkeys">
-    <div class="settings-row-text">
-      <span class="settings-label" data-i18n="settings.hotkeys"></span>
-      <span class="settings-desc" data-i18n="settings.hotkeys_hint"></span>
+
+  <div class="settings-card">
+    <h2 class="settings-card-title" data-i18n="settings.appearance"></h2>
+    <p class="settings-card-sub" data-i18n="settings.appearance_hint"></p>
+
+    <div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="settings.page_size"></span>
+        <span class="settings-desc" data-i18n="settings.page_size_hint"></span>
+      </div>
+      <div class="settings-row-control">
+        <div class="settings-segmented" role="group" aria-label="Писем на страницу">
+          <div data-repeat="pageSizeOptions">
+            <button type="button" data-class-extra="is-active" data-class-if="active" data-action="changePageSize" data-action-arg-field="value" data-field="label"></button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="settings-row-control">
-      <span class="settings-value">j / k, u, s, Del, Esc, /</span>
+
+    <div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="settings.send_delay"></span>
+        <span class="settings-desc" data-i18n="settings.send_delay_hint"></span>
+      </div>
+      <div class="settings-row-control duration-control">
+        <select data-model="sendMode" aria-label="Отправка писем">
+          <option data-repeat="sendModes" data-attr-value="value" data-field="label"></option>
+        </select>
+        <div class="duration-fields" data-if="sendDelayed">
+          <input type="number" min="1" data-model="sendAmount" aria-label="Сколько" />
+          <select data-model="sendUnit" aria-label="Единица">
+            <option data-repeat="sendUnits" data-attr-value="value" data-field="label"></option>
+          </select>
+        </div>
+      </div>
     </div>
-  </div>
-  <div class="settings-row">
-    <div class="settings-row-text">
-      <span class="settings-label" data-i18n="settings.language"></span>
-      <span class="settings-desc" data-i18n="settings.language_hint"></span>
+
+    <div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="settings.send_shortcut"></span>
+        <span class="settings-desc" data-i18n="settings.send_shortcut_hint"></span>
+      </div>
+      <div class="settings-row-control">
+        <div class="settings-segmented" role="group" aria-label="Отправка с клавиатуры">
+          <div data-repeat="shortcutOptions">
+            <button type="button" data-class-extra="is-active" data-class-if="active" data-action="setSendShortcut" data-action-arg-field="value" data-field="label"></button>
+          </div>
+        </div>
+      </div>
     </div>
-    <div class="settings-row-control">
-      <select data-model="language" aria-label="Язык">
-        <option value="ru">Русский</option>
-        <option value="en">English</option>
-      </select>
+
+    <div class="settings-row">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="settings.idle_lock"></span>
+        <span class="settings-desc" data-i18n="settings.idle_lock_hint"></span>
+      </div>
+      <div class="settings-row-control duration-control">
+        <select data-model="idleMode" aria-label="Автоблокировка">
+          <option data-repeat="idleModes" data-attr-value="value" data-field="label"></option>
+        </select>
+        <div class="duration-fields" data-if="idleDelayed">
+          <input type="number" min="1" data-model="idleAmount" aria-label="Сколько" />
+          <select data-model="idleUnit" aria-label="Единица">
+            <option data-repeat="idleUnits" data-attr-value="value" data-field="label"></option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="settings-row settings-row-last">
+      <div class="settings-row-text">
+        <span class="settings-label" data-i18n="settings.language"></span>
+        <span class="settings-desc" data-i18n="settings.language_hint"></span>
+      </div>
+      <div class="settings-row-control">
+        <select data-model="language" aria-label="Язык">
+          <option data-repeat="languages" data-attr-value="value" data-field="label"></option>
+        </select>
+      </div>
     </div>
   </div>
 </section>

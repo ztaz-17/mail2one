@@ -6,9 +6,11 @@ import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
-import type { Account, AccountCheck, AutoresponderConfig, DiagnosticsView, Folder, Label, MailTemplate, Reminder, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
+import type { Account, AccountCheck, AutoresponderConfig, Branding, DiagnosticsView, Folder, Label, MailTemplate, Reminder, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
-import { readIdleLockMinutes, readPageSize, readSendDelay, saveIdleLockMinutes, savePageSize, saveSendDelay } from '../../lib/preferences'
+import { brandIconFromFile } from '../../lib/brandIcon'
+import { readIdleLockMinutes, readPageSize, readSendDelay, readSendShortcut, saveIdleLockMinutes, savePageSize, saveSendDelay, saveSendShortcut } from '../../lib/preferences'
+import type { SendShortcut } from '../../lib/preferences'
 
 
 interface SettingsDialogProps {
@@ -21,7 +23,24 @@ interface SettingsDialogProps {
   onLabelsChanged: () => void
   onVirtualChanged: () => void
   onAccountsChanged: () => void
+  onBrandingChanged: (brand: Branding) => void
   onPageSizeChanged: (size: number) => void
+}
+
+type DelayUnit = 'sec' | 'min' | 'hour'
+type IdleUnit = 'min' | 'hour'
+
+function decomposeDelay(seconds: number): { mode: 'now' | 'delay'; amount: string; unit: DelayUnit } {
+  if (!Number.isFinite(seconds) || seconds <= 0) return { mode: 'now', amount: '30', unit: 'sec' }
+  if (seconds % 3600 === 0) return { mode: 'delay', amount: String(seconds / 3600), unit: 'hour' }
+  if (seconds % 60 === 0) return { mode: 'delay', amount: String(seconds / 60), unit: 'min' }
+  return { mode: 'delay', amount: String(seconds), unit: 'sec' }
+}
+
+function decomposeIdle(minutes: number): { mode: 'off' | 'delay'; amount: string; unit: IdleUnit } {
+  if (!Number.isFinite(minutes) || minutes <= 0) return { mode: 'off', amount: '15', unit: 'min' }
+  if (minutes % 60 === 0) return { mode: 'delay', amount: String(minutes / 60), unit: 'hour' }
+  return { mode: 'delay', amount: String(minutes), unit: 'min' }
 }
 
 const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
@@ -52,6 +71,7 @@ export function SettingsDialog({
   onLabelsChanged,
   onVirtualChanged,
   onAccountsChanged,
+  onBrandingChanged,
   onPageSizeChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
@@ -100,8 +120,17 @@ export function SettingsDialog({
   const [themeError, setThemeError] = useState('')
   const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
-  const [sendDelay, setSendDelay] = useState(readSendDelay)
-  const [idleLock, setIdleLock] = useState(readIdleLockMinutes)
+  const [sendMode, setSendMode] = useState<'now' | 'delay'>(() => decomposeDelay(readSendDelay()).mode)
+  const [sendAmount, setSendAmount] = useState(() => decomposeDelay(readSendDelay()).amount)
+  const [sendUnit, setSendUnit] = useState<DelayUnit>(() => decomposeDelay(readSendDelay()).unit)
+  const [idleMode, setIdleMode] = useState<'off' | 'delay'>(() => decomposeIdle(readIdleLockMinutes()).mode)
+  const [idleAmount, setIdleAmount] = useState(() => decomposeIdle(readIdleLockMinutes()).amount)
+  const [idleUnit, setIdleUnit] = useState<IdleUnit>(() => decomposeIdle(readIdleLockMinutes()).unit)
+  const [sendShortcut, setSendShortcutState] = useState<SendShortcut>(readSendShortcut)
+  const [brandTitle, setBrandTitle] = useState('mail2one')
+  const [brandIcon, setBrandIcon] = useState('')
+  const [savedBrand, setSavedBrand] = useState<Branding>({ title: 'mail2one', icon: '' })
+  const [brandBusy, setBrandBusy] = useState(false)
   const [showAddAccount, setShowAddAccount] = useState(false)
   const [accountBusy, setAccountBusy] = useState(false)
   const [detectBusy, setDetectBusy] = useState(false)
@@ -230,6 +259,121 @@ export function SettingsDialog({
       setReminders((current) => current.map((item) => (item.id === id ? { ...item, reminded: true } : item)))
     } catch {
       onMessage(t('common.error'))
+    }
+  }
+
+  const sendDelaySeconds = (amount: string, unit: DelayUnit): number => {
+    const value = Number(amount)
+    if (!Number.isFinite(value) || value < 1) return 0
+    const factor = unit === 'hour' ? 3600 : unit === 'min' ? 60 : 1
+    return Math.min(86400, Math.max(1, Math.round(value * factor)))
+  }
+
+  const applySendDelay = (amount: string, unit: DelayUnit) => {
+    const seconds = sendDelaySeconds(amount, unit)
+    if (seconds <= 0) return
+    saveSendDelay(seconds)
+  }
+
+  const changeSendMode = (value: string) => {
+    if (value === 'now') {
+      setSendMode('now')
+      saveSendDelay(0)
+      return
+    }
+    setSendMode('delay')
+    if (sendDelaySeconds(sendAmount, sendUnit) <= 0) {
+      setSendAmount('30')
+      setSendUnit('sec')
+      saveSendDelay(30)
+    } else {
+      applySendDelay(sendAmount, sendUnit)
+    }
+  }
+
+  const changeSendAmount = (value: string) => {
+    setSendAmount(value)
+    applySendDelay(value, sendUnit)
+  }
+
+  const changeSendUnit = (value: string) => {
+    const unit = (value === 'hour' ? 'hour' : value === 'min' ? 'min' : 'sec') as DelayUnit
+    setSendUnit(unit)
+    applySendDelay(sendAmount, unit)
+  }
+
+  const idleLockMinutes = (amount: string, unit: IdleUnit): number => {
+    const value = Number(amount)
+    if (!Number.isFinite(value) || value < 1) return 0
+    return Math.min(10080, Math.max(1, Math.round(value * (unit === 'hour' ? 60 : 1))))
+  }
+
+  const applyIdleLock = (amount: string, unit: IdleUnit) => {
+    const minutes = idleLockMinutes(amount, unit)
+    if (minutes <= 0) return
+    saveIdleLockMinutes(minutes)
+  }
+
+  const changeIdleMode = (value: string) => {
+    if (value === 'off') {
+      setIdleMode('off')
+      saveIdleLockMinutes(0)
+      return
+    }
+    setIdleMode('delay')
+    if (idleLockMinutes(idleAmount, idleUnit) <= 0) {
+      setIdleAmount('15')
+      setIdleUnit('min')
+      saveIdleLockMinutes(15)
+    } else {
+      applyIdleLock(idleAmount, idleUnit)
+    }
+  }
+
+  const changeIdleAmount = (value: string) => {
+    setIdleAmount(value)
+    applyIdleLock(value, idleUnit)
+  }
+
+  const changeIdleUnit = (value: string) => {
+    const unit: IdleUnit = value === 'hour' ? 'hour' : 'min'
+    setIdleUnit(unit)
+    applyIdleLock(idleAmount, unit)
+  }
+
+  const changeSendShortcut = (value: string) => {
+    const shortcut: SendShortcut = value === 'enter' ? 'enter' : 'ctrl-enter'
+    setSendShortcutState(shortcut)
+    saveSendShortcut(shortcut)
+  }
+
+  const pickBrandIcon = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const input = event.target
+    const file = input.files?.[0] ?? null
+    input.value = ''
+    if (!file) return
+    try {
+      setBrandIcon(await brandIconFromFile(file))
+    } catch (err) {
+      const message = err instanceof Error && err.message === 'icon-size' ? t('brand.icon_size') : t('brand.icon_type')
+      onMessage(message)
+    }
+  }
+
+  const saveBranding = async () => {
+    if (brandBusy) return
+    setBrandBusy(true)
+    try {
+      const saved = await api.saveBranding({ title: brandTitle.trim() || 'mail2one', icon: brandIcon })
+      setSavedBrand(saved)
+      setBrandTitle(saved.title)
+      setBrandIcon(saved.icon)
+      onBrandingChanged(saved)
+      onMessage(t('brand.saved'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setBrandBusy(false)
     }
   }
 
@@ -541,6 +685,15 @@ export function SettingsDialog({
       })
       .catch(() => undefined)
     api
+      .branding()
+      .then((brand) => {
+        if (!alive) return
+        setBrandTitle(brand.title)
+        setBrandIcon(brand.icon)
+        setSavedBrand(brand)
+      })
+      .catch(() => undefined)
+    api
       .diagnostics()
       .then((view) => {
         if (alive) setDiag(view)
@@ -656,78 +809,174 @@ export function SettingsDialog({
     <ThemeTemplate
       html={templates['settings-appearance']}
       t={t}
-      data={{ pageSizes: [25, 50, 100, 200] }}
+      data={{
+        pageSizeOptions: [25, 50, 100, 200].map((value) => ({
+          value: String(value), label: String(value), active: pageSize === value
+        })),
+        shortcutOptions: [
+          { value: 'ctrl-enter', label: 'Ctrl+Enter', active: sendShortcut === 'ctrl-enter' },
+          { value: 'enter', label: 'Enter', active: sendShortcut === 'enter' }
+        ],
+        languages: [
+          { value: 'ru', label: 'Русский' },
+          { value: 'en', label: 'English' }
+        ],
+        sendModes: [
+          { value: 'now', label: t('settings.send_delay.now') },
+          { value: 'delay', label: t('settings.send_delay.custom') }
+        ],
+        sendUnits: [
+          { value: 'sec', label: t('settings.unit.sec') },
+          { value: 'min', label: t('settings.unit.min') },
+          { value: 'hour', label: t('settings.unit.hour') }
+        ],
+        idleModes: [
+          { value: 'off', label: t('settings.idle_lock.off') },
+          { value: 'delay', label: t('settings.idle_lock.custom') }
+        ],
+        idleUnits: [
+          { value: 'min', label: t('settings.unit.min') },
+          { value: 'hour', label: t('settings.unit.hour') }
+        ],
+        sendDelayed: sendMode === 'delay',
+        idleDelayed: idleMode === 'delay',
+        brandTitle,
+        brandIcon,
+        hasBrandIcon: Boolean(brandIcon),
+        brandDisabled: brandBusy || (brandTitle.trim() === savedBrand.title && brandIcon === savedBrand.icon),
+        brandSaveLabel: brandBusy ? t('common.loading') : t('brand.save')
+      }}
       models={{
-        sendDelay: { value: String(sendDelay), onChange: (value: string) => { const next = Number(value); setSendDelay(next); saveSendDelay(next) } },
-        idleLock: { value: String(idleLock), onChange: (value: string) => { const next = Number(value); setIdleLock(next); saveIdleLockMinutes(next) } },
-        pageSize: { value: String(pageSize), onChange: (value: string) => changePageSize(Number(value)) },
+        sendMode: { value: sendMode, onChange: changeSendMode },
+        sendAmount: { value: sendAmount, onChange: changeSendAmount },
+        sendUnit: { value: sendUnit, onChange: changeSendUnit },
+        idleMode: { value: idleMode, onChange: changeIdleMode },
+        idleAmount: { value: idleAmount, onChange: changeIdleAmount },
+        idleUnit: { value: idleUnit, onChange: changeIdleUnit },
+        brandTitle: { value: brandTitle, onChange: setBrandTitle },
         language: { value: locale, onChange: (value: string) => setLocale(value === 'en' ? 'en' : 'ru') }
+      }}
+      actions={{
+        changePageSize: (_event, value) => changePageSize(Number(value)),
+        setSendShortcut: (_event, value) => changeSendShortcut(value),
+        saveBranding: () => void saveBranding(),
+        pickBrandIcon: (event) => void pickBrandIcon(event as React.ChangeEvent<HTMLInputElement>),
+        removeBrandIcon: () => setBrandIcon('')
       }}
     />
   ) : (
-        <section className="dialog-section" data-section="appearance">
-          <h3>{t('settings.appearance')}</h3>
-          <div className="settings-row">
-            <span className="settings-label">{t('settings.send_delay')}</span>
-            <select
-              value={sendDelay}
-              aria-label={t('settings.send_delay')}
-              onChange={(event) => {
-                const value = Number(event.target.value)
-                setSendDelay(value)
-                saveSendDelay(value)
-              }}
-            >
-              <option value={0}>{t('settings.send_delay.now')}</option>
-              <option value={30}>{t('settings.send_delay.30')}</option>
-              <option value={60}>{t('settings.send_delay.60')}</option>
-              <option value={120}>{t('settings.send_delay.120')}</option>
-            </select>
+    <div className="settings-stack">
+      <div className="settings-card">
+        <h2 className="settings-card-title">{t('brand.title')}</h2>
+        <p className="settings-card-sub">{t('brand.hint')}</p>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('brand.name')}</span>
+            <span className="settings-desc">{t('brand.name_hint')}</span>
           </div>
-          <div className="settings-row">
-            <span className="settings-label">{t('settings.idle_lock')}</span>
-            <select
-              value={idleLock}
-              aria-label={t('settings.idle_lock')}
-              onChange={(event) => {
-                const next = Number(event.target.value)
-                setIdleLock(next)
-                saveIdleLockMinutes(next)
-              }}
-            >
-              {[5, 15, 30, 60].map((minutes) => (
-                <option key={minutes} value={minutes}>{t('settings.idle_lock.' + minutes)}</option>
-              ))}
-            </select>
+          <div className="settings-row-control">
+            <input value={brandTitle} maxLength={40} placeholder="mail2one" onChange={(event) => setBrandTitle(event.target.value)} aria-label={t('brand.name')} />
           </div>
-          <div className="settings-row">
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('brand.icon')}</span>
+            <span className="settings-desc">{t('brand.icon_hint')}</span>
+          </div>
+          <div className="settings-row-control">
+            {brandIcon ? <span className="brand-preview"><img src={brandIcon} alt="" /></span> : <span className="brand-preview"><Icon name="mail" size={18} /></span>}
+            <label className="ghost-button">
+              {t('brand.pick')}
+              <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(event) => { void pickBrandIcon(event) }} />
+            </label>
+            {brandIcon ? <button type="button" className="ghost-button" onClick={() => setBrandIcon('')}>{t('brand.remove')}</button> : null}
+          </div>
+        </div>
+        <div className="rule-inline">
+          <button type="button" className="primary-button" disabled={brandBusy || (brandTitle.trim() === savedBrand.title && brandIcon === savedBrand.icon)} onClick={() => void saveBranding()}>{brandBusy ? t('common.loading') : t('brand.save')}</button>
+        </div>
+      </div>
+      <div className="settings-card">
+        <h2 className="settings-card-title">{t('settings.appearance')}</h2>
+        <p className="settings-card-sub">{t('settings.appearance_hint')}</p>
+        <div className="settings-row">
+          <div className="settings-row-text">
             <span className="settings-label">{t('settings.page_size')}</span>
-            <select
-              value={pageSize}
-              aria-label={t('settings.page_size')}
-              onChange={(event) => changePageSize(Number(event.target.value))}
-            >
-              {[25, 50, 100, 200].map((size) => (
-                <option key={size} value={size}>{size}</option>
-              ))}
+            <span className="settings-desc">{t('settings.page_size_hint')}</span>
+          </div>
+          <div className="settings-row-control settings-segmented">
+            {[25, 50, 100, 200].map((value) => (
+              <button key={value} type="button" className={pageSize === value ? 'is-active' : ''} onClick={() => changePageSize(value)}>{value}</button>
+            ))}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('settings.send_delay')}</span>
+            <span className="settings-desc">{t('settings.send_delay_hint')}</span>
+          </div>
+          <div className="settings-row-control duration-control">
+            <select value={sendMode} onChange={(event) => changeSendMode(event.target.value)} aria-label={t('settings.send_delay')}>
+              <option value="now">{t('settings.send_delay.now')}</option>
+              <option value="delay">{t('settings.send_delay.custom')}</option>
             </select>
+            {sendMode === 'delay' ? (
+              <>
+                <input type="number" min={1} value={sendAmount} onChange={(event) => changeSendAmount(event.target.value)} aria-label={t('settings.amount')} />
+                <select value={sendUnit} onChange={(event) => changeSendUnit(event.target.value)} aria-label={t('settings.unit')}>
+                  <option value="sec">{t('settings.unit.sec')}</option>
+                  <option value="min">{t('settings.unit.min')}</option>
+                  <option value="hour">{t('settings.unit.hour')}</option>
+                </select>
+              </>
+            ) : null}
           </div>
-          <div className="settings-row settings-hotkeys">
-            <span className="settings-label">{t('settings.hotkeys')}</span>
-            <span className="settings-value">j / k, u, s, Del, Esc, /</span>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('settings.send_shortcut')}</span>
+            <span className="settings-desc">{t('settings.send_shortcut_hint')}</span>
           </div>
-          <div className="settings-row">
+          <div className="settings-row-control settings-segmented">
+            <button type="button" className={sendShortcut === 'ctrl-enter' ? 'is-active' : ''} onClick={() => changeSendShortcut('ctrl-enter')}>Ctrl+Enter</button>
+            <button type="button" className={sendShortcut === 'enter' ? 'is-active' : ''} onClick={() => changeSendShortcut('enter')}>Enter</button>
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('settings.idle_lock')}</span>
+            <span className="settings-desc">{t('settings.idle_lock_hint')}</span>
+          </div>
+          <div className="settings-row-control duration-control">
+            <select value={idleMode} onChange={(event) => changeIdleMode(event.target.value)} aria-label={t('settings.idle_lock')}>
+              <option value="off">{t('settings.idle_lock.off')}</option>
+              <option value="delay">{t('settings.idle_lock.custom')}</option>
+            </select>
+            {idleMode === 'delay' ? (
+              <>
+                <input type="number" min={1} value={idleAmount} onChange={(event) => changeIdleAmount(event.target.value)} aria-label={t('settings.amount')} />
+                <select value={idleUnit} onChange={(event) => changeIdleUnit(event.target.value)} aria-label={t('settings.unit')}>
+                  <option value="min">{t('settings.unit.min')}</option>
+                  <option value="hour">{t('settings.unit.hour')}</option>
+                </select>
+              </>
+            ) : null}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
             <span className="settings-label">{t('settings.language')}</span>
-            <select
-              value={locale}
-              aria-label={t('settings.language')}
-              onChange={(event) => setLocale(event.target.value === 'en' ? 'en' : 'ru')}
-            >
+            <span className="settings-desc">{t('settings.language_hint')}</span>
+          </div>
+          <div className="settings-row-control">
+            <select value={locale} onChange={(event) => setLocale(event.target.value === 'en' ? 'en' : 'ru')} aria-label={t('settings.language')}>
               <option value="ru">Русский</option>
               <option value="en">English</option>
             </select>
           </div>
-        </section>
+        </div>
+      </div>
+    </div>
   )
 
   const passwordSection = templates['settings-password'] ? (

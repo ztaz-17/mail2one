@@ -186,6 +186,11 @@ export interface AutoresponderConfig {
   since: number
 }
 
+export interface Branding {
+  title: string
+  icon: string
+}
+
 export interface DetectedServer {
   host: string
   port: number
@@ -328,6 +333,9 @@ export interface JournalEntry {
 }
 
 export const api = {
+  branding: () => request<Branding>('/branding'),
+  saveBranding: (payload: Branding) =>
+    request<Branding>('/branding', { method: 'PUT', body: JSON.stringify(payload) }),
   session: () => request<SessionInfo>('/session'),
   login: (password: string) =>
     request<{ authenticated: boolean; csrf: string }>('/login', {

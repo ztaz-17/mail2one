@@ -73,8 +73,13 @@ export function MailPage() {
   const [journalOpen, setJournalOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [toast, setToast] = useState('')
+  const [branding, setBranding] = useState({ title: 'mail2one', icon: '' })
 
   const showToast = useCallback((message: string) => setToast(message), [])
+
+  useEffect(() => {
+    document.title = branding.title || 'mail2one'
+  }, [branding.title])
 
   const loadFolders = useCallback(async () => {
     const [folderRes, accountRes] = await Promise.all([api.folders(), api.accounts()])
@@ -127,6 +132,10 @@ export function MailPage() {
 
   useEffect(() => {
     let alive = true
+    api
+      .branding()
+      .then((brand) => setBranding(brand))
+      .catch(() => undefined)
     Promise.all([loadFolders(), loadLabels(), loadVirtual(), loadDrafts()])
       .then(([, , virtuals]) => {
         setSelection((previous) => {
@@ -950,6 +959,8 @@ export function MailPage() {
           activeFolderId={selection?.kind === 'folder' ? selection.id : null}
           activeLabelId={selection?.kind === 'label' ? selection.id : null}
           activeVirtualId={selection?.kind === 'virtual' ? selection.id : null}
+          brandTitle={branding.title}
+          brandIcon={branding.icon}
           settingsOpen={settingsOpen}
           onSelectFolder={(id) => {
             setSettingsOpen(false)
@@ -989,6 +1000,7 @@ export function MailPage() {
           onLabelsChanged={() => void loadLabels()}
           onVirtualChanged={() => void loadVirtual()}
           onAccountsChanged={() => void loadFolders()}
+          onBrandingChanged={(brand) => setBranding(brand)}
           onPageSizeChanged={(size) => {
             setPageSize(size)
             if (selection) void loadPage(selection, 0)

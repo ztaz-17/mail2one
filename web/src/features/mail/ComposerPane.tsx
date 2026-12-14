@@ -114,8 +114,9 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     setBusy(true)
     setError('')
     try {
-      if (dirtyRef.current || !draftID) await saveNow()
-      const id = draftID || stateRef.current.draftID
+      let id = draftID
+      if (dirtyRef.current || !id) id = await saveNow()
+      if (!id) id = stateRef.current.draftID
       if (!id) throw new Error('draft')
       const draft = await api.sendDraft(id, Math.floor(at.getTime() / 1000))
       onScheduled(draft)

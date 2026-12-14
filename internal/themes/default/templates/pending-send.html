@@ -1,0 +1,16 @@
+<div class="dialog-backdrop" role="presentation" data-action="backdrop">
+  <div class="dialog timer-dialog">
+    <header class="dialog-head">
+      <h2 data-field="title"></h2>
+      <button type="button" class="icon-button" data-action="close" aria-label="Закрыть">
+        <span data-icon="x" data-icon-size="18"></span>
+      </button>
+    </header>
+    <p class="dialog-hint" data-field="hint"></p>
+    <div class="timer-value" data-field="timerText"></div>
+    <footer class="dialog-foot">
+      <button type="button" class="ghost-button" data-action="close" data-i18n="actions.close"></button>
+      <button type="button" class="primary-button danger-button" data-action="cancelSend" data-disabled-if="cancelling" data-field="cancelLabel"></button>
+    </footer>
+  </div>
+</div>

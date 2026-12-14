@@ -1,0 +1,63 @@
+<section class="dialog-section" data-section="accounts">
+  <h3 data-i18n="settings.account"></h3>
+  <p class="dialog-hint" data-if="accountsEmpty" data-i18n="account.no_mailboxes"></p>
+  <ul class="label-settings-list">
+    <div data-repeat="accounts">
+      <li class="label-settings-row account-row" data-class-extra="is-disabled" data-class-if="disabled">
+        <input type="checkbox" data-checked-field="enabled" data-change-action="toggleEnabled" data-action-arg-field="id" aria-label="Ящик включён" />
+        <span class="account-dot" data-style-background-field="color" aria-hidden="true"></span>
+        <span class="label-settings-name" data-field="email"></span>
+        <input class="account-name-input" data-default-value-field="name" data-blur-action="renameAccount" data-action-arg-field="id" aria-label="Название" />
+        <select data-value-field="color" data-change-action="changeColor" data-action-arg-field="id" aria-label="Цвет">
+          <option data-repeat="colors" data-attr-value="optValue" data-field="label"></option>
+        </select>
+        <button type="button" class="icon-button" data-action="openFolders" data-action-arg-field="id" title="Папки">
+          <span data-icon="folder" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="testAccount" data-action-arg-field="id" title="Проверить связь">
+          <span data-icon="check" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="syncAccount" data-action-arg-field="id" title="Синхронизировать ящик">
+          <span data-icon="refresh" data-icon-size="15"></span>
+        </button>
+        <button type="button" class="icon-button" data-action="deleteAccount" data-action-arg-field="id" title="Отключить">
+          <span data-icon="trash" data-icon-size="15"></span>
+        </button>
+      </li>
+    </div>
+  </ul>
+  <form class="account-form" data-if="showAddAccount" data-action="addAccount">
+    <input data-model="accountEmail" placeholder="Адрес" required />
+    <input data-model="accountName" placeholder="Название" />
+    <input type="password" data-model="accountPassword" placeholder="Пароль" required />
+    <div class="account-form-row">
+      <span class="settings-label" data-i18n="account.color"></span>
+      <select data-model="accountColor" aria-label="Цвет">
+        <option data-repeat="colors" data-attr-value="optValue" data-field="label"></option>
+      </select>
+    </div>
+    <div class="account-form-row">
+      <span class="settings-label" data-i18n="account.imap"></span>
+      <input data-model="imapHost" placeholder="Сервер" required />
+      <input data-model="imapPort" placeholder="Порт" />
+      <select data-model="imapSecurity">
+        <option value="ssl">SSL</option>
+        <option value="starttls">STARTTLS</option>
+      </select>
+    </div>
+    <div class="account-form-row">
+      <span class="settings-label" data-i18n="account.smtp"></span>
+      <input data-model="smtpHost" placeholder="Сервер" required />
+      <input data-model="smtpPort" placeholder="Порт" />
+      <select data-model="smtpSecurity">
+        <option value="ssl">SSL</option>
+        <option value="starttls">STARTTLS</option>
+      </select>
+    </div>
+    <div class="rule-inline">
+      <button type="button" class="ghost-button" data-action="cancelAdd" data-i18n="actions.cancel"></button>
+      <button type="submit" class="primary-button" data-disabled-if="accountBusy" data-field="addLabel"></button>
+    </div>
+  </form>
+  <button type="button" class="ghost-button" data-if="!showAddAccount" data-action="showAdd" data-i18n="account.add"></button>
+</section>

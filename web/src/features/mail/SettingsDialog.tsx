@@ -780,11 +780,72 @@ export function SettingsDialog({
         </section>
   )
 
-  const sectionsContent = (
-    <>
-{appearanceSection}
+  const themeInstallSlot = (
+    <label className="ghost-button theme-install-button">
+      <Icon name="folder" size={15} />
+      {themeBusy ? t('common.loading') : t('theme.install')}
+      <input
+        type="file"
+        accept=".zip,application/zip"
+        hidden
+        onChange={(event) => {
+          const file = event.target.files?.[0] ?? null
+          event.target.value = ''
+          if (!file) return
+          setThemeBusy(true)
+          setThemeError('')
+          install(file)
+            .then(() => onMessage(t('theme.installed')))
+            .catch(() => setThemeError(t('theme.install_error')))
+            .finally(() => setThemeBusy(false))
+        }}
+      />
+    </label>
+  )
 
-
+  const themeSection = templates['settings-theme'] ? (
+    <ThemeTemplate
+      html={templates['settings-theme']}
+      t={t}
+      data={{
+        themes: themes.map((item) => ({
+          id: item.id,
+          name: item.name,
+          meta: 'v' + item.version + (item.author ? ' · ' + item.author : ''),
+          description: item.description ?? '',
+          active: item.active,
+          canDelete: item.id !== 'default',
+          downloadURL: api.themeDownloadURL(item.id)
+        })),
+        themeError,
+        hasOptions: Boolean(manifest?.options && Object.keys(manifest.options).length > 0),
+        optionRows: Object.entries(manifest?.options ?? {}).map(([key, option]) => ({
+          key,
+          title: option.title || key,
+          isSelect: option.type === 'select',
+          isBoolean: option.type === 'boolean',
+          currentValue: String(options[key] ?? option.default),
+          checked: Boolean(options[key]),
+          values: (option.values ?? []).map((variant) => ({ optValue: variant.value, label: variant.label }))
+        }))
+      }}
+      actions={{
+        activateTheme: (_event, id) => void activate(id),
+        deleteTheme: (_event, id) => {
+          const item = themes.find((entry) => entry.id === id)
+          if (!item) return
+          if (!window.confirm(t('theme.delete_confirm') + ' ' + item.name + '?')) return
+          api.deleteTheme(item.id)
+            .then(() => refresh())
+            .then(() => onMessage(t('theme.deleted')))
+            .catch(() => onMessage(t('common.error')))
+        },
+        changeOption: (_event, key) => void setOption(key, (_event.target as HTMLSelectElement).value),
+        toggleOption: (_event, key) => void setOption(key, (_event.target as HTMLInputElement).checked)
+      }}
+      slots={{ install: themeInstallSlot }}
+    />
+  ) : (
         <section className="dialog-section" data-section="theme">
           <h3>{t('theme.section')}</h3>
           <p className="dialog-hint">{t('theme.hint')}</p>
@@ -880,9 +941,85 @@ export function SettingsDialog({
             </div>
           ) : null}
         </section>
+  )
 
-{passwordSection}
-
+  const accountsSection = templates['settings-accounts'] ? (
+    <ThemeTemplate
+      html={templates['settings-accounts']}
+      t={t}
+      data={{
+        accountsEmpty: accounts.length === 0,
+        colors: ACCOUNT_COLORS.map((color) => ({ optValue: color, label: t('color.' + ACCOUNT_COLOR_KEYS[color]) })),
+        accounts: accounts.map((account) => ({
+          id: account.id,
+          email: account.email,
+          name: account.name,
+          color: account.color || ACCOUNT_COLORS[0],
+          enabled: account.enabled,
+          disabled: !account.enabled
+        })),
+        showAddAccount,
+        accountBusy,
+        addLabel: accountBusy ? t('common.loading') : t('account.add'),
+        accountEmail,
+        accountName,
+        accountPassword,
+        accountColor,
+        imapHost,
+        imapPort,
+        imapSecurity,
+        smtpHost,
+        smtpPort,
+        smtpSecurity
+      }}
+      models={{
+        accountEmail: { value: accountEmail, onChange: setAccountEmail },
+        accountName: { value: accountName, onChange: setAccountName },
+        accountPassword: { value: accountPassword, onChange: setAccountPassword },
+        accountColor: { value: accountColor, onChange: setAccountColor },
+        imapHost: { value: imapHost, onChange: setImapHost },
+        imapPort: { value: imapPort, onChange: setImapPort },
+        imapSecurity: { value: imapSecurity, onChange: setImapSecurity },
+        smtpHost: { value: smtpHost, onChange: setSmtpHost },
+        smtpPort: { value: smtpPort, onChange: setSmtpPort },
+        smtpSecurity: { value: smtpSecurity, onChange: setSmtpSecurity }
+      }}
+      actions={{
+        toggleEnabled: (event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void toggleAccountEnabled(account, (event.target as HTMLInputElement).checked)
+        },
+        renameAccount: (event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          const value = (event.target as HTMLInputElement).value.trim()
+          if (account && value !== account.name) void changeAccountName(account, value)
+        },
+        changeColor: (event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void changeAccountColor(account, (event.target as HTMLSelectElement).value)
+        },
+        openFolders: (_event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) setFoldersAccount(account)
+        },
+        testAccount: (_event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void testAccount(account)
+        },
+        syncAccount: (_event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void syncAccount(account)
+        },
+        deleteAccount: (_event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void deleteAccount(account)
+        },
+        addAccount: (event) => void addAccount(event as React.FormEvent),
+        cancelAdd: () => setShowAddAccount(false),
+        showAdd: () => setShowAddAccount(true)
+      }}
+    />
+  ) : (
         <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
@@ -1004,6 +1141,18 @@ export function SettingsDialog({
             </button>
           )}
         </section>
+  )
+
+  const sectionsContent = (
+    <>
+{appearanceSection}
+
+
+{themeSection}
+
+{passwordSection}
+
+{accountsSection}
 
 {labelsSection}
 

@@ -1,0 +1,35 @@
+<section class="dialog-section" data-section="theme">
+  <h3 data-i18n="theme.section"></h3>
+  <p class="dialog-hint" data-i18n="theme.hint"></p>
+  <ul class="theme-list">
+    <div data-repeat="themes">
+      <li class="theme-row" data-class-extra="is-active" data-class-if="active">
+        <span class="theme-row-main">
+          <span class="theme-row-name" data-field="name"></span>
+          <span class="theme-row-meta" data-field="meta"></span>
+          <span class="theme-row-desc" data-if="description" data-field="description"></span>
+        </span>
+        <span class="theme-badge" data-if="active" data-i18n="theme.active"></span>
+        <button type="button" class="ghost-button" data-if="!active" data-action="activateTheme" data-action-arg-field="id" data-i18n="theme.activate"></button>
+        <a class="ghost-button" data-href="downloadURL" data-i18n="theme.download"></a>
+        <button type="button" class="icon-button" data-if="canDelete" data-action="deleteTheme" data-action-arg-field="id" title="Удалить">
+          <span data-icon="trash" data-icon-size="15"></span>
+        </button>
+      </li>
+    </div>
+  </ul>
+  <div class="theme-install" data-slot="install"></div>
+  <span class="dialog-error" data-if="themeError" data-field="themeError"></span>
+  <div class="theme-options" data-if="hasOptions">
+    <h4 data-i18n="theme.options"></h4>
+    <div data-repeat="optionRows">
+      <div class="settings-row">
+        <span class="settings-label" data-field="title"></span>
+        <select data-if="isSelect" data-value-field="currentValue" data-change-action="changeOption" data-action-arg-field="key">
+          <option data-repeat="values" data-attr-value="optValue" data-field="label"></option>
+        </select>
+        <input type="checkbox" data-if="isBoolean" data-checked-field="checked" data-change-action="toggleOption" data-action-arg-field="key" />
+      </div>
+    </div>
+  </div>
+</section>

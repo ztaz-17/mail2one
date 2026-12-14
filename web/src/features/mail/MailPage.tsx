@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AppShell } from '../../components/layout/AppShell'
 import { Sidebar } from '../../components/layout/Sidebar'
-import { Topbar } from '../../components/layout/Topbar'
 import { useAuth } from '../../app/AuthProvider'
 import { useI18n } from '../../i18n'
 import { api } from '../../lib/api'
@@ -355,7 +354,7 @@ export function MailPage() {
     const key = 'folder.' + folder.role
     const roleLabel = t(key)
     const folderLabel = roleLabel === key ? folder.name : roleLabel
-    return folder.account_email ? `${folderLabel} · ${folder.account_email}` : folderLabel
+    return folderLabel
   }, [selection, labels, virtualFolders, folders, searching, query, t])
 
   const accountsMap = useMemo(
@@ -573,17 +572,6 @@ export function MailPage() {
           onLogout={() => void logout()}
         />
       }
-      renderTopbar={(openSidebar) => (
-        <Topbar
-          query={query}
-          onQueryChange={setQuery}
-          sync={sync}
-          busy={busy}
-          onRefresh={() => void startSync()}
-          onCompose={() => setComposeOpen(true)}
-          onOpenSidebar={openSidebar}
-        />
-      )}
     >
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '')}>
         <MessageList
@@ -594,10 +582,16 @@ export function MailPage() {
           selectedIds={selectedIds}
           accounts={accountsMap}
           folders={folders}
+          sync={sync}
+          busy={busy}
+          query={query}
           loading={loadingList}
           hasMore={hasMore && !searching}
           emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
+          onQueryChange={setQuery}
+          onRefresh={() => void startSync()}
+          onCompose={() => setComposeOpen(true)}
           onSelect={setSelectedId}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}

@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
-import type { Account, Folder, MessageSummary } from '../../lib/api'
+import { useAppShell } from '../../components/layout/AppShell'
+import type { Account, Folder, MessageSummary, SyncStatus } from '../../lib/api'
+import { formatListDate } from '../../lib/format'
 import { MessageRow } from './MessageRow'
 
 interface MessageListProps {
@@ -12,10 +14,16 @@ interface MessageListProps {
   selectedIds: ReadonlySet<number>
   accounts: ReadonlyMap<number, Account>
   folders: Folder[]
+  sync: SyncStatus
+  busy: boolean
+  query: string
   loading: boolean
   hasMore: boolean
   emptyTitle: string
   emptyHint: string
+  onQueryChange: (query: string) => void
+  onRefresh: () => void
+  onCompose: () => void
   onSelect: (id: number) => void
   onToggleStar: (message: MessageSummary) => void
   onToggleSeen: (message: MessageSummary) => void
@@ -40,7 +48,7 @@ function SelectAllCheckbox({ checked, indeterminate, onChange, label }: {
     <input
       ref={ref}
       type="checkbox"
-      className="row-check"
+      className="row-check list-check"
       checked={checked}
       onChange={onChange}
       aria-label={label}
@@ -48,7 +56,7 @@ function SelectAllCheckbox({ checked, indeterminate, onChange, label }: {
   )
 }
 
-/** Панель списка: заголовок со счётчиком, выбор писем и массовые действия. */
+/** Панель списка: заголовок, поиск, выбор писем и действия. */
 export function MessageList({
   title,
   messages,
@@ -57,10 +65,16 @@ export function MessageList({
   selectedIds,
   accounts,
   folders,
+  sync,
+  busy,
+  query,
   loading,
   hasMore,
   emptyTitle,
   emptyHint,
+  onQueryChange,
+  onRefresh,
+  onCompose,
   onSelect,
   onToggleStar,
   onToggleSeen,
@@ -70,42 +84,91 @@ export function MessageList({
   onBulkAction,
   onLoadMore
 }: MessageListProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
+  const { openSidebar } = useAppShell()
+  const inputRef = useRef<HTMLInputElement>(null)
   const allSelected = messages.length > 0 && selectedIds.size === messages.length
   const selectedCount = selectedIds.size
+  const hasSelection = selectedCount > 0
+
+  let statusText = t('sync.never')
+  if (sync.last_error) statusText = t('sync.failed', { error: sync.last_error })
+  else if (busy || sync.running) statusText = t('sync.running', { progress: sync.progress || t('common.loading') })
+  else if (sync.last_at && !sync.last_at.startsWith('0001')) statusText = t('sync.idle', { time: formatListDate(sync.last_at, locale) })
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement | null
+      const typing = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      if (event.key === '/' && !typing) {
+        event.preventDefault()
+        inputRef.current?.focus()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   return (
     <section className="mail-list-pane" aria-label={title}>
-      <header className="list-head">
-        <span className="list-select">
+      <header className="list-pane-head">
+        <button
+          type="button"
+          className="mobile-menu-button"
+          aria-label={t('nav.mailbox')}
+          onClick={openSidebar}
+        >
+          <Icon name="menu" size={18} />
+        </button>
+        <div className="list-title-row">
+          <h1 className="mail-title">{title}</h1>
+          <span className="mail-count">{total}</span>
+          <label className="list-search">
+            <Icon name="search" size={16} />
+            <input
+              ref={inputRef}
+              type="search"
+              value={query}
+              onChange={(event) => onQueryChange(event.target.value)}
+              placeholder={t('search.placeholder')}
+              aria-label={t('search.label')}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <kbd className="search-shortcut" aria-hidden="true">/</kbd>
+          </label>
+          <button
+            type="button"
+            className="compose-button compose-mobile"
+            onClick={onCompose}
+            aria-label={t('actions.compose')}
+          >
+            <Icon name="compose" size={17} />
+          </button>
+        </div>
+        <div className="list-toolbar">
           <SelectAllCheckbox
             checked={allSelected}
-            indeterminate={selectedCount > 0 && !allSelected}
+            indeterminate={hasSelection && !allSelected}
             onChange={onToggleAll}
             label={t('bulk.select_all')}
           />
-        </span>
-        <h1 className="mail-title">{title}</h1>
-        <span className="mail-count">{total}</span>
-      </header>
-      {selectedCount > 0 ? (
-        <div className="bulk-bar">
-          <span className="bulk-count">{t('bulk.selected', { count: selectedCount })}</span>
-          <div className="bulk-actions">
-            <button type="button" className="icon-button" title={t('actions.mark_read')} onClick={() => onBulkAction('mark_read')}>
+          {hasSelection ? <span className="list-toolbar-count">{t('bulk.selected', { count: selectedCount })}</span> : null}
+          <div className="list-toolbar-actions">
+            <button type="button" className="icon-button" title={t('actions.mark_read')} disabled={!hasSelection} onClick={() => onBulkAction('mark_read')}>
               <Icon name="inbox" size={15} />
             </button>
-            <button type="button" className="icon-button" title={t('actions.mark_unread')} onClick={() => onBulkAction('mark_unread')}>
+            <button type="button" className="icon-button" title={t('actions.mark_unread')} disabled={!hasSelection} onClick={() => onBulkAction('mark_unread')}>
               <Icon name="circle" size={15} />
             </button>
-            <button type="button" className="icon-button" title={t('actions.star')} onClick={() => onBulkAction('star')}>
+            <button type="button" className="icon-button" title={t('actions.star')} disabled={!hasSelection} onClick={() => onBulkAction('star')}>
               <Icon name="star" size={15} />
             </button>
-            <button type="button" className="icon-button" title={t('actions.unstar')} onClick={() => onBulkAction('unstar')}>
+            <button type="button" className="icon-button" title={t('actions.unstar')} disabled={!hasSelection} onClick={() => onBulkAction('unstar')}>
               <Icon name="star" size={15} filled />
             </button>
-            <details className="bulk-move">
-              <summary className="icon-button" title={t('bulk.move')} aria-label={t('bulk.move')}>
+            <details className={'bulk-move' + (hasSelection ? '' : ' is-disabled')}>
+              <summary className="icon-button" title={t('bulk.move')} aria-label={t('bulk.move')} aria-disabled={!hasSelection}>
                 <Icon name="folder" size={15} />
               </summary>
               <div className="label-picker-list">
@@ -122,15 +185,18 @@ export function MessageList({
                 ))}
               </div>
             </details>
-            <button type="button" className="icon-button" title={t('actions.delete')} onClick={() => onBulkAction('trash')}>
+            <button type="button" className="icon-button" title={t('actions.delete')} disabled={!hasSelection} onClick={() => onBulkAction('trash')}>
               <Icon name="trash" size={15} />
             </button>
-            <button type="button" className="ghost-button bulk-clear" onClick={() => selectedIds.forEach((id) => onToggleSelect(id))}>
-              {t('bulk.clear')}
-            </button>
           </div>
+          <span className={'sync-state' + (sync.last_error ? ' is-error' : busy || sync.running ? ' is-busy' : '')} title={statusText} role="status" aria-label={statusText}>
+            <span className="sync-dot" />
+          </span>
+          <button type="button" className="icon-button list-refresh" onClick={onRefresh} disabled={busy} title={t('actions.refresh')}>
+            <Icon name="refresh" size={16} className={busy ? 'spin' : undefined} />
+          </button>
         </div>
-      ) : null}
+      </header>
       {messages.length === 0 ? (
         <div className="mail-empty">
           <span className="mail-empty-icon" aria-hidden="true">

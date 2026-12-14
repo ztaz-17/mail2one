@@ -1,23 +1,35 @@
-import { useCallback, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n'
 
+interface AppShellContextValue {
+  openSidebar: () => void
+}
+
+const AppShellContext = createContext<AppShellContextValue | null>(null)
+
+/** Доступ к мобильному сайдбару из панели списка. */
+export function useAppShell(): AppShellContextValue {
+  const value = useContext(AppShellContext)
+  if (!value) throw new Error('useAppShell вне AppShell')
+  return value
+}
+
 interface AppShellProps {
   sidebar: ReactNode
-  /** Топбар получает функцию открытия сайдбара: на мобильном это меню. */
-  renderTopbar: (openSidebar: () => void) => ReactNode
   children: ReactNode
 }
 
 /**
- * Каркас приложения: сайдбар слева, основная колонка с топбаром и контентом.
+ * Каркас приложения: сайдбар слева и основная колонка.
  * На узком экране сайдбар выезжает поверх списка и закрывается по Escape.
  */
-export function AppShell({ sidebar, renderTopbar, children }: AppShellProps) {
+export function AppShell({ sidebar, children }: AppShellProps) {
   const { t } = useI18n()
   const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
+  const openSidebar = useCallback(() => setSidebarOpen(true), [])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -28,21 +40,22 @@ export function AppShell({ sidebar, renderTopbar, children }: AppShellProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sidebarOpen, closeSidebar])
 
+  const context = useMemo(() => ({ openSidebar }), [openSidebar])
+
   return (
-    <div className={'app-shell' + (sidebarOpen ? ' is-sidebar-open' : '')}>
-      {sidebarOpen ? (
-        <button
-          type="button"
-          className="sidebar-backdrop"
-          aria-label={t('menu.close')}
-          onClick={closeSidebar}
-        />
-      ) : null}
-      {sidebar}
-      <div className="app-main">
-        {renderTopbar(() => setSidebarOpen(true))}
-        {children}
+    <AppShellContext.Provider value={context}>
+      <div className={'app-shell' + (sidebarOpen ? ' is-sidebar-open' : '')}>
+        {sidebarOpen ? (
+          <button
+            type="button"
+            className="sidebar-backdrop"
+            aria-label={t('menu.close')}
+            onClick={closeSidebar}
+          />
+        ) : null}
+        {sidebar}
+        <div className="app-main">{children}</div>
       </div>
-    </div>
+    </AppShellContext.Provider>
   )
 }

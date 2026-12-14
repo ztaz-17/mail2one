@@ -1,0 +1,29 @@
+<section class="dialog-section" data-section="appearance">
+  <h3 data-i18n="settings.appearance"></h3>
+  <div class="settings-row">
+    <span class="settings-label" data-i18n="settings.send_delay"></span>
+    <select data-model="sendDelay" aria-label="Отправка писем">
+      <option value="0" data-i18n="settings.send_delay.now"></option>
+      <option value="30" data-i18n="settings.send_delay.30"></option>
+      <option value="60" data-i18n="settings.send_delay.60"></option>
+      <option value="120" data-i18n="settings.send_delay.120"></option>
+    </select>
+  </div>
+  <div class="settings-row">
+    <span class="settings-label" data-i18n="settings.page_size"></span>
+    <select data-model="pageSize" aria-label="Писем на страницу">
+      <option data-repeat="pageSizes" data-attr-value="value" data-field="value"></option>
+    </select>
+  </div>
+  <div class="settings-row settings-hotkeys">
+    <span class="settings-label" data-i18n="settings.hotkeys"></span>
+    <span class="settings-value">j / k, u, s, Del, Esc, /</span>
+  </div>
+  <div class="settings-row">
+    <span class="settings-label" data-i18n="settings.language"></span>
+    <select data-model="language" aria-label="Язык">
+      <option value="ru">Русский</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+</section>

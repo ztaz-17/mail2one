@@ -102,10 +102,23 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
       if (name === 'data-href') {
         const href = valueOf(ctx.data, attr.value)
         if (typeof href === 'string') props.href = href
+        continue
       }
       if (name === 'data-src') {
         const src = valueOf(ctx.data, attr.value)
         if (typeof src === 'string') props.src = src
+        continue
+      }
+      if (name.startsWith('data-attr-')) continue
+      const control = new Set([
+        'data-field', 'data-if', 'data-repeat', 'data-action', 'data-action-arg',
+        'data-action-arg-field', 'data-slot', 'data-i18n', 'data-model',
+        'data-class-extra', 'data-class-if', 'data-class-field', 'data-icon',
+        'data-icon-field', 'data-icon-size', 'data-icon-filled', 'data-icon-filled-field',
+        'data-disabled-if', 'data-style-background-field', 'data-checked-field'
+      ])
+      if (!control.has(name)) {
+        props[name] = attr.value
       }
       continue
     }

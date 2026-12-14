@@ -384,8 +384,18 @@ export function SettingsDialog({
     }
   }
 
-  const sectionsContent = (
-    <>
+  const appearanceSection = templates['settings-appearance'] ? (
+    <ThemeTemplate
+      html={templates['settings-appearance']}
+      t={t}
+      data={{ pageSizes: [25, 50, 100, 200] }}
+      models={{
+        sendDelay: { value: String(sendDelay), onChange: (value: string) => { const next = Number(value); setSendDelay(next); saveSendDelay(next) } },
+        pageSize: { value: String(pageSize), onChange: (value: string) => changePageSize(Number(value)) },
+        language: { value: locale, onChange: (value: string) => setLocale(value === 'en' ? 'en' : 'ru') }
+      }}
+    />
+  ) : (
         <section className="dialog-section" data-section="appearance">
           <h3>{t('settings.appearance')}</h3>
           <div className="settings-row">
@@ -433,6 +443,95 @@ export function SettingsDialog({
             </select>
           </div>
         </section>
+  )
+
+  const passwordSection = templates['settings-password'] ? (
+    <ThemeTemplate
+      html={templates['settings-password']}
+      t={t}
+      data={{ hasCurrent: Boolean(settings?.has_password), error, busy, submitLabel: busy ? t('common.loading') : t('settings.save') }}
+      models={{
+        current: { value: current, onChange: setCurrent },
+        next: { value: next, onChange: setNext },
+        confirm: { value: confirm, onChange: setConfirm }
+      }}
+      actions={{ save: (event) => void savePassword(event as React.FormEvent) }}
+    />
+  ) : (
+        <section className="dialog-section" data-section="password">
+          <h3>{t('settings.password')}</h3>
+          <p className="dialog-hint">{t('settings.password_hint')}</p>
+          <form className="password-form" onSubmit={savePassword}>
+            {settings?.has_password ? (
+              <label className="field">
+                <span>{t('settings.current')}</span>
+                <input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} />
+              </label>
+            ) : null}
+            <label className="field">
+              <span>{t('settings.new')}</span>
+              <input type="password" value={next} onChange={(event) => setNext(event.target.value)} />
+            </label>
+            <label className="field">
+              <span>{t('settings.confirm')}</span>
+              <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+            </label>
+            {error ? <p className="dialog-error" role="alert">{error}</p> : null}
+            <button type="submit" className="ghost-button" disabled={busy}>
+              {busy ? t('common.loading') : t('settings.save')}
+            </button>
+          </form>
+        </section>
+  )
+
+  const storageSection = templates['settings-storage'] ? (
+    <ThemeTemplate
+      html={templates['settings-storage']}
+      t={t}
+      data={{ dbSize: settings ? formatSize(settings.db_size) : '', syncEvery: settings?.sync_every ?? '' }}
+    />
+  ) : (
+    <>
+        {settings ? (
+          <section className="dialog-section" data-section="storage">
+            <h3>{t('settings.storage')}</h3>
+            <div className="settings-row">
+              <span className="settings-label">DB</span>
+              <span className="settings-value">{formatSize(settings.db_size)}</span>
+            </div>
+            <div className="settings-row">
+              <span className="settings-label">{t('settings.sync')}</span>
+              <span className="settings-value">{settings.sync_every}</span>
+            </div>
+          </section>
+        ) : null}
+    </>
+  )
+
+  const aboutSection = templates['settings-about'] ? (
+    <ThemeTemplate html={templates['settings-about']} t={t} data={{}} />
+  ) : (
+        <section className="dialog-section" data-section="about">
+          <h3>{t('settings.about')}</h3>
+          <p className="dialog-hint">{t('about.text')}</p>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.version')}</span>
+            <span className="settings-value">0.2.0</span>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.stack')}</span>
+            <span className="settings-value">Go, SQLite, React</span>
+          </div>
+          <div className="settings-row">
+            <span className="settings-label">{t('about.security')}</span>
+            <span className="settings-value">{t('about.security_text')}</span>
+          </div>
+        </section>
+  )
+
+  const sectionsContent = (
+    <>
+{appearanceSection}
 
 
         <section className="dialog-section" data-section="theme">
@@ -531,30 +630,7 @@ export function SettingsDialog({
           ) : null}
         </section>
 
-        <section className="dialog-section" data-section="password">
-          <h3>{t('settings.password')}</h3>
-          <p className="dialog-hint">{t('settings.password_hint')}</p>
-          <form className="password-form" onSubmit={savePassword}>
-            {settings?.has_password ? (
-              <label className="field">
-                <span>{t('settings.current')}</span>
-                <input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} />
-              </label>
-            ) : null}
-            <label className="field">
-              <span>{t('settings.new')}</span>
-              <input type="password" value={next} onChange={(event) => setNext(event.target.value)} />
-            </label>
-            <label className="field">
-              <span>{t('settings.confirm')}</span>
-              <input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
-            </label>
-            {error ? <p className="dialog-error" role="alert">{error}</p> : null}
-            <button type="submit" className="ghost-button" disabled={busy}>
-              {busy ? t('common.loading') : t('settings.save')}
-            </button>
-          </form>
-        </section>
+{passwordSection}
 
         <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
@@ -838,36 +914,9 @@ export function SettingsDialog({
           </ul>
         </section>
 
-        {settings ? (
-          <section className="dialog-section" data-section="storage">
-            <h3>{t('settings.storage')}</h3>
-            <div className="settings-row">
-              <span className="settings-label">DB</span>
-              <span className="settings-value">{formatSize(settings.db_size)}</span>
-            </div>
-            <div className="settings-row">
-              <span className="settings-label">{t('settings.sync')}</span>
-              <span className="settings-value">{settings.sync_every}</span>
-            </div>
-          </section>
-        ) : null}
+{storageSection}
 
-        <section className="dialog-section" data-section="about">
-          <h3>{t('settings.about')}</h3>
-          <p className="dialog-hint">{t('about.text')}</p>
-          <div className="settings-row">
-            <span className="settings-label">{t('about.version')}</span>
-            <span className="settings-value">0.2.0</span>
-          </div>
-          <div className="settings-row">
-            <span className="settings-label">{t('about.stack')}</span>
-            <span className="settings-value">Go, SQLite, React</span>
-          </div>
-          <div className="settings-row">
-            <span className="settings-label">{t('about.security')}</span>
-            <span className="settings-value">{t('about.security_text')}</span>
-          </div>
-        </section>
+{aboutSection}
     </>
   )
 

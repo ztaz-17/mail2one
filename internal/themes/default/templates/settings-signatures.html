@@ -30,6 +30,14 @@
             <span data-i18n="signatures.address"></span>
             <input data-value-field="address" data-input-action="changeSignatureAddress" data-action-arg-field="id" />
           </label>
+          <label class="field">
+            <span data-i18n="signatures.language"></span>
+            <select data-value-field="language" data-change-action="changeSignatureLanguage" data-action-arg-field="id">
+              <option value="" data-i18n="signatures.any_language"></option>
+              <option value="ru" data-i18n="signatures.lang_ru"></option>
+              <option value="en" data-i18n="signatures.lang_en"></option>
+            </select>
+          </label>
           <label class="check-row">
             <input type="checkbox" data-checked-field="isDefault" data-change-action="toggleSignatureDefault" data-action-arg-field="id" />
             <span data-i18n="signatures.default"></span>

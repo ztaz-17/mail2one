@@ -509,6 +509,7 @@ export function SettingsDialog({
         body: '',
         account_id: 0,
         address: '',
+        language: '',
         default: prev.length === 0
       }
     ])
@@ -1360,6 +1361,7 @@ export function SettingsDialog({
           body: sig.body,
           accountID: String(sig.account_id ?? 0),
           address: sig.address ?? '',
+          language: sig.language ?? '',
           isDefault: sig.default
         })),
         accountsForSignature: accounts.map((account) => ({ id: account.id, email: account.email })),
@@ -1375,6 +1377,7 @@ export function SettingsDialog({
         changeSignatureBody: (event, id) => updateSignature(id, { body: (event.target as HTMLTextAreaElement).value }),
         changeSignatureAddress: (event, id) => updateSignature(id, { address: (event.target as HTMLInputElement).value }),
         changeSignatureAccount: (event, id) => updateSignature(id, { account_id: Number((event.target as HTMLSelectElement).value) || 0 }),
+        changeSignatureLanguage: (event, id) => updateSignature(id, { language: (event.target as HTMLSelectElement).value }),
         toggleSignatureDefault: (event, id) => updateSignature(id, { default: (event.target as HTMLInputElement).checked })
       }}
     />
@@ -1396,6 +1399,11 @@ export function SettingsDialog({
               {accounts.map((account) => <option key={account.id} value={account.id}>{account.email}</option>)}
             </select>
             <input value={sig.address ?? ''} onChange={(event) => updateSignature(sig.id, { address: event.target.value })} placeholder={t('signatures.address')} />
+            <select value={sig.language ?? ''} onChange={(event) => updateSignature(sig.id, { language: event.target.value })} aria-label={t('signatures.language')}>
+              <option value="">{t('signatures.any_language')}</option>
+              <option value="ru">{t('signatures.lang_ru')}</option>
+              <option value="en">{t('signatures.lang_en')}</option>
+            </select>
             <label className="check-row">
               <input type="checkbox" checked={sig.default} onChange={(event) => updateSignature(sig.id, { default: event.target.checked })} />
               {t('signatures.default')}

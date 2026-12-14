@@ -83,6 +83,7 @@ interface ReadingPaneProps {
   onOpenThreadMessage: (id: number) => void
   onSnooze: (message: MessageFull, until: number) => void
   onLoadImages: (message: MessageFull) => void
+  onSaveAsTemplate: (message: MessageFull) => Promise<void>
   draft?: Draft
   onEditDraft: (draft: Draft) => void
   onCancelDraftSend: (draft: Draft) => void
@@ -111,6 +112,7 @@ export function ReadingPane({
   onOpenThreadMessage,
   onSnooze,
   onLoadImages,
+  onSaveAsTemplate,
   draft,
   onEditDraft,
   onCancelDraftSend,
@@ -123,10 +125,12 @@ export function ReadingPane({
   const [quoteCollapsed, setQuoteCollapsed] = useState(true)
   const [oneClickBusy, setOneClickBusy] = useState(false)
   const [oneClickDone, setOneClickDone] = useState(false)
+  const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     setOneClickDone(false)
     setOneClickBusy(false)
+    setTemplateBusy(false)
   }, [message?.id])
 
   useEffect(() => {
@@ -330,6 +334,8 @@ export function ReadingPane({
       canUnsubscribe: Boolean(unsubscribeLinks(message).url || unsubscribeLinks(message).mailto),
       canOneClickUnsubscribe: Boolean(oneClickUnsubscribeURL(message)) && !oneClickDone,
       oneClickBusy,
+      canSaveTemplate: Boolean(message.text.trim()),
+      templateBusy,
       isDraft: Boolean(draft),
       draftStatusText: draft ? t('draft.status.' + (draft.status || 'saved')) : '',
       draftError: Boolean(draft?.last_error),
@@ -354,6 +360,17 @@ export function ReadingPane({
           unsubscribe: () => {
             const links = unsubscribeLinks(message)
             onUnsubscribe(message, links.url, links.mailto)
+          },
+          saveTemplate: async () => {
+            if (templateBusy || !message.text.trim()) return
+            setTemplateBusy(true)
+            try {
+              await onSaveAsTemplate(message)
+            } catch {
+              // ошибку показывает родитель
+            } finally {
+              setTemplateBusy(false)
+            }
           },
           unsubscribeOneClick: async () => {
             const link = oneClickUnsubscribeURL(message)
@@ -443,6 +460,15 @@ export function ReadingPane({
               }}
             >
               {t('read.unsubscribe')}
+            </button>
+          ) : null}
+          {message.text.trim() ? (
+            <button type="button" className="ghost-button" disabled={templateBusy} onClick={() => {
+              if (templateBusy) return
+              setTemplateBusy(true)
+              onSaveAsTemplate(message).catch(() => undefined).finally(() => setTemplateBusy(false))
+            }}>
+              {t('read.save_template')}
             </button>
           ) : null}
           <details className="snooze-menu">

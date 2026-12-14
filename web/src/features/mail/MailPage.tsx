@@ -717,6 +717,27 @@ export function MailPage() {
     }
   }
 
+  const saveAsTemplate = async (message: MessageFull) => {
+    const body = message.text.trim()
+    if (!body) {
+      showToast(t('templates.empty_body'))
+      throw new Error('empty template body')
+    }
+    try {
+      const current = await api.templates()
+      const title = (message.subject || t('templates.untitled')).trim().slice(0, 120)
+      if (current.templates.some((item) => item.title === title && item.body === body)) {
+        showToast(t('templates.already'))
+        return
+      }
+      await api.saveTemplates([...current.templates, { id: '', title, body }])
+      showToast(t('templates.saved_from_mail'))
+    } catch {
+      showToast(t('common.error'))
+      throw new Error('save template failed')
+    }
+  }
+
   const oneClickUnsubscribe = async (message: MessageFull, url: string) => {
     try {
       await api.unsubscribeOneClick(message.id, url)
@@ -961,6 +982,7 @@ export function MailPage() {
             onOpenThreadMessage={(id) => setSelectedId(id)}
             onSnooze={(message, until) => void snoozeMessage(message, until)}
             onLoadImages={(message) => void loadImages(message)}
+            onSaveAsTemplate={saveAsTemplate}
             draft={drafts.find((item) => item.message_id === full?.message_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}

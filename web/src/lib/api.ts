@@ -209,6 +209,7 @@ export interface Signature {
   body: string
   account_id?: number
   address?: string
+  language?: string
   default: boolean
 }
 

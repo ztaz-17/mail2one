@@ -18,6 +18,7 @@ type Signature struct {
 	Body      string `json:"body"`
 	AccountID int64  `json:"account_id,omitempty"`
 	Address   string `json:"address,omitempty"`
+	Language  string `json:"language,omitempty"`
 	Default   bool   `json:"default"`
 }
 
@@ -63,6 +64,12 @@ func (s *Service) SaveSignatures(ctx context.Context, list []Signature) ([]Signa
 		}
 		if len([]rune(sig.Title)) > 120 {
 			return nil, fmt.Errorf("%w: название слишком длинное", ErrInvalidSignature)
+		}
+		sig.Language = strings.ToLower(strings.TrimSpace(sig.Language))
+		switch sig.Language {
+		case "", "ru", "en":
+		default:
+			return nil, fmt.Errorf("%w: язык подписи может быть ru или en", ErrInvalidSignature)
 		}
 		sig.Address = strings.TrimSpace(sig.Address)
 		if sig.Address != "" {

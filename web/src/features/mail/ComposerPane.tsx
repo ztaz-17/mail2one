@@ -27,7 +27,7 @@ interface ComposerPaneProps {
 
 /** Композер в окне чтения: автосохранение, отправка сразу или позже. */
 export function ComposerPane({ accounts, initial, onClose, onScheduled }: ComposerPaneProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { templates } = useTheme()
   const available = accounts.filter((item) => item.enabled)
   const [accountID, setAccountID] = useState(initial?.account_id ?? (available[0] ?? accounts[0])?.id ?? 0)
@@ -123,6 +123,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
           if (!sig.default) return false
           if (sig.account_id && sig.account_id !== accountID) return false
           if (sig.address && sig.address.toLowerCase() !== address) return false
+          if (sig.language && sig.language !== locale) return false
           return true
         })
         const chosen = matches.find((sig) => sig.address) ?? matches.find((sig) => sig.account_id) ?? matches[0]

@@ -422,5 +422,14 @@
   "bulk.emptied": "Удалено писем: {count}",
   "read.unsubscribe_one_click": "Отписаться в один клик",
   "read.unsubscribed": "Отписка отправлена",
-  "compose.cc": "Копия (Cc)"
+  "compose.cc": "Копия (Cc)",
+  "signatures.language": "Язык подписи",
+  "signatures.any_language": "Любой язык",
+  "signatures.lang_ru": "Русский",
+  "signatures.lang_en": "English",
+  "read.save_template": "В шаблон",
+  "templates.saved_from_mail": "Письмо сохранено как шаблон",
+  "templates.already": "Такой шаблон уже есть",
+  "templates.empty_body": "В письме нет текста для шаблона",
+  "templates.untitled": "Шаблон из письма"
 }

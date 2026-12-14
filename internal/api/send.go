@@ -25,6 +25,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) error {
 		FromName:  r.FormValue("from_name"),
 		FromAddr:  r.FormValue("from_addr"),
 		To:        r.FormValue("to"),
+		Cc:        r.FormValue("cc"),
 		Subject:   r.FormValue("subject"),
 		Text:      r.FormValue("text"),
 	}

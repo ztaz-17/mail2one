@@ -28,6 +28,7 @@ type SendInput struct {
 	FromName    string
 	FromAddr    string
 	To          string
+	Cc          string
 	Subject     string
 	Text        string
 	Attachments []SendAttachment
@@ -58,6 +59,14 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 	if err != nil {
 		return err
 	}
+	var cc []string
+	if strings.TrimSpace(in.Cc) != "" {
+		cc, err = parseRecipients(in.Cc)
+		if err != nil {
+			return err
+		}
+	}
+	envelope := append(append([]string{}, recipients...), cc...)
 	if strings.TrimSpace(in.Subject) == "" && strings.TrimSpace(in.Text) == "" {
 		return errors.New("core: пустое письмо")
 	}
@@ -83,16 +92,16 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		fromName = cfg.Name
 	}
 
-	raw, err := buildMessageWithID(fromName, fromAddr, recipients, in, "")
+	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, in, "")
 	if err != nil {
 		return err
 	}
-	if err := s.sender.Send(ctx, cfg.SMTP, fromAddr, recipients, raw); err != nil {
+	if err := s.sender.Send(ctx, cfg.SMTP, fromAddr, envelope, raw); err != nil {
 		_ = s.addJournal(ctx, journalSendKind, cfg.ID, "Ошибка отправки письма", err.Error())
 		return err
 	}
 	_ = s.addJournal(ctx, journalSendKind, cfg.ID,
-		"Письмо отправлено: "+strings.Join(recipients, ", "), in.Subject)
+		"Письмо отправлено: "+strings.Join(envelope, ", "), in.Subject)
 	s.appendSentCopy(ctx, cfg.ID, raw)
 	return nil
 }
@@ -147,11 +156,7 @@ func (s *Service) appendSentCopy(ctx context.Context, accountID int64, raw []byt
 	}
 }
 
-func buildMessage(fromName, fromAddr string, recipients []string, in SendInput) ([]byte, error) {
-	return buildMessageWithID(fromName, fromAddr, recipients, in, "")
-}
-
-func buildMessageWithID(fromName, fromAddr string, recipients []string, in SendInput, messageID string) ([]byte, error) {
+func buildMessageWithID(fromName, fromAddr string, recipients, cc []string, in SendInput, messageID string) ([]byte, error) {
 	var header mail.Header
 	header.SetAddressList("From", []*mail.Address{{Name: fromName, Address: fromAddr}})
 	addresses := make([]*mail.Address, 0, len(recipients))
@@ -159,6 +164,13 @@ func buildMessageWithID(fromName, fromAddr string, recipients []string, in SendI
 		addresses = append(addresses, &mail.Address{Address: address})
 	}
 	header.SetAddressList("To", addresses)
+	if len(cc) > 0 {
+		copies := make([]*mail.Address, 0, len(cc))
+		for _, address := range cc {
+			copies = append(copies, &mail.Address{Address: address})
+		}
+		header.SetAddressList("Cc", copies)
+	}
 	header.SetSubject(in.Subject)
 	header.SetDate(time.Now())
 	if messageID != "" {

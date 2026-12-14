@@ -13,6 +13,7 @@ export interface ComposerInitial {
   from_name: string
   from_addr: string
   to: string
+  cc?: string
   subject: string
   text: string
 }
@@ -34,6 +35,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [fromName, setFromName] = useState(initial?.from_name ?? account?.name ?? account?.email ?? '')
   const [fromAddr, setFromAddr] = useState(initial?.from_addr ?? account?.email ?? '')
   const [to, setTo] = useState(initial?.to ?? '')
+  const [cc, setCc] = useState(initial?.cc ?? '')
   const [subject, setSubject] = useState(initial?.subject ?? '')
   const [text, setText] = useState(initial?.text ?? '')
   const [files, setFiles] = useState<File[]>([])
@@ -51,8 +53,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const appliedSignatureRef = useRef('')
   const contactsTimer = useRef<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const stateRef = useRef({ accountID, fromName, fromAddr, to, subject, text, files, draftID })
-  stateRef.current = { accountID, fromName, fromAddr, to, subject, text, files, draftID }
+  const stateRef = useRef({ accountID, fromName, fromAddr, to, cc, subject, text, files, draftID })
+  stateRef.current = { accountID, fromName, fromAddr, to, cc, subject, text, files, draftID }
   const dirtyRef = useRef(false)
 
   const markDirty = () => {
@@ -60,12 +62,12 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     setSavedAt('')
   }
 
-  const hasContent = (subject !== '' || text !== '' || to !== '' || files.length > 0)
+  const hasContent = (subject !== '' || text !== '' || to !== '' || cc !== '' || files.length > 0)
 
   const saveNow = async (): Promise<string> => {
     const current = stateRef.current
     if (!current.accountID) return ''
-    if (!current.draftID && !current.subject && !current.text && !current.to && current.files.length === 0) return ''
+    if (!current.draftID && !current.subject && !current.text && !current.to && !current.cc && current.files.length === 0) return ''
     setSaving(true)
     setError('')
     const form = new FormData()
@@ -73,6 +75,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     form.append('from_name', current.fromName)
     form.append('from_addr', current.fromAddr)
     form.append('to', current.to)
+    form.append('cc', current.cc)
     form.append('subject', current.subject)
     form.append('text', current.text)
     if (current.draftID) form.append('draft_id', current.draftID)
@@ -294,6 +297,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       fromName: { value: fromName, onChange: (value: string) => { setFromName(value); markDirty() } },
       fromAddr: { value: fromAddr, onChange: (value: string) => { setFromAddr(value); markDirty() } },
       to: { value: to, onChange: handleToChange },
+      cc: { value: cc, onChange: (value: string) => { setCc(value); markDirty() } },
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
       text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
       sendLater: { value: sendLater, onChange: setSendLater },
@@ -371,6 +375,10 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
         <label className="field">
           <span>{t('compose.to')}</span>
           <input value={to} onChange={(event) => { setTo(event.target.value); markDirty() }} required />
+        </label>
+        <label className="field">
+          <span>{t('compose.cc')}</span>
+          <input value={cc} onChange={(event) => { setCc(event.target.value); markDirty() }} />
         </label>
         <label className="field">
           <span>{t('compose.subject')}</span>

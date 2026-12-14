@@ -421,5 +421,6 @@
   "bulk.all_read": "Отмечено прочитанным: {count}",
   "bulk.emptied": "Удалено писем: {count}",
   "read.unsubscribe_one_click": "Отписаться в один клик",
-  "read.unsubscribed": "Отписка отправлена"
+  "read.unsubscribed": "Отписка отправлена",
+  "compose.cc": "Копия (Cc)"
 }

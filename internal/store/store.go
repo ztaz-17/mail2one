@@ -25,7 +25,7 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
-const schemaVersion = "12"
+const schemaVersion = "13"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -119,6 +119,7 @@ CREATE TABLE IF NOT EXISTS drafts (
 	from_name TEXT NOT NULL DEFAULT '',
 	from_addr TEXT NOT NULL,
 	to_addrs TEXT NOT NULL,
+	cc_addrs TEXT NOT NULL DEFAULT '',
 	subject TEXT NOT NULL DEFAULT '',
 	raw BLOB NOT NULL,
 	created_at INTEGER NOT NULL,
@@ -272,6 +273,9 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "messages", "snoozed_until", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "drafts", "cc_addrs", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	if _, err := s.db.ExecContext(ctx,

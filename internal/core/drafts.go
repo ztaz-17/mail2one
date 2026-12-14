@@ -21,6 +21,7 @@ type DraftView struct {
 	FromName    string `json:"from_name"`
 	FromAddr    string `json:"from_addr"`
 	To          string `json:"to"`
+	CcAddrs     string `json:"cc_addrs,omitempty"`
 	Subject     string `json:"subject"`
 	UpdatedAt   string `json:"updated_at"`
 	ScheduledAt int64  `json:"scheduled_at,omitempty"`
@@ -46,6 +47,7 @@ type DraftInput struct {
 	FromName    string
 	FromAddr    string
 	To          string
+	Cc          string
 	Subject     string
 	Text        string
 	Attachments []SendAttachment
@@ -75,6 +77,13 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 	if err != nil {
 		return DraftView{}, err
 	}
+	total := 0
+	for _, attachment := range in.Attachments {
+		total += len(attachment.Data)
+	}
+	if total > MaxAttachmentBytes {
+		return DraftView{}, fmt.Errorf("core: вложения больше %d МБ", MaxAttachmentBytes>>20)
+	}
 	draftsFolder, err := s.folderByRole(ctx, account.ID, "drafts")
 	if err != nil {
 		return DraftView{}, err
@@ -83,7 +92,14 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 	if messageID == "" {
 		messageID = generateMessageID()
 	}
-	raw, err := buildMessageWithID(fromName, fromAddr, recipients, SendInput{
+	var cc []string
+	if strings.TrimSpace(in.Cc) != "" {
+		cc, err = parseRecipients(in.Cc)
+		if err != nil {
+			return DraftView{}, err
+		}
+	}
+	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, SendInput{
 		AccountID: in.AccountID, Subject: in.Subject, Text: in.Text, Attachments: in.Attachments,
 	}, messageID)
 	if err != nil {
@@ -103,7 +119,7 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 	_ = session.Close()
 	if err := s.st.SaveDraft(ctx, store.Draft{
 		MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
-		ToAddrs: strings.Join(recipients, ", "), Subject: in.Subject, Raw: raw,
+		ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "), Subject: in.Subject, Raw: raw,
 	}); err != nil {
 		return DraftView{}, err
 	}
@@ -176,10 +192,8 @@ func (s *Service) ScheduleDraft(ctx context.Context, messageID string, at time.T
 		}
 	}
 	_ = session.Close()
-	recipients := strings.Split(draft.ToAddrs, ",")
-	for i := range recipients {
-		recipients[i] = strings.TrimSpace(recipients[i])
-	}
+	recipients := splitAddresses(draft.ToAddrs)
+	recipients = append(recipients, splitAddresses(draft.CcAddrs)...)
 	if err := s.st.UpsertOutbox(ctx, store.Outbox{
 		MessageID: messageID, AccountID: draft.AccountID, FromAddr: draft.FromAddr,
 		Recipients: strings.Join(recipients, ", "), ScheduledAt: at,
@@ -380,7 +394,7 @@ func (s *Service) draftView(ctx context.Context, messageID string) (DraftView, e
 	}
 	view := DraftView{
 		MessageID: draft.MessageID, AccountID: draft.AccountID, FromName: draft.FromName,
-		FromAddr: draft.FromAddr, To: draft.ToAddrs, Subject: draft.Subject,
+		FromAddr: draft.FromAddr, To: draft.ToAddrs, CcAddrs: draft.CcAddrs, Subject: draft.Subject,
 		UpdatedAt: draft.UpdatedAt.Format(time.RFC3339),
 	}
 	if item, err := s.st.GetOutbox(ctx, messageID); err == nil {
@@ -410,6 +424,16 @@ func draftAddresses(in DraftInput) (string, string, []string, error) {
 		}
 	}
 	return fromName, parsed.Address, recipients, nil
+}
+
+func splitAddresses(raw string) []string {
+	var out []string
+	for _, part := range strings.Split(raw, ",") {
+		if value := strings.TrimSpace(part); value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 func generateMessageID() string {

@@ -421,5 +421,6 @@
   "bulk.all_read": "Marked as read: {count}",
   "bulk.emptied": "Deleted messages: {count}",
   "read.unsubscribe_one_click": "Unsubscribe in one click",
-  "read.unsubscribed": "Unsubscribe request sent"
+  "read.unsubscribed": "Unsubscribe request sent",
+  "compose.cc": "Cc"
 }

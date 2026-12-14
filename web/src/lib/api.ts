@@ -218,6 +218,7 @@ export interface Draft {
   from_name: string
   from_addr: string
   to: string
+  cc_addrs?: string
   subject: string
   updated_at: string
   scheduled_at?: number

@@ -817,6 +817,7 @@ export function MailPage() {
         from_name: content.from_name,
         from_addr: content.from_addr,
         to: content.to,
+        cc: content.cc_addrs ?? '',
         subject: content.subject,
         text: content.text
       })

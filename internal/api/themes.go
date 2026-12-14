@@ -25,12 +25,18 @@ func (s *Server) handleThemes(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	templates, err := s.themes.ActiveTemplates(active)
+	if err != nil {
+		s.logger.Warn("темы: шаблоны", "error", err)
+		templates = map[string]string{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"themes":   list,
-		"active":   active,
-		"options":  options,
-		"manifest": manifest.Manifest,
-		"css_url":  manifest.CSSURL,
+		"themes":    list,
+		"active":    active,
+		"options":   options,
+		"manifest":  manifest.Manifest,
+		"css_url":   manifest.CSSURL,
+		"templates": templates,
 	})
 	return nil
 }

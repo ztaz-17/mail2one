@@ -3,11 +3,14 @@ import { useAuth } from '../app/AuthProvider'
 import { ApiError } from '../lib/api'
 import { Icon } from '../components/icons'
 import { useI18n } from '../i18n'
+import { useTheme } from '../theme'
+import { ThemeTemplate } from '../theme/Template'
 
 /** Вход по мастер-паролю. Показывается, только если пароль задан. */
 export function LoginPage() {
   const { login } = useAuth()
   const { t } = useI18n()
+  const { templates } = useTheme()
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -28,6 +31,21 @@ export function LoginPage() {
     } finally {
       setBusy(false)
     }
+  }
+
+  if (templates.login) {
+    return (
+      <ThemeTemplate
+        html={templates.login}
+        t={t}
+        data={{
+          error,
+          submitLabel: busy ? t('login.checking') : t('login.submit')
+        }}
+        models={{ password: { value: password, onChange: setPassword } }}
+        actions={{ submit: (event) => void submit(event as React.FormEvent) }}
+      />
+    )
   }
 
   return (

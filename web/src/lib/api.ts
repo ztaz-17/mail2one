@@ -373,4 +373,5 @@ export interface ThemesResponse {
   options: Record<string, string | boolean>
   manifest: ThemeManifest
   css_url: string
+  templates: Record<string, string>
 }

@@ -48,6 +48,7 @@ interface ThemeValue {
   themes: ThemeInfo[]
   active: string
   manifest: ThemeManifest | null
+  templates: Record<string, string>
   options: ThemeOptions
   loading: boolean
   error: string
@@ -86,6 +87,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [themes, setThemes] = useState<ThemeInfo[]>([])
   const [active, setActive] = useState('')
   const [manifest, setManifest] = useState<ThemeManifest | null>(null)
+  const [templates, setTemplates] = useState<Record<string, string>>({})
   const [options, setOptions] = useState<ThemeOptions>({})
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -104,6 +106,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       setThemes(result.themes)
       setActive(result.active)
       setManifest(result.manifest)
+      setTemplates(result.templates ?? {})
       setOptions(result.options)
       applyOptions(result.options)
       applyThemeCSS(result.css_url)
@@ -157,6 +160,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     themes,
     active,
     manifest,
+    templates,
     options,
     loading,
     error,
@@ -164,7 +168,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     activate,
     install,
     setOption
-  }), [mode, resolved, setMode, themes, active, manifest, options, loading, error, refresh, activate, install, setOption])
+  }), [mode, resolved, setMode, themes, active, manifest, templates, options, loading, error, refresh, activate, install, setOption])
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>
 }

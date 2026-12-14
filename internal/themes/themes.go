@@ -64,6 +64,7 @@ type Manifest struct {
 	CSS         string            `json:"css"`
 	Preview     string            `json:"preview,omitempty"`
 	Options     map[string]Option `json:"options,omitempty"`
+	Templates   map[string]string `json:"templates,omitempty"`
 }
 
 // Theme описание установленной темы.
@@ -186,6 +187,19 @@ func ValidateManifest(manifest Manifest) error {
 	if path.Clean(manifest.CSS) != manifest.CSS || strings.Contains(manifest.CSS, "..") {
 		return fmt.Errorf("%w: неверный путь css", ErrInvalidTheme)
 	}
+	for name, rel := range manifest.Templates {
+		if name == "" || !idPattern.MatchString(name) {
+			return fmt.Errorf("%w: неверное имя шаблона %s", ErrInvalidTheme, name)
+		}
+		clean := path.Clean(rel)
+		if clean != rel || strings.Contains(rel, "..") || path.IsAbs(rel) {
+			return fmt.Errorf("%w: неверный путь шаблона %s", ErrInvalidTheme, name)
+		}
+		if strings.ToLower(path.Ext(rel)) != ".html" {
+			return fmt.Errorf("%w: шаблон %s должен быть .html", ErrInvalidTheme, name)
+		}
+	}
+
 	for key, option := range manifest.Options {
 		if key == "" {
 			return fmt.Errorf("%w: пустой ключ настройки", ErrInvalidTheme)
@@ -304,6 +318,25 @@ func (m *Manager) Active() (Theme, map[string]any, error) {
 		item.PreviewURL = "/api/v1/themes/" + manifest.ID + "/files/" + manifest.Preview
 	}
 	return item, m.optionsFor(manifest), nil
+}
+
+// ActiveTemplates читает HTML-шаблоны активной темы.
+func (m *Manager) ActiveTemplates(id string) (map[string]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	manifest, err := m.manifest(id)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(manifest.Templates))
+	for name, rel := range manifest.Templates {
+		data, err := os.ReadFile(filepath.Join(m.dir, id, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, fmt.Errorf("themes: шаблон %s: %w", name, err)
+		}
+		out[name] = string(data)
+	}
+	return out, nil
 }
 
 // SetActive включает тему.

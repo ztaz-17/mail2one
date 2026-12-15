@@ -97,6 +97,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     localStorage.setItem(STORAGE_KEY, next)
     setModeState(next)
     setResolved(applyTheme(next))
+    // Режим дня/ночи — индивидуальная настройка, сохраняем в профиль.
+    void api.savePreferences({ theme_mode: next }).catch(() => undefined)
   }, [])
 
   const refresh = useCallback(async () => {

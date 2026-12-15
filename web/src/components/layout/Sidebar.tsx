@@ -117,6 +117,8 @@ export function Sidebar({
           label: folderLabel(folder, t),
           icon: FOLDER_ICONS[folder.role] ?? 'folder',
           count,
+          unread: folder.unread,
+          total: folder.total,
           active: folder.id === activeFolderId
         }
       })
@@ -132,6 +134,12 @@ export function Sidebar({
     }
   })
 
+  // Служебные метки черновиков (ожидание/ошибка) не показываем в дереве:
+  // это не пользовательские метки. Если пользовательских меток нет, секцию
+  // «Метки» не рисуем совсем.
+  const userLabels = labels.filter((label) => !label.system_key)
+  const hasLabels = userLabels.length > 0
+
   const sidebarData = {
     settingsActive: settingsOpen,
     brandTitle,
@@ -144,14 +152,15 @@ export function Sidebar({
       count: item.count,
       active: activeVirtualId === item.id
     })),
-    labels: labels.map((label) => ({
+    labels: userLabels.map((label) => ({
       id: label.id,
       name: labelDisplayName(label, t),
       count: label.count,
       colorClass: 'color-' + label.color,
       active: activeLabelId === label.id
     })),
-    labelsEmpty: labels.length === 0,
+    hasLabels,
+    labelsEmpty: !hasLabels,
     accounts: accountsView,
     night: resolved === 'dark',
     themeIcon: resolved === 'dark' ? 'sun' : 'moon',
@@ -254,26 +263,27 @@ export function Sidebar({
           })}
         </div>
 
-        <div className="nav-section">
-          <div className="nav-heading">{t('labels.title')}</div>
-          {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
-          {labels.map((label) => {
-            const active = activeLabelId === label.id
-            return (
-              <button
-                key={label.id}
-                type="button"
-                className={'label-nav color-' + label.color + (active ? ' is-active' : '')}
-                aria-current={active ? 'page' : undefined}
-                onClick={() => { closeMobile(); onSelectLabel(label.id) }}
-                title={label.keyword}
-              >
-                <span className="label-nav-name">{label.name}</span>
-                {label.count > 0 ? <span className="label-nav-count">{label.count}</span> : null}
-              </button>
-            )
-          })}
-        </div>
+        {userLabels.length > 0 ? (
+          <div className="nav-section">
+            <div className="nav-heading">{t('labels.title')}</div>
+            {userLabels.map((label) => {
+              const active = activeLabelId === label.id
+              return (
+                <button
+                  key={label.id}
+                  type="button"
+                  className={'label-nav color-' + label.color + (active ? ' is-active' : '')}
+                  aria-current={active ? 'page' : undefined}
+                  onClick={() => { closeMobile(); onSelectLabel(label.id) }}
+                  title={label.keyword}
+                >
+                  <span className="label-nav-name">{label.name}</span>
+                  {label.count > 0 ? <span className="label-nav-count">{label.count}</span> : null}
+                </button>
+              )
+            })}
+          </div>
+        ) : null}
 
         <div className="nav-section">
           <div className="nav-heading">{t('nav.mailbox')}</div>
@@ -327,8 +337,10 @@ export function Sidebar({
                             <Icon name={FOLDER_ICONS[folder.role] ?? 'folder'} size={15} />
                           </span>
                           <span className="nav-label">{folderLabel(folder, t)}</span>
-                          <span className="nav-count">
-                            {folder.unread > 0 ? folder.unread : folder.total > 0 ? folder.total : ''}
+                          <span className="nav-count folder-count">
+                            {folder.unread > 0 ? <span className="account-count-unread">{folder.unread}</span> : null}
+                            {folder.unread > 0 ? <span className="account-count-sep">/</span> : null}
+                            <span>{folder.total}</span>
                           </span>
                         </button>
                       )

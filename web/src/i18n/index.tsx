@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { api } from '../lib/api'
 import type { ReactNode } from 'react'
 import en from './locales/en.json'
 import ru from './locales/ru.json'
@@ -41,6 +42,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLocaleState(next)
     localStorage.setItem(STORAGE_KEY, next)
     document.documentElement.lang = next
+    // Язык — индивидуальная настройка, сохраняем в профиль.
+    void api.savePreferences({ locale: next }).catch(() => undefined)
   }, [])
 
   // Английский всегда база. Если перевода нет, показываем английский,

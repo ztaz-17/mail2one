@@ -129,6 +129,45 @@ export function ReadingPane({
   const [oneClickDone, setOneClickDone] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
+
+  // Выпадающие списки в письме (метки, папка, отложить) закрываются по клику
+  // вне, Escape и при смене письма. Нативный <details> сам по себе этого не
+  // делает и оставался открытым.
+  useEffect(() => {
+    const closeAll = () => {
+      document
+        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+        .forEach((details) => {
+          if (details.open) details.open = false
+        })
+    }
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node
+      document
+        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+        .forEach((details) => {
+          if (details.open && !details.contains(target)) details.open = false
+        })
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') closeAll()
+    }
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
+  useEffect(() => {
+    document
+      .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+      .forEach((details) => {
+        if (details.open) details.open = false
+      })
+  }, [message?.id])
+
   useEffect(() => {
     setOneClickDone(false)
     setOneClickBusy(false)
@@ -203,7 +242,16 @@ export function ReadingPane({
         </summary>
         <div className="label-picker-list">
           {moveTargets.map((folder) => (
-            <button key={folder.id} type="button" className="label-picker-item" onClick={() => onMove(folder.id)}>
+            <button
+              key={folder.id}
+              type="button"
+              className="label-picker-item"
+              onClick={(event) => {
+                const details = (event.currentTarget as HTMLElement).closest('details')
+                if (details) details.open = false
+                onMove(folder.id)
+              }}
+            >
               <Icon name="folder" size={14} />
               <span>{folderLabel(folder, t)}</span>
             </button>
@@ -322,7 +370,12 @@ export function ReadingPane({
       imagesBlocked: !message.images_allowed && Boolean(message.has_remote_images),
       flagged: message.flagged,
       starClass: message.flagged ? 'is-starred' : '',
-      seenIcon: message.seen ? 'circle' : 'inbox',
+      starTitle: t(message.flagged ? 'actions.unstar' : 'actions.star'),
+      // Иконка показывает действие: закрытый конверт — пометить непрочитанным,
+      // открытый — пометить прочитанным.
+      seenIcon: message.seen ? 'mail' : 'mail-open',
+      seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
+      deleteTitle: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
       labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,

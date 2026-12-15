@@ -1170,14 +1170,28 @@ export function MailPage() {
           loginName={loginName}
           settingsOpen={settingsOpen}
           onSelectFolder={(id) => {
+            if (composeOpen) {
+              // Уходим из композера в дерево: закрываем его, несохранённый
+              // черновик сохранится при размонтировании.
+              setComposeOpen(false)
+              setComposerInitial(null)
+            }
             setSearchResults(null)
             go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null })
           }}
           onSelectLabel={(id) => {
+            if (composeOpen) {
+              setComposeOpen(false)
+              setComposerInitial(null)
+            }
             setSearchResults(null)
             go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null })
           }}
           onSelectVirtual={(id) => {
+            if (composeOpen) {
+              setComposeOpen(false)
+              setComposerInitial(null)
+            }
             setSearchResults(null)
             go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null })
           }}

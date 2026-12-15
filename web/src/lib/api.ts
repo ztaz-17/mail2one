@@ -64,6 +64,16 @@ export interface SessionInfo {
   sync_every: string
 }
 
+export interface UiPreferences {
+  page_size?: number
+  send_delay?: number
+  idle_lock_minutes?: number
+  sidebar_collapsed?: boolean
+  send_shortcut?: 'ctrl-enter' | 'enter'
+  theme_mode?: 'system' | 'light' | 'dark'
+  locale?: 'ru' | 'en'
+}
+
 export interface Account {
   id: number
   email: string
@@ -341,6 +351,9 @@ export const api = {
   saveBranding: (payload: Branding) =>
     request<Branding>('/branding', { method: 'PUT', body: JSON.stringify(payload) }),
   session: () => request<SessionInfo>('/session'),
+  preferences: () => request<{ preferences: UiPreferences }>('/preferences'),
+  savePreferences: (patch: UiPreferences) =>
+    request<{ preferences: UiPreferences }>('/preferences', { method: 'PUT', body: JSON.stringify(patch) }),
   auth: () => request<AuthInfo>('/auth'),
   saveLogin: (login: string) =>
     request<AuthInfo>('/auth', { method: 'PUT', body: JSON.stringify({ login }) }),

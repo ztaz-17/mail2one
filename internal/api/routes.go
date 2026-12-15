@@ -20,6 +20,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/branding", s.authRequired(s.wrap(s.handleBranding)))
 	mux.HandleFunc("PUT /api/v1/branding", s.authRequired(s.wrap(s.handleSaveBranding)))
 	mux.HandleFunc("GET /api/v1/session", s.wrap(s.handleSession))
+	mux.HandleFunc("GET /api/v1/preferences", s.authRequired(s.wrap(s.handlePreferences)))
+	mux.HandleFunc("PUT /api/v1/preferences", s.authRequired(s.wrap(s.handleSavePreferences)))
 	mux.HandleFunc("GET /api/v1/auth", s.authRequired(s.wrap(s.handleLoginInfo)))
 	mux.HandleFunc("PUT /api/v1/auth", s.authRequired(s.wrap(s.handleSaveLogin)))
 	mux.HandleFunc("POST /api/v1/login", s.wrap(s.handleLogin))

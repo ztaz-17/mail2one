@@ -504,5 +504,7 @@
   "read.reply_more": "Другие варианты ответа",
   "color.custom": "Свой цвет",
   "labels.keyword": "Ключ IMAP",
-  "labels.keyword_invalid": "Ключ IMAP: латиница, цифры, - и _, до 40 символов"
+  "labels.keyword_invalid": "Ключ IMAP: латиница, цифры, - и _, до 40 символов",
+  "menu.open": "Меню",
+  "journal.subtitle": "Вход, синхронизация, отправка и системные события."
 }

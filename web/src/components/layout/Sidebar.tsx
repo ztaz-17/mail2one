@@ -28,6 +28,7 @@ interface SidebarProps {
   activeLabelId: number | null
   activeVirtualId: string | null
   settingsOpen: boolean
+  journalOpen: boolean
   brandTitle: string
   brandIcon: string
   loginName: string
@@ -65,6 +66,7 @@ export function Sidebar({
   activeLabelId,
   activeVirtualId,
   settingsOpen,
+  journalOpen,
   brandTitle,
   brandIcon,
   loginName,
@@ -130,6 +132,7 @@ export function Sidebar({
 
   const sidebarData = {
     settingsActive: settingsOpen,
+    journalActive: journalOpen,
     brandTitle,
     brandIcon,
     hasBrandIcon: Boolean(brandIcon),
@@ -219,15 +222,6 @@ export function Sidebar({
             onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
           >
             <Icon name={resolved === 'dark' ? 'sun' : 'moon'} size={16} />
-          </button>
-          <button
-            type="button"
-            className="sidebar-icon-button"
-            title={t('actions.logout')}
-            aria-label={t('actions.logout')}
-            onClick={onLogout}
-          >
-            <Icon name="logout" size={16} />
           </button>
         </div>
       </div>
@@ -369,16 +363,9 @@ export function Sidebar({
           <Icon name="filter" size={16} />
           <span>{t('actions.rules')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
+        <button type="button" className={'sidebar-action' + (journalOpen ? ' is-active' : '')} onClick={() => { closeMobile(); onOpenJournal() }} title={t('actions.journal')}>
           <Icon name="journal" size={16} />
           <span>{t('actions.journal')}</span>
-        </button>
-        <button type="button" className="sidebar-action sidebar-collapse" onClick={() => {
-          if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) closeMobile()
-          else appShell.openSidebar()
-        }} title={t('actions.collapse_sidebar')}>
-          <Icon name="menu" size={16} />
-          <span>{t('actions.collapse_sidebar')}</span>
         </button>
         <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenHelp() }} title={t('actions.help')}>
           <Icon name="help" size={16} />

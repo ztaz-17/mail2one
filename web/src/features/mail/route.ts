@@ -23,6 +23,7 @@ export interface MailRoute {
   messageId: number | null
   query: string
   settings: string | null
+  journal?: boolean
 }
 
 export const SETTINGS_SECTIONS = [
@@ -68,7 +69,8 @@ export function parseMailRoute(search: string): MailRoute {
     selection,
     messageId: positiveInt(params.get('message')),
     query: params.get('q') ?? '',
-    settings
+    settings,
+    journal: params.get('journal') === '1'
   }
 }
 
@@ -81,6 +83,7 @@ export function mailRouteUrl(route: MailRoute): string {
   if (route.messageId !== null) params.set('message', String(route.messageId))
   if (route.query) params.set('q', route.query)
   if (route.settings) params.set('settings', route.settings)
+  if (route.journal) params.set('journal', '1')
   const query = params.toString()
   return query ? '/?' + query : '/'
 }

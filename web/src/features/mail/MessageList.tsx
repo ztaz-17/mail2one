@@ -459,16 +459,6 @@ export function MessageList({
                 </div>
               ) : null}
             </div>
-            <button
-              type="button"
-              className="icon-button"
-              title={spamTitle}
-              aria-label={spamTitle}
-              disabled={!hasSelection}
-              onClick={() => onBulkAction(spamAction)}
-            >
-              <Icon name={spamIcon} size={16} />
-            </button>
             <div className="bulk-move" data-menu="move">
               <button
                 type="button"
@@ -505,6 +495,16 @@ export function MessageList({
                 </div>
               ) : null}
             </div>
+            <button
+              type="button"
+              className="icon-button"
+              title={spamTitle}
+              aria-label={spamTitle}
+              disabled={!hasSelection}
+              onClick={() => onBulkAction(spamAction)}
+            >
+              <Icon name={spamIcon} size={16} />
+            </button>
             <button
               type="button"
               className="icon-button"

@@ -69,6 +69,7 @@ interface ReadingPaneProps {
   onToggleFlagged: (flagged: boolean) => void
   onSetLabels: (add: number[], remove: number[]) => void
   onMove: (folderId: number) => void
+  onSpam: (message: MessageFull) => void
   onDelete: (permanent: boolean) => void
   onReply: (message: MessageFull) => void
   onReplyAll: (message: MessageFull) => void
@@ -100,6 +101,7 @@ export function ReadingPane({
   onToggleFlagged,
   onSetLabels,
   onMove,
+  onSpam,
   onDelete,
   onReply,
   onReplyAll,
@@ -127,6 +129,7 @@ export function ReadingPane({
   const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
   const deleteLabel = t(message?.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete')
+  const spamLabel = t(message?.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam')
 
   // Выпадающие списки в письме (метки, папка, отложить) закрываются по клику
   // вне, Escape и при смене письма. Нативный <details> сам по себе этого не
@@ -361,6 +364,7 @@ export function ReadingPane({
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
       deleteLabel: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
+      spamLabel: t(message.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam'),
       labels: message.labels.map((label) => {
         const color = labelColorProps(label.color)
         return { id: label.id, name: labelDisplayName(label, t), colorClass: color.className, colorStyle: color.style }
@@ -442,6 +446,7 @@ export function ReadingPane({
           loadImages: () => onLoadImages(message),
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
+          spam: () => onSpam(message),
           delete: () => onDelete(message.folder_role === 'trash'),
           setMode: (_event, arg) => setMode(arg as Mode),
           removeLabel: (_event, arg) => onSetLabels([], [Number(arg)])
@@ -527,6 +532,15 @@ export function ReadingPane({
               }}>{t('read.snooze.week')}</button>
             </div>
           </details>
+          <button
+            type="button"
+            className="ghost-button reading-spam"
+            title={spamLabel}
+            aria-label={spamLabel}
+            onClick={() => onSpam(message)}
+          >
+            {spamLabel}
+          </button>
           <button
             type="button"
             className="ghost-button reading-delete"

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import { Icon } from '../icons'
 import type { ReactNode } from 'react'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
@@ -8,6 +9,7 @@ import { ThemeTemplate } from '../../theme/Template'
 interface AppShellContextValue {
   openSidebar: () => void
   closeSidebar: () => void
+  toggleSidebar: () => void
 }
 
 const AppShellContext = createContext<AppShellContextValue | null>(null)
@@ -35,17 +37,29 @@ export function AppShell({ sidebar, children }: AppShellProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarCollapsed)
 
   const closeSidebar = useCallback(() => setSidebarOpen(false), [])
-  const openSidebar = useCallback(() => {
-    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
-      setSidebarOpen(true)
-      return
-    }
+  const flipDesktop = useCallback(() => {
     setSidebarCollapsed((previous) => {
       const next = !previous
       saveSidebarCollapsed(next)
       return next
     })
   }, [])
+  const openSidebar = useCallback(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
+      setSidebarOpen(true)
+      return
+    }
+    flipDesktop()
+  }, [flipDesktop])
+  // Кнопка-гамбургер: на широком экране сворачивает/разворачивает меню,
+  // на узком — открывает и закрывает выезжающее меню.
+  const toggleSidebar = useCallback(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) {
+      setSidebarOpen((previous) => !previous)
+      return
+    }
+    flipDesktop()
+  }, [flipDesktop])
 
   useEffect(() => {
     if (!sidebarOpen) return
@@ -56,7 +70,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [sidebarOpen, closeSidebar])
 
-  const context = useMemo(() => ({ openSidebar, closeSidebar }), [openSidebar, closeSidebar])
+  const context = useMemo(() => ({ openSidebar, closeSidebar, toggleSidebar }), [openSidebar, closeSidebar, toggleSidebar])
 
   if (templates['app-shell']) {
     return (
@@ -65,7 +79,7 @@ export function AppShell({ sidebar, children }: AppShellProps) {
           html={templates['app-shell']}
           t={t}
           data={{ sidebarOpen, sidebarState: sidebarCollapsed ? 'collapsed' : 'expanded' }}
-          actions={{ closeSidebar: () => closeSidebar() }}
+          actions={{ closeSidebar: () => closeSidebar(), toggleSidebar: () => toggleSidebar() }}
           slots={{ sidebar, content: children }}
         />
       </AppShellContext.Provider>
@@ -83,6 +97,16 @@ export function AppShell({ sidebar, children }: AppShellProps) {
             onClick={closeSidebar}
           />
         ) : null}
+        <button
+          type="button"
+          className="sidebar-toggle"
+          aria-label={t('menu.open')}
+          title={t('menu.open')}
+          aria-expanded={!sidebarCollapsed}
+          onClick={toggleSidebar}
+        >
+          <Icon name="menu" size={18} />
+        </button>
         {sidebar}
         <div className="app-main">{children}</div>
       </div>

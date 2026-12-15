@@ -504,5 +504,7 @@
   "read.reply_more": "More reply options",
   "color.custom": "Custom color",
   "labels.keyword": "IMAP keyword",
-  "labels.keyword_invalid": "IMAP keyword: Latin letters, digits, - and _, up to 40 characters"
+  "labels.keyword_invalid": "IMAP keyword: Latin letters, digits, - and _, up to 40 characters",
+  "menu.open": "Menu",
+  "journal.subtitle": "Sign-in, sync, sending and system events."
 }

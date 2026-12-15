@@ -24,7 +24,7 @@ import { ComposerPane } from './ComposerPane'
 import type { ComposerInitial } from './ComposerPane'
 import { PendingSendDialog } from './PendingSendDialog'
 import { SettingsDialog } from './SettingsDialog'
-import { JournalDialog } from './JournalDialog'
+import { JournalPage } from './JournalPage'
 import { RulesDialog } from './RulesDialog'
 import { HotkeysHelpDialog } from './HotkeysHelpDialog'
 import { mailRouteUrl, parseMailRoute } from './route'
@@ -57,6 +57,7 @@ export function MailPage() {
   const selectedId = route.messageId
   const query = route.query
   const settingsOpen = route.settings !== null
+  const journalOpen = route.journal === true
   const section = route.settings || 'appearance'
   const selectionKey = selection ? selection.kind + ':' + selection.id : ''
   const [messages, setMessages] = useState<MessageSummary[]>([])
@@ -77,7 +78,6 @@ export function MailPage() {
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
-  const [journalOpen, setJournalOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [toast, setToast] = useState('')
   const [branding, setBranding] = useState({ title: 'mail2one', icon: '' })
@@ -181,15 +181,16 @@ export function MailPage() {
   // Если в адресе нет выбранной папки, открываем первую общую папку.
   // Заменяем адрес, чтобы обновление страницы оставалось на том же месте.
   useEffect(() => {
-    if (route.selection || virtualFolders.length === 0) return
+    if (route.selection || route.journal || virtualFolders.length === 0) return
     const first = virtualFolders[0]
     navigate(mailRouteUrl({
       selection: { kind: 'virtual', id: first.id },
       messageId: route.messageId,
       query: route.query,
-      settings: route.settings
+      settings: route.settings,
+      journal: route.journal
     }), { replace: true })
-  }, [route.selection, route.messageId, route.query, route.settings, virtualFolders, navigate])
+  }, [route.selection, route.messageId, route.query, route.settings, route.journal, virtualFolders, navigate])
 
   // Старый адрес с удалённой папкой, меткой или общей папкой возвращает на главную.
   useEffect(() => {
@@ -520,6 +521,18 @@ export function MailPage() {
     const index = list.findIndex((item) => item.id === id)
     if (index < 0) return null
     return (list[index + 1] ?? list[index - 1] ?? null)?.id ?? null
+  }
+
+  // «В спам» из письма: в Спам (junk) или обратно во Входящие, если письмо
+  // уже в Спаме. Перенос идёт тем же путём, что и из меню «В папку».
+  const spamMessage = (message: MessageFull) => {
+    const role = message.folder_role === 'junk' ? 'inbox' : 'junk'
+    const target = folders.find((folder) => folder.account_id === message.account_id && folder.role === role)
+    if (!target) {
+      showToast(t('common.error'))
+      return
+    }
+    moveMessage(target.id)
   }
 
   const moveMessage = (folderId: number) => {
@@ -1167,6 +1180,7 @@ export function MailPage() {
           brandIcon={branding.icon}
           loginName={loginName}
           settingsOpen={settingsOpen}
+          journalOpen={journalOpen}
           onSelectFolder={(id) => {
             if (composeOpen) {
               // Уходим из композера в дерево: закрываем его, несохранённый
@@ -1175,7 +1189,7 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null })
+            go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null, journal: false })
           }}
           onSelectLabel={(id) => {
             if (composeOpen) {
@@ -1183,7 +1197,7 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null })
+            go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null, journal: false })
           }}
           onSelectVirtual={(id) => {
             if (composeOpen) {
@@ -1191,20 +1205,17 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null })
+            go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null, journal: false })
           }}
           onCompose={() => {
-            if (settingsOpen) go({ settings: null }, { replace: true })
+            if (settingsOpen || journalOpen) go({ settings: null, journal: false }, { replace: true })
             setComposerInitial(null)
             setComposeOpen(true)
           }}
-          onOpenSettings={() => go({ settings: section })}
-          onOpenJournal={() => {
-            if (settingsOpen) go({ settings: null }, { replace: true })
-            setJournalOpen(true)
-          }}
+          onOpenSettings={() => go({ settings: section, journal: false })}
+          onOpenJournal={() => go({ journal: true, settings: null })}
           onOpenRules={() => {
-            if (settingsOpen) go({ settings: null }, { replace: true })
+            if (settingsOpen || journalOpen) go({ settings: null, journal: false }, { replace: true })
             setRulesOpen(true)
           }}
           onOpenHelp={() => setHelpOpen(true)}
@@ -1233,6 +1244,8 @@ export function MailPage() {
             if (selection) void loadPage(selection, 0)
           }}
         />
+      ) : journalOpen ? (
+        <JournalPage onClose={() => go({ journal: false }, { replace: true })} />
       ) : (
       <div className={'mail-workspace' + (selectedId !== null ? ' has-selection' : '') + (composeOpen ? ' is-composing' : '')}>
         <MessageList
@@ -1258,7 +1271,7 @@ export function MailPage() {
           onMarkAllRead={() => void markAllRead()}
           onEmptyFolder={() => void emptyFolder()}
           onCompose={() => {
-            if (settingsOpen) go({ settings: null }, { replace: true })
+            if (settingsOpen || journalOpen) go({ settings: null, journal: false }, { replace: true })
             setComposerInitial(null)
             setComposeOpen(true)
           }}
@@ -1296,6 +1309,7 @@ export function MailPage() {
             onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
             onSetLabels={(add, remove) => void applyLabels(add, remove)}
             onMove={(folderId) => void moveMessage(folderId)}
+            onSpam={(message) => spamMessage(message)}
             onDelete={(permanent) => void deleteMessage(permanent)}
             onReply={(message) => openReply(message, 'reply')}
             onReplyAll={(message) => openReply(message, 'replyAll')}
@@ -1319,7 +1333,6 @@ export function MailPage() {
       )}
 
       {helpOpen ? <HotkeysHelpDialog onClose={() => setHelpOpen(false)} /> : null}
-      {journalOpen ? <JournalDialog onClose={() => setJournalOpen(false)} /> : null}
       {rulesOpen ? (
         <RulesDialog
           accounts={accounts}

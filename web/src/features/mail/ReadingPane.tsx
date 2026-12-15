@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
-import { labelDisplayName } from '../../lib/labels'
+import { labelDisplayName, userLabels } from '../../lib/labels'
+import { groupFoldersByAccount } from '../../lib/folders'
 import { absoluteURL, api } from '../../lib/api'
-import type { Draft, Folder, Label, MessageFull, MessageSummary } from '../../lib/api'
+import type { Account, Draft, Folder, Label, MessageFull, MessageSummary } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
+import { FolderOptions } from './FolderOptions'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
@@ -57,17 +59,13 @@ function initialsOf(name: string): string {
   return parts.slice(0, 2).map((part) => part[0] ?? '').join('').toUpperCase()
 }
 
-function folderLabel(folder: Folder, t: (key: string) => string): string {
-  const key = 'folder.' + folder.role
-  const label = t(key)
-  return label === key ? folder.name : label
-}
 
 interface ReadingPaneProps {
   message: MessageFull | null
   loading: boolean
   labels: Label[]
   folders: Folder[]
+  accounts: Account[]
   onBack: () => void
   onToggleSeen: (seen: boolean) => void
   onToggleFlagged: (flagged: boolean) => void
@@ -98,6 +96,7 @@ export function ReadingPane({
   loading,
   labels,
   folders,
+  accounts,
   onBack,
   onToggleSeen,
   onToggleFlagged,
@@ -207,13 +206,14 @@ export function ReadingPane({
   }
 
   const attached = new Set(message.labels.map((label) => label.id))
-  const moveTargets = folders.filter(
-    (folder) => folder.id !== message.folder_id
-  )
+  const moveGroups = groupFoldersByAccount(accounts, folders, t, {
+    onlyAccountId: message.account_id,
+    excludeFolderId: message.folder_id
+  })
 
   // В письме в списке меток только пользовательские: служебные
   // «В ожидании»/«Ошибка» — состояние черновика, а не ручная метка.
-  const pickerLabels = labels.filter((label) => !label.system_key)
+  const pickerLabels = userLabels(labels)
 
   if (templates.reading) {
     const labelPicker = (
@@ -251,21 +251,7 @@ export function ReadingPane({
           <Icon name="folder" size={16} />
         </summary>
         <div className="label-picker-list">
-          {moveTargets.map((folder) => (
-            <button
-              key={folder.id}
-              type="button"
-              className="label-picker-item"
-              onClick={(event) => {
-                const details = (event.currentTarget as HTMLElement).closest('details')
-                if (details) details.open = false
-                onMove(folder.id)
-              }}
-            >
-              <Icon name="folder" size={14} />
-              <span>{folderLabel(folder, t)}</span>
-            </button>
-          ))}
+          <FolderOptions groups={moveGroups} onPick={onMove} />
         </div>
       </details>
     )
@@ -607,7 +593,7 @@ export function ReadingPane({
             aria-label={message.seen ? t('actions.mark_unread') : t('actions.mark_read')}
             onClick={() => onToggleSeen(!message.seen)}
           >
-            <Icon name={message.seen ? 'circle' : 'inbox'} size={17} />
+            <Icon name={message.seen ? 'mail' : 'mail-open'} size={17} />
           </button>
 
           <details className="label-picker" ref={pickerRef}>
@@ -619,8 +605,8 @@ export function ReadingPane({
               <Icon name="tag" size={17} />
             </summary>
             <div className="label-picker-list">
-              {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
-              {labels.map((label) => {
+              {pickerLabels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
+              {pickerLabels.map((label) => {
                 const on = attached.has(label.id)
                 return (
                   <button
@@ -660,17 +646,7 @@ export function ReadingPane({
               <Icon name="folder" size={16} />
             </summary>
             <div className="label-picker-list">
-              {moveTargets.map((folder) => (
-                <button
-                  key={folder.id}
-                  type="button"
-                  className="label-picker-item"
-                  onClick={() => onMove(folder.id)}
-                >
-                  <Icon name="folder" size={14} />
-                  <span>{folderLabel(folder, t)}</span>
-                </button>
-              ))}
+              <FolderOptions groups={moveGroups} onPick={onMove} />
             </div>
           </details>
 

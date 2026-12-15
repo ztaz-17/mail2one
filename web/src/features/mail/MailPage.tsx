@@ -18,6 +18,7 @@ import type {
 import { MessageList } from './MessageList'
 import { readPageSize, readSendDelay } from '../../lib/preferences'
 import { formatFullDate } from '../../lib/format'
+import { folderLabel } from '../../lib/folders'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
 import type { ComposerInitial } from './ComposerPane'
@@ -634,10 +635,7 @@ export function MailPage() {
     }
     const folder = folders.find((item) => item.id === selection.id)
     if (!folder) return t('common.loading')
-    const key = 'folder.' + folder.role
-    const roleLabel = t(key)
-    const folderLabel = roleLabel === key ? folder.name : roleLabel
-    return folderLabel
+    return folderLabel(folder, t)
   }, [selection, labels, virtualFolders, folders, searching, query, t])
 
   const accountsMap = useMemo(
@@ -1292,6 +1290,7 @@ export function MailPage() {
             loading={fullLoading}
             labels={labels}
             folders={folders.filter((folder) => folder.account_id === full?.account_id)}
+          accounts={accounts}
             onBack={() => selectMessage(null, { replace: true })}
             onToggleSeen={(seen) => void toggleSeen(seen)}
             onToggleFlagged={(flagged) => void toggleFlagged(flagged)}

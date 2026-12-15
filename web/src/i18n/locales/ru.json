@@ -106,7 +106,6 @@
   "actions.moved": "Письмо перемещено",
   "actions.deleted": "Письмо в Корзине",
   "actions.deleted_forever": "Письмо удалено",
-  "confirm.delete": "Переместить письмо в Корзину?",
   "confirm.delete_forever": "Удалить письмо навсегда? Отменить будет нельзя.",
   "virtual.title": "Общие папки",
   "virtual.all": "Все входящие",

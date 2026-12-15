@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"mail2one/internal/contracts"
 	"mail2one/internal/store"
@@ -234,6 +235,68 @@ func (s *Service) SyncAccountNow(ctx context.Context, id int64) error {
 	}
 	s.runSyncAccounts(ctx, []store.Account{account})
 	return nil
+}
+
+// SyncFolderNow синхронизирует одну папку ящика. Используется IDLE: пришло
+// письмо в INBOX — не нужно заново обходить все папки ящика.
+func (s *Service) SyncFolderNow(ctx context.Context, accountID int64, folder string) error {
+	account, err := s.st.GetAccount(ctx, accountID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if !account.Enabled {
+		return fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
+	}
+	if strings.TrimSpace(folder) == "" {
+		return fmt.Errorf("%w: не указана папка", ErrAccountInvalid)
+	}
+	s.syncMu.Lock()
+	running := s.syncState.Running
+	s.syncMu.Unlock()
+	if running {
+		return ErrSyncRunning
+	}
+	s.syncMu.Lock()
+	if s.syncState.Running {
+		s.syncMu.Unlock()
+		return ErrSyncRunning
+	}
+	s.syncState.Running = true
+	s.syncState.LastError = ""
+	s.syncState.Progress = account.Email + ": " + folder
+	s.syncMu.Unlock()
+	defer func() {
+		s.syncMu.Lock()
+		s.syncState.Running = false
+		s.syncState.LastAt = time.Now()
+		s.syncMu.Unlock()
+	}()
+	if err := s.syncAccountFolders(ctx, account, folder); err != nil {
+		s.setSyncState(func(st *SyncStatus) { st.LastError = account.Email + ": " + err.Error() })
+		s.log.Error("синхронизация папки", "account", account.Email, "folder", folder, "error", err)
+		_ = s.addJournal(ctx, journalSyncKind, account.ID, "Ошибка синхронизации папки "+folder, err.Error())
+		return err
+	}
+	s.log.Info("синхронизация папки по IDLE", "account", account.Email, "folder", folder)
+	s.finishSync(ctx)
+	return nil
+}
+
+// TriggerFolderSync запускает синхронизацию одной папки в фоне. Если сейчас
+// идёт полный проход, ждёт его окончания и повторяет.
+func (s *Service) TriggerFolderSync(accountID int64, folder string) {
+	go func() {
+		for attempt := 0; attempt < 60; attempt++ {
+			err := s.SyncFolderNow(context.Background(), accountID, folder)
+			if err == nil || !errors.Is(err, ErrSyncRunning) {
+				return
+			}
+			time.Sleep(2 * time.Second)
+		}
+	}()
 }
 
 // DeleteAccount убирает ящик из хаба. В самом почтовом ящике ничего не меняется.

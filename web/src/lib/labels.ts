@@ -5,3 +5,8 @@ export function labelDisplayName(label: Label, t: (key: string) => string): stri
   if (label.system_key && !label.name) return t('label.' + label.system_key)
   return label.name
 }
+
+/** Только пользовательские метки: служебные pending/error — не ручные метки. */
+export function userLabels(labels: Label[]): Label[] {
+  return labels.filter((label) => !label.system_key)
+}

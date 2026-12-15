@@ -110,7 +110,7 @@ func (s *Service) watchAccountIdle(ctx context.Context, account store.Account) {
 		}
 		session, err := s.dialer.Open(ctx, cfg)
 		if err != nil {
-			s.log.Debug("IDLE: список папок", "account", account.Email, "error", err)
+			s.log.Warn("IDLE: список папок", "account", account.Email, "error", err)
 			select {
 			case <-ctx.Done():
 				return
@@ -176,7 +176,7 @@ func (s *Service) watchFolderIdle(ctx context.Context, account store.Account, fo
 		}
 		session, err := s.dialer.Open(ctx, cfg)
 		if err != nil {
-			s.log.Debug("IDLE: соединение", "account", account.Email, "folder", folder, "error", err)
+			s.log.Warn("IDLE: соединение", "account", account.Email, "folder", folder, "error", err)
 			select {
 			case <-ctx.Done():
 				return
@@ -193,7 +193,7 @@ func (s *Service) watchFolderIdle(ctx context.Context, account store.Account, fo
 			if ctx.Err() != nil {
 				return
 			}
-			s.log.Debug("IDLE: ожидание", "account", account.Email, "folder", folder, "error", watchErr)
+			s.log.Warn("IDLE: ожидание", "account", account.Email, "folder", folder, "error", watchErr)
 			select {
 			case <-ctx.Done():
 				return
@@ -206,7 +206,8 @@ func (s *Service) watchFolderIdle(ctx context.Context, account store.Account, fo
 		}
 		backoff = 5 * time.Second
 		// Сервер сообщил об изменении папки: синхронизируем только этот ящик.
-		s.TriggerAccountSync(account.ID)
+		s.log.Info("IDLE: изменение папки", "account", account.Email, "folder", folder)
+		s.TriggerFolderSync(account.ID, folder)
 		s.BroadcastEvent("mail")
 		select {
 		case <-ctx.Done():

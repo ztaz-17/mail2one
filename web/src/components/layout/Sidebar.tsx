@@ -3,7 +3,8 @@ import { Icon } from '../icons'
 import type { IconName } from '../icons'
 import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
-import { labelDisplayName } from '../../lib/labels'
+import { labelDisplayName, userLabels } from '../../lib/labels'
+import { compareFolders, folderLabel } from '../../lib/folders'
 import { useTheme } from '../../theme'
 import { useAppShell } from './AppShell'
 import { ThemeTemplate } from '../../theme/Template'
@@ -16,8 +17,6 @@ const FOLDER_ICONS: Record<string, IconName> = {
   junk: 'alert',
   archive: 'folder'
 }
-
-const ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash']
 
 interface SidebarProps {
   accounts: Account[]
@@ -42,19 +41,7 @@ interface SidebarProps {
   onLogout: () => void
 }
 
-function folderLabel(folder: Folder, t: (key: string) => string): string {
-  if (folder.role && folder.role !== 'other') {
-    const key = 'folder.' + folder.role
-    const label = t(key)
-    if (label !== key) return label
-  }
-  return folder.name
-}
 
-function folderOrder(folder: Folder): number {
-  const index = ROLE_ORDER.indexOf(folder.role)
-  return index === -1 ? ROLE_ORDER.length : index
-}
 
 function accountCounts(folders: Folder[], accountID: number): { unread: number; total: number } {
   let unread = 0
@@ -109,7 +96,7 @@ export function Sidebar({
     const { unread, total } = accountCounts(folders, account.id)
     const accountFolders = folders
       .filter((folder) => folder.account_id === account.id)
-      .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
+      .sort(compareFolders)
       .map((folder) => {
         const count = folder.unread > 0 ? folder.unread : folder.total > 0 ? folder.total : ''
         return {
@@ -137,8 +124,8 @@ export function Sidebar({
   // Служебные метки черновиков (ожидание/ошибка) не показываем в дереве:
   // это не пользовательские метки. Если пользовательских меток нет, секцию
   // «Метки» не рисуем совсем.
-  const userLabels = labels.filter((label) => !label.system_key)
-  const hasLabels = userLabels.length > 0
+  const visibleLabels = userLabels(labels)
+  const hasLabels = visibleLabels.length > 0
 
   const sidebarData = {
     settingsActive: settingsOpen,
@@ -152,7 +139,7 @@ export function Sidebar({
       count: item.count,
       active: activeVirtualId === item.id
     })),
-    labels: userLabels.map((label) => ({
+    labels: visibleLabels.map((label) => ({
       id: label.id,
       name: labelDisplayName(label, t),
       count: label.count,
@@ -263,10 +250,10 @@ export function Sidebar({
           })}
         </div>
 
-        {userLabels.length > 0 ? (
+        {visibleLabels.length > 0 ? (
           <div className="nav-section">
             <div className="nav-heading">{t('labels.title')}</div>
-            {userLabels.map((label) => {
+            {visibleLabels.map((label) => {
               const active = activeLabelId === label.id
               return (
                 <button
@@ -292,7 +279,7 @@ export function Sidebar({
             const { unread, total } = accountCounts(folders, account.id)
             const accountFolders = folders
               .filter((folder) => folder.account_id === account.id)
-              .sort((a, b) => folderOrder(a) - folderOrder(b) || a.name.localeCompare(b.name))
+              .sort(compareFolders)
             return (
               <div className={'account-group' + (account.enabled ? '' : ' is-disabled')} key={account.id}>
                 <button

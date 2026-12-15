@@ -62,7 +62,7 @@ export function MessageRow({
       starIcon: 'star',
       starClass: message.flagged ? 'is-on' : '',
       starTitle: message.flagged ? t('actions.unstar') : t('actions.star'),
-      seenIcon: message.seen ? 'circle' : 'inbox',
+      seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: message.seen ? t('actions.mark_unread') : t('actions.mark_read'),
       deleteTitle: t('actions.delete')
     }
@@ -149,7 +149,7 @@ export function MessageRow({
               onToggleSeen(message)
             }}
           >
-            <Icon name={message.seen ? 'circle' : 'inbox'} size={15} />
+            <Icon name={message.seen ? 'mail' : 'mail-open'} size={15} />
           </button>
           <button
             type="button"

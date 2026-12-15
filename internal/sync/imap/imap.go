@@ -172,49 +172,71 @@ func (s *Session) ListFolders(ctx context.Context) ([]contracts.FolderInfo, erro
 
 // FetchEnvelopes открывает папку только для чтения и отдаёт все заголовки.
 func (s *Session) FetchEnvelopes(ctx context.Context, folder string) (contracts.FolderInfo, []contracts.Envelope, error) {
-	if err := ctx.Err(); err != nil {
+	info, err := s.selectReadOnly(ctx, folder)
+	if err != nil {
 		return contracts.FolderInfo{}, nil, err
+	}
+	uids, err := s.searchUIDs(ctx, &libimap.SearchCriteria{})
+	if err != nil {
+		return contracts.FolderInfo{}, nil, err
+	}
+	envs, err := s.fetchEnvelopesByUIDs(ctx, uids)
+	if err != nil {
+		return contracts.FolderInfo{}, nil, err
+	}
+	return info, envs, nil
+}
+
+// FetchNewEnvelopes отдаёт только письма с UID больше sinceUID. Нужен IDLE:
+// пришло одно письмо — не перечитываем все заголовки папки.
+func (s *Session) FetchNewEnvelopes(ctx context.Context, folder string, sinceUID uint32) (contracts.FolderInfo, []contracts.Envelope, error) {
+	info, err := s.selectReadOnly(ctx, folder)
+	if err != nil {
+		return contracts.FolderInfo{}, nil, err
+	}
+	criteria := &libimap.SearchCriteria{}
+	if sinceUID > 0 {
+		var set libimap.UIDSet
+		set.AddRange(libimap.UID(sinceUID+1), 0)
+		criteria.UID = []libimap.UIDSet{set}
+	}
+	uids, err := s.searchUIDs(ctx, criteria)
+	if err != nil {
+		return contracts.FolderInfo{}, nil, err
+	}
+	envs, err := s.fetchEnvelopesByUIDs(ctx, uids)
+	if err != nil {
+		return contracts.FolderInfo{}, nil, err
+	}
+	return info, envs, nil
+}
+
+func (s *Session) selectReadOnly(ctx context.Context, folder string) (contracts.FolderInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return contracts.FolderInfo{}, err
 	}
 	selectData, err := s.client.Select(folder, &libimap.SelectOptions{ReadOnly: true}).Wait()
 	if err != nil {
-		return contracts.FolderInfo{}, nil, fmt.Errorf("imap: открытие папки %s: %w", folder, err)
+		return contracts.FolderInfo{}, fmt.Errorf("imap: открытие папки %s: %w", folder, err)
 	}
 	s.selected = folder
 	s.selectedRW = false
-	info := contracts.FolderInfo{
+	return contracts.FolderInfo{
 		Name:        folder,
 		UIDValidity: selectData.UIDValidity,
 		NumMessages: selectData.NumMessages,
 		ReadOnly:    true,
-	}
-
-	uids, err := s.allUIDs(ctx)
-	if err != nil {
-		return contracts.FolderInfo{}, nil, err
-	}
-	out := make([]contracts.Envelope, 0, len(uids))
-	for start := 0; start < len(uids); start += batchSize {
-		end := start + batchSize
-		if end > len(uids) {
-			end = len(uids)
-		}
-		envs, err := s.fetchEnvelopes(ctx, uids[start:end])
-		if err != nil {
-			return contracts.FolderInfo{}, nil, err
-		}
-		out = append(out, envs...)
-	}
-	return info, out, nil
+	}, nil
 }
 
-func (s *Session) allUIDs(ctx context.Context) ([]libimap.UID, error) {
+func (s *Session) searchUIDs(ctx context.Context, criteria *libimap.SearchCriteria) ([]libimap.UID, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	search, err := s.client.UIDSearch(&libimap.SearchCriteria{}, &libimap.SearchOptions{ReturnAll: true}).Wait()
+	search, err := s.client.UIDSearch(criteria, &libimap.SearchOptions{ReturnAll: true}).Wait()
 	if err != nil {
 		// Не все серверы поддерживают ESEARCH RETURN, пробуем обычный SEARCH.
-		search, err = s.client.UIDSearch(&libimap.SearchCriteria{}, nil).Wait()
+		search, err = s.client.UIDSearch(criteria, nil).Wait()
 		if err != nil {
 			return nil, fmt.Errorf("imap: поиск писем: %w", err)
 		}
@@ -228,6 +250,22 @@ func (s *Session) allUIDs(ctx context.Context) ([]libimap.UID, error) {
 		return nil, nil
 	}
 	return nums, nil
+}
+
+func (s *Session) fetchEnvelopesByUIDs(ctx context.Context, uids []libimap.UID) ([]contracts.Envelope, error) {
+	out := make([]contracts.Envelope, 0, len(uids))
+	for start := 0; start < len(uids); start += batchSize {
+		end := start + batchSize
+		if end > len(uids) {
+			end = len(uids)
+		}
+		envs, err := s.fetchEnvelopes(ctx, uids[start:end])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, envs...)
+	}
+	return out, nil
 }
 
 func (s *Session) fetchEnvelopes(ctx context.Context, uids []libimap.UID) ([]contracts.Envelope, error) {
@@ -516,7 +554,7 @@ func (s *Session) messageUIDs(ctx context.Context, messageID string) ([]uint32, 
 		return out, nil
 	}
 	// Сервер не нашёл по HEADER SEARCH: читаем заголовки папки и сверяем сами.
-	all, err := s.allUIDs(ctx)
+	all, err := s.searchUIDs(ctx, &libimap.SearchCriteria{})
 	if err != nil || len(all) == 0 {
 		return nil, nil
 	}
@@ -622,11 +660,13 @@ func (s *Session) Watch(ctx context.Context, folder string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, err := s.client.Select(folder, &libimap.SelectOptions{ReadOnly: true}).Wait(); err != nil {
+	// SELECT без ReadOnly: часть серверов (например, mail.ru) не присылает
+	// EXISTS в IDLE для выбранной только для чтения папки.
+	if _, err := s.client.Select(folder, &libimap.SelectOptions{ReadOnly: false}).Wait(); err != nil {
 		return fmt.Errorf("imap: наблюдение за %s: %w", folder, err)
 	}
 	s.selected = folder
-	s.selectedRW = false
+	s.selectedRW = true
 	updates := make(chan struct{}, 1)
 	s.watchMu.Lock()
 	s.watchCh = updates

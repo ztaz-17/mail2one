@@ -40,20 +40,6 @@ func (s *Service) TriggerSync() {
 	go s.runSync(context.Background())
 }
 
-// TriggerAccountSync запускает синхронизацию одного ящика. Если в этот момент
-// идёт общая синхронизация, несколько раз пробует дождаться её конца.
-func (s *Service) TriggerAccountSync(id int64) {
-	go func() {
-		for attempt := 0; attempt < 10; attempt++ {
-			err := s.SyncAccountNow(context.Background(), id)
-			if err == nil || !errors.Is(err, ErrSyncRunning) {
-				return
-			}
-			time.Sleep(3 * time.Second)
-		}
-	}()
-}
-
 // SyncStatus отдаёт состояние последнего прохода.
 func (s *Service) SyncStatus() SyncStatus {
 	s.syncMu.Lock()
@@ -116,8 +102,13 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 				"Синхронизация завершена: "+account.Email, "все папки прочитаны")
 		}
 	}
+	s.finishSync(ctx)
+}
+
+// finishSync общие шаги после синхронизации: журнал, правила, автоответчик,
+// напоминания и событие для интерфейса.
+func (s *Service) finishSync(ctx context.Context) {
 	s.trimJournal(ctx)
-	// Новые письма сразу проходят через включённые правила и автоответчик.
 	s.ApplyEnabledRules(ctx)
 	s.processAutoresponder(ctx)
 	s.processSenderLists(ctx)
@@ -126,6 +117,11 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 }
 
 func (s *Service) syncAccount(ctx context.Context, account store.Account) error {
+	return s.syncAccountFolders(ctx, account, "")
+}
+
+// syncAccountFolders синхронизирует все папки ящика или только одну (по IDLE).
+func (s *Service) syncAccountFolders(ctx context.Context, account store.Account, onlyFolder string) error {
 	cfg, err := s.accountConfig(ctx, account)
 	if err != nil {
 		return err
@@ -149,12 +145,24 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 		labelCache[label.Keyword] = label.ID
 	}
 	for _, fi := range folders {
+		if onlyFolder != "" && fi.Name != onlyFolder {
+			continue
+		}
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		s.setSyncState(func(st *SyncStatus) {
 			st.Progress = account.Email + ": " + fi.Name
 		})
+		if onlyFolder != "" {
+			handled, ierr := s.syncFolderIncremental(ctx, session, account, fi, labelCache)
+			if ierr == nil && handled {
+				continue
+			}
+			if ierr != nil {
+				s.log.Warn("инкрементальная синхронизация папки", "folder", fi.Name, "error", ierr)
+			}
+		}
 		if err := s.syncFolder(ctx, session, account, fi, labelCache); err != nil {
 			_ = s.addJournal(ctx, journalSyncKind, account.ID,
 				"Ошибка папки "+fi.Name, err.Error())
@@ -164,33 +172,16 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 	return nil
 }
 
-func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) error {
-	info, envelopes, err := session.FetchEnvelopes(ctx, fi.Name)
-	if err != nil {
-		return err
-	}
-	if fi.Delimiter == 0 {
-		fi.Delimiter = info.Delimiter
-	}
-	folderID, err := s.st.UpsertFolder(ctx, store.Folder{
-		AccountID:   account.ID,
-		Name:        fi.Name,
-		Delimiter:   string(fi.Delimiter),
-		Role:        fi.Role,
-		UIDValidity: info.UIDValidity,
-	})
-	if err != nil {
-		return err
-	}
+type pendingLabel struct {
+	id       int64
+	keywords []string
+}
 
-	unread := 0
-	maxUID := uint32(0)
-	serverUIDs := make(map[uint32]bool, len(envelopes))
-	type pendingLabels struct {
-		id       int64
-		keywords []string
-	}
-	pending := make([]pendingLabels, 0, len(envelopes))
+// storeEnvelopes раскладывает заголовки писем в локальную базу и возвращает
+// данные для переписывания меток и удаления пропавших писем.
+func (s *Service) storeEnvelopes(ctx context.Context, account store.Account, folderID int64, envelopes []contracts.Envelope) (unread int, maxUID uint32, serverUIDs map[uint32]bool, pending []pendingLabel, err error) {
+	serverUIDs = make(map[uint32]bool, len(envelopes))
+	pending = make([]pendingLabel, 0, len(envelopes))
 	for _, e := range envelopes {
 		serverUIDs[e.UID] = true
 		seen := hasFlag(e.Flags, "\\Seen")
@@ -200,7 +191,7 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 		if e.UID > maxUID {
 			maxUID = e.UID
 		}
-		messageID, err := s.st.UpsertMessage(ctx, store.Message{
+		messageID, uerr := s.st.UpsertMessage(ctx, store.Message{
 			AccountID:  account.ID,
 			FolderID:   folderID,
 			UID:        e.UID,
@@ -217,62 +208,53 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			Answered:   hasFlag(e.Flags, "\\Answered"),
 			Draft:      hasFlag(e.Flags, "\\Draft"),
 		})
-		if err != nil {
-			return err
+		if uerr != nil {
+			return 0, 0, nil, nil, uerr
 		}
 		// Пишем в pending все письма: так снимаются метки, убранные на сервере.
-		pending = append(pending, pendingLabels{id: messageID, keywords: labelKeywords(e.Flags)})
+		pending = append(pending, pendingLabel{id: messageID, keywords: labelKeywords(e.Flags)})
 	}
+	return unread, maxUID, serverUIDs, pending, nil
+}
 
-	// Метки переписываем, только если набор keywords на сервере изменился.
-	if len(pending) > 0 {
-		ids := make([]int64, 0, len(pending))
-		for _, item := range pending {
-			ids = append(ids, item.id)
-		}
-		existing, err := s.st.LabelsForMessages(ctx, ids)
-		if err != nil {
-			return err
-		}
-		for _, item := range pending {
-			if sameLabelSet(existing[item.id], item.keywords) {
-				continue
-			}
-			labelIDs, err := s.ensureLabels(ctx, item.keywords, labelCache)
-			if err != nil {
-				return err
-			}
-			if err := s.st.SetMessageLabels(ctx, item.id, labelIDs); err != nil {
-				return err
-			}
-		}
+// syncEnvelopeLabels переписывает метки, только если набор keywords на сервере
+// изменился.
+func (s *Service) syncEnvelopeLabels(ctx context.Context, pending []pendingLabel, labelCache map[string]int64) error {
+	if len(pending) == 0 {
+		return nil
 	}
-
-	// Убираем локальные письма, которых больше нет на сервере: их удалили
-	// или перенесли в другом клиенте.
-	localUIDs, err := s.st.ListFolderUIDs(ctx, folderID)
+	ids := make([]int64, 0, len(pending))
+	for _, item := range pending {
+		ids = append(ids, item.id)
+	}
+	existing, err := s.st.LabelsForMessages(ctx, ids)
 	if err != nil {
 		return err
 	}
-	for uid, localID := range localUIDs {
-		if !serverUIDs[uid] {
-			if err := s.st.DeleteMessage(ctx, localID); err != nil {
-				s.log.Warn("удаление локальной копии", "message_id", localID, "error", err)
-			}
-			if unread > 0 {
-				unread--
-			}
+	for _, item := range pending {
+		if sameLabelSet(existing[item.id], item.keywords) {
+			continue
+		}
+		labelIDs, err := s.ensureLabels(ctx, item.keywords, labelCache)
+		if err != nil {
+			return err
+		}
+		if err := s.st.SetMessageLabels(ctx, item.id, labelIDs); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	// Догружаем тела писем, которых ещё нет в локальной копии.
+// fetchMissingBodies догружает тела писем, которых ещё нет в локальной копии.
+func (s *Service) fetchMissingBodies(ctx context.Context, session MailSession, folderName string, folderID int64) error {
 	for {
 		missing, err := s.st.ListMissingBodies(ctx, folderID, 20)
 		if err != nil {
 			return err
 		}
 		if len(missing) == 0 {
-			break
+			return nil
 		}
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -283,7 +265,7 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			uids = append(uids, m.UID)
 			byUID[m.UID] = m
 		}
-		raws, err := session.FetchRaw(ctx, fi.Name, uids)
+		raws, err := session.FetchRaw(ctx, folderName, uids)
 		if err != nil {
 			return err
 		}
@@ -309,7 +291,55 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 			}
 		}
 	}
+}
 
+func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) error {
+	info, envelopes, err := session.FetchEnvelopes(ctx, fi.Name)
+	if err != nil {
+		return err
+	}
+	if fi.Delimiter == 0 {
+		fi.Delimiter = info.Delimiter
+	}
+	folderID, err := s.st.UpsertFolder(ctx, store.Folder{
+		AccountID:   account.ID,
+		Name:        fi.Name,
+		Delimiter:   string(fi.Delimiter),
+		Role:        fi.Role,
+		UIDValidity: info.UIDValidity,
+	})
+	if err != nil {
+		return err
+	}
+
+	unread, maxUID, serverUIDs, pending, err := s.storeEnvelopes(ctx, account, folderID, envelopes)
+	if err != nil {
+		return err
+	}
+	if err := s.syncEnvelopeLabels(ctx, pending, labelCache); err != nil {
+		return err
+	}
+
+	// Убираем локальные письма, которых больше нет на сервере: их удалили
+	// или перенесли в другом клиенте.
+	localUIDs, err := s.st.ListFolderUIDs(ctx, folderID)
+	if err != nil {
+		return err
+	}
+	for uid, localID := range localUIDs {
+		if !serverUIDs[uid] {
+			if err := s.st.DeleteMessage(ctx, localID); err != nil {
+				s.log.Warn("удаление локальной копии", "message_id", localID, "error", err)
+			}
+			if unread > 0 {
+				unread--
+			}
+		}
+	}
+
+	if err := s.fetchMissingBodies(ctx, session, fi.Name, folderID); err != nil {
+		return err
+	}
 	if err := s.st.RecalcFolderCounts(ctx, folderID); err != nil {
 		return err
 	}
@@ -317,6 +347,65 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 		return err
 	}
 	return nil
+}
+
+// syncFolderIncremental обновляет папку после IDLE только новыми письмами.
+// Возвращает false, если нужен полный проход (удаления, смена UIDVALIDITY,
+// первый синк папки). Один новый UID в INBOX — вместо обхода всех 350 писем.
+func (s *Service) syncFolderIncremental(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) (bool, error) {
+	folders, err := s.st.ListFolders(ctx, account.ID)
+	if err != nil {
+		return false, err
+	}
+	var local *store.Folder
+	for i := range folders {
+		if folders[i].Name == fi.Name {
+			local = &folders[i]
+			break
+		}
+	}
+	if local == nil || local.LastUID == 0 {
+		return false, nil
+	}
+	info, envelopes, err := session.FetchNewEnvelopes(ctx, fi.Name, local.LastUID)
+	if err != nil {
+		return false, err
+	}
+	if info.UIDValidity != local.UIDValidity {
+		return false, nil
+	}
+	// Если изменилось не только количество в большую сторону (удаления,
+	// переносы), надёжнее полный проход.
+	if int(info.NumMessages) != local.Total+len(envelopes) {
+		return false, nil
+	}
+	if len(envelopes) == 0 {
+		return true, nil
+	}
+	_, maxUID, _, pending, err := s.storeEnvelopes(ctx, account, local.ID, envelopes)
+	if err != nil {
+		return false, err
+	}
+	if err := s.syncEnvelopeLabels(ctx, pending, labelCache); err != nil {
+		return false, err
+	}
+	if err := s.fetchMissingBodies(ctx, session, fi.Name, local.ID); err != nil {
+		return false, err
+	}
+	if err := s.st.RecalcFolderCounts(ctx, local.ID); err != nil {
+		return false, err
+	}
+	fresh, err := s.st.GetFolder(ctx, local.ID)
+	if err != nil {
+		return false, err
+	}
+	if maxUID < local.LastUID {
+		maxUID = local.LastUID
+	}
+	if err := s.st.UpdateFolderState(ctx, local.ID, maxUID, fresh.Total, fresh.Unread); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // sameLabelSet сравнивает метки из базы с keywords с сервера.

@@ -5,7 +5,8 @@ import type { IconName } from '../../components/icons'
 import { useAppShell } from '../../components/layout/AppShell'
 import type { Account, Folder, Label, MessageSummary, SyncStatus } from '../../lib/api'
 import { formatListDate } from '../../lib/format'
-import { labelDisplayName } from '../../lib/labels'
+import { labelDisplayName, userLabels } from '../../lib/labels'
+import { groupFoldersByAccount } from '../../lib/folders'
 import { MessageRow } from './MessageRow'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -122,20 +123,12 @@ export function MessageList({
   const spamAction = junkFolder ? 'not_spam' : 'spam'
   const spamTitle = t(junkFolder ? 'actions.not_spam' : 'actions.spam')
   const spamIcon: IconName = junkFolder ? 'inbox' : 'alert'
-  const moveGroups = Array.from(accounts.values())
-    .map((account) => ({
-      account: account.email,
-      email: account.email,
-      folders: folders
-        .filter((folder) => folder.account_id === account.id)
-        .map((folder) => ({ id: folder.id, name: folder.name }))
-    }))
-    .filter((group) => group.folders.length > 0)
+  const moveGroups = groupFoldersByAccount(Array.from(accounts.values()), folders, t)
   const allSelectedHaveLabel = (labelID: number) =>
     selectedCount > 0 && selectedMessages.every((message) => message.labels.some((label) => label.id === labelID))
   // Служебные метки (ожидание/ошибка отправки) в массовом выборе не нужны:
   // это состояния черновиков, а не пользовательские метки.
-  const pickerLabels = labels.filter((label) => !label.system_key)
+  const pickerLabels = userLabels(labels)
   const labelItems = pickerLabels.map((label) => ({
     id: label.id,
     name: labelDisplayName(label, t),
@@ -486,7 +479,7 @@ export function MessageList({
               {moveOpen ? (
                 <div className="bulk-move-menu">
                   {moveGroups.map((group) => (
-                    <div key={group.email} className="bulk-move-group">
+                    <div key={group.account} className="bulk-move-group">
                       <div className="bulk-move-account">{group.account}</div>
                       {group.folders.map((folder) => (
                         <button

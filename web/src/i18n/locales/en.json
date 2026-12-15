@@ -106,7 +106,6 @@
   "actions.moved": "Message moved",
   "actions.deleted": "Message moved to Trash",
   "actions.deleted_forever": "Message deleted",
-  "confirm.delete": "Move this message to Trash?",
   "confirm.delete_forever": "Delete this message forever? This cannot be undone.",
   "virtual.title": "Shared folders",
   "virtual.all": "All inboxes",

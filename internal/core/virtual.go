@@ -21,10 +21,11 @@ var (
 
 // VirtualFolderView общая папка для интерфейса.
 type VirtualFolderView struct {
-	ID    string       `json:"id"`
-	Name  string       `json:"name,omitempty"`
-	Rules VirtualRules `json:"rules"`
-	Count int          `json:"count"`
+	ID     string       `json:"id"`
+	Name   string       `json:"name,omitempty"`
+	Rules  VirtualRules `json:"rules"`
+	Count  int          `json:"count"`
+	Unread int          `json:"unread"`
 }
 
 const customPrefix = "custom:"
@@ -42,8 +43,9 @@ func (s *Service) VirtualFolders(ctx context.Context) ([]VirtualFolderView, erro
 			Name:  item.Name,
 			Rules: item.Rules,
 		}
-		if count, err := s.st.CountMessagesVirtual(ctx, item.Rules); err == nil {
-			view.Count = count
+		if total, unread, err := s.st.CountMessagesVirtual(ctx, item.Rules); err == nil {
+			view.Count = total
+			view.Unread = unread
 		}
 		out = append(out, view)
 	}

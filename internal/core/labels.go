@@ -25,6 +25,7 @@ type LabelView struct {
 	Color     string `json:"color"`
 	SystemKey string `json:"system_key,omitempty"`
 	Count     int    `json:"count"`
+	Unread    int    `json:"unread"`
 }
 
 // ErrSystemLabel системную метку удалить нельзя.
@@ -52,8 +53,9 @@ func (s *Service) Labels(ctx context.Context) ([]LabelView, error) {
 	out := make([]LabelView, 0, len(list))
 	for _, l := range list {
 		view := toLabelView(l)
-		if count, err := s.st.CountMessagesByLabel(ctx, l.ID); err == nil {
-			view.Count = count
+		if total, unread, err := s.st.CountMessagesByLabel(ctx, l.ID); err == nil {
+			view.Count = total
+			view.Unread = unread
 		}
 		out = append(out, view)
 	}

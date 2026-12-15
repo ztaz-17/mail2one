@@ -126,15 +126,15 @@ func (s *Store) DeleteVirtualFolder(ctx context.Context, id int64) error {
 	})
 }
 
-// CountMessagesVirtual считает письма под условия запроса.
-func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (int, error) {
+// CountMessagesVirtual считает письма под условия запроса: всего и
+// непрочитанных. Оба числа нужны дереву.
+func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (total, unread int, err error) {
 	where, args := virtualWhere(rules)
-	query := "SELECT COUNT(*) FROM messages m JOIN folders f ON f.id = m.folder_id" + where
-	var count int
-	if err := s.read.QueryRowContext(ctx, query, args...).Scan(&count); err != nil {
-		return 0, fmt.Errorf("store: счётчик запроса: %w", err)
+	query := "SELECT COUNT(*), COALESCE(SUM(CASE WHEN m.seen = 0 THEN 1 ELSE 0 END), 0) FROM messages m JOIN folders f ON f.id = m.folder_id" + where
+	if err := s.read.QueryRowContext(ctx, query, args...).Scan(&total, &unread); err != nil {
+		return 0, 0, fmt.Errorf("store: счётчик запроса: %w", err)
 	}
-	return count, nil
+	return total, unread, nil
 }
 
 func virtualWhere(rules VirtualRules) (string, []any) {

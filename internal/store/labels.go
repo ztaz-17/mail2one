@@ -210,14 +210,14 @@ WHERE ml.message_id = ? ORDER BY l.name COLLATE NOCASE`, messageID)
 	return out, rows.Err()
 }
 
-// CountMessagesByLabel считает письма с меткой.
-func (s *Store) CountMessagesByLabel(ctx context.Context, labelID int64) (int, error) {
-	var count int
-	if err := s.read.QueryRowContext(ctx,
-		"SELECT COUNT(*) FROM message_labels WHERE label_id = ?", labelID).Scan(&count); err != nil {
-		return 0, fmt.Errorf("store: счётчик метки: %w", err)
+// CountMessagesByLabel считает письма с меткой: всего и непрочитанных.
+func (s *Store) CountMessagesByLabel(ctx context.Context, labelID int64) (total, unread int, err error) {
+	const query = `SELECT COUNT(*), COALESCE(SUM(CASE WHEN m.seen = 0 THEN 1 ELSE 0 END), 0)
+FROM message_labels ml JOIN messages m ON m.id = ml.message_id WHERE ml.label_id = ?`
+	if err := s.read.QueryRowContext(ctx, query, labelID).Scan(&total, &unread); err != nil {
+		return 0, 0, fmt.Errorf("store: счётчик метки: %w", err)
 	}
-	return count, nil
+	return total, unread, nil
 }
 
 // LabelsForMessages отдаёт метки для набора писем одним запросом.

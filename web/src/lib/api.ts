@@ -99,6 +99,7 @@ export interface Label {
   color: string
   system_key?: string
   count: number
+  unread: number
 }
 
 export interface MessageSummary {
@@ -335,6 +336,7 @@ export interface VirtualFolder {
   builtin?: boolean
   rules: VirtualRules
   count: number
+  unread: number
 }
 
 export interface JournalEntry {

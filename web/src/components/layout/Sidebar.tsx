@@ -137,12 +137,16 @@ export function Sidebar({
       id: item.id,
       label: item.name ?? item.id,
       count: item.count,
+      unread: item.unread,
+      total: item.count,
       active: activeVirtualId === item.id
     })),
     labels: visibleLabels.map((label) => ({
       id: label.id,
       name: labelDisplayName(label, t),
       count: label.count,
+      unread: label.unread,
+      total: label.count,
       colorClass: 'color-' + label.color,
       active: activeLabelId === label.id
     })),
@@ -244,7 +248,11 @@ export function Sidebar({
               >
                 <span className="nav-icon"><Icon name="search" size={16} /></span>
                 <span className="nav-label">{label}</span>
-                {item.count > 0 ? <span className="nav-count">{item.count}</span> : null}
+                <span className="nav-count folder-count">
+                  {item.unread > 0 ? <span className="account-count-unread">{item.unread}</span> : null}
+                  {item.unread > 0 ? <span className="account-count-sep">/</span> : null}
+                  <span>{item.count}</span>
+                </span>
               </button>
             )
           })}
@@ -265,7 +273,11 @@ export function Sidebar({
                   title={label.keyword}
                 >
                   <span className="label-nav-name">{label.name}</span>
-                  {label.count > 0 ? <span className="label-nav-count">{label.count}</span> : null}
+                  <span className="label-nav-count folder-count">
+                    {label.unread > 0 ? <span className="account-count-unread">{label.unread}</span> : null}
+                    {label.unread > 0 ? <span className="account-count-sep">/</span> : null}
+                    <span>{label.count}</span>
+                  </span>
                 </button>
               )
             })}

@@ -26,6 +26,8 @@ interface SettingsDialogProps {
   onBrandingChanged: (brand: Branding) => void
   loginName: string
   onLoginChanged: (login: string) => void
+  section: string
+  onSectionChange: (section: string) => void
   onPageSizeChanged: (size: number) => void
 }
 
@@ -76,6 +78,8 @@ export function SettingsDialog({
   onBrandingChanged,
   loginName,
   onLoginChanged,
+  section,
+  onSectionChange,
   onPageSizeChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
@@ -122,7 +126,6 @@ export function SettingsDialog({
   const [virtualEditID, setVirtualEditID] = useState<string | null>(null)
   const [themeBusy, setThemeBusy] = useState(false)
   const [themeError, setThemeError] = useState('')
-  const [section, setSection] = useState('appearance')
   const [pageSize, setPageSize] = useState(readPageSize)
   const [sendMode, setSendMode] = useState<'now' | 'delay'>(() => decomposeDelay(readSendDelay()).mode)
   const [sendAmount, setSendAmount] = useState(() => decomposeDelay(readSendDelay()).amount)
@@ -2104,7 +2107,7 @@ export function SettingsDialog({
           }}
           actions={{
             close: () => onClose(),
-            selectSection: (_event, id) => setSection(id)
+            selectSection: (_event, id) => onSectionChange(id)
           }}
           slots={{ content: sectionsContent }}
         />
@@ -2156,7 +2159,7 @@ export function SettingsDialog({
               role="tab"
               aria-selected={section === id}
               className={section === id ? 'is-active' : ''}
-              onClick={() => setSection(id)}
+              onClick={() => onSectionChange(id)}
             >
               {t(labelKey)}
             </button>

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { AppShell } from '../../components/layout/AppShell'
 import { Sidebar } from '../../components/layout/Sidebar'
 import { useAuth } from '../../app/AuthProvider'
@@ -25,6 +26,8 @@ import { SettingsDialog } from './SettingsDialog'
 import { JournalDialog } from './JournalDialog'
 import { RulesDialog } from './RulesDialog'
 import { HotkeysHelpDialog } from './HotkeysHelpDialog'
+import { mailRouteUrl, parseMailRoute } from './route'
+import type { MailRoute, Selection } from './route'
 
 const emptySync: SyncStatus = { running: false, last_at: '', last_error: '', progress: '' }
 
@@ -38,11 +41,6 @@ function threadKey(subject: string): string {
   return value.replace(/\s+/g, ' ').trim()
 }
 
-type Selection =
-  | { kind: 'folder'; id: number }
-  | { kind: 'label'; id: number }
-  | { kind: 'virtual'; id: string }
-
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
 export function MailPage() {
   const { t, locale } = useI18n()
@@ -51,17 +49,23 @@ export function MailPage() {
   const [folders, setFolders] = useState<Folder[]>([])
   const [labels, setLabels] = useState<Label[]>([])
   const [virtualFolders, setVirtualFolders] = useState<VirtualFolder[]>([])
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const location = useLocation()
+  const navigate = useNavigate()
+  const route = useMemo(() => parseMailRoute(location.search), [location.search])
+  const selection = route.selection
+  const selectedId = route.messageId
+  const query = route.query
+  const settingsOpen = route.settings !== null
+  const section = route.settings || 'appearance'
+  const selectionKey = selection ? selection.kind + ':' + selection.id : ''
   const [messages, setMessages] = useState<MessageSummary[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loadingList, setLoadingList] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const requestSeqRef = useRef(0)
   const loadingMoreRef = useRef(false)
-  const [selectedId, setSelectedId] = useState<number | null>(null)
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
-  const [query, setQuery] = useState('')
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
   const [selectedIds, setSelectedIds] = useState<ReadonlySet<number>>(new Set())
   const [pendingSend, setPendingSend] = useState<Draft | null>(null)
@@ -72,7 +76,6 @@ export function MailPage() {
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
-  const [settingsOpen, setSettingsOpen] = useState(false)
   const [journalOpen, setJournalOpen] = useState(false)
   const [rulesOpen, setRulesOpen] = useState(false)
   const [toast, setToast] = useState('')
@@ -80,6 +83,18 @@ export function MailPage() {
   const [loginName, setLoginName] = useState('admin')
 
   const showToast = useCallback((message: string) => setToast(message), [])
+
+  const go = useCallback((patch: Partial<MailRoute>, options?: { replace?: boolean }) => {
+    const next: MailRoute = { ...route, ...patch }
+    const url = mailRouteUrl(next)
+    if (url === mailRouteUrl(route)) return
+    navigate(url, options)
+  }, [navigate, route])
+
+  const selectMessage = useCallback((id: number | null, options?: { replace?: boolean }) => {
+    if (id === route.messageId) return
+    go({ messageId: id }, options)
+  }, [go, route.messageId])
 
   useEffect(() => {
     document.title = branding.title || 'mail2one'
@@ -89,11 +104,6 @@ export function MailPage() {
     const [folderRes, accountRes] = await Promise.all([api.folders(), api.accounts()])
     setFolders(folderRes.folders)
     setAccounts(accountRes.accounts)
-    setSelection((previous) => {
-      if (!previous) return null
-      if (previous.kind === 'folder' && !folderRes.folders.some((f) => f.id === previous.id)) return null
-      return previous
-    })
   }, [])
 
   const loadLabels = useCallback(async () => {
@@ -153,14 +163,7 @@ export function MailPage() {
       .then((info) => setLoginName(info.login))
       .catch(() => undefined)
     Promise.all([loadFolders(), loadLabels(), loadVirtual(), loadDrafts()])
-      .then(([, , virtuals]) => {
-        setSelection((previous) => {
-          if (previous) return previous
-          const first = virtuals[0]
-          return first ? { kind: 'virtual', id: first.id } : null
-        })
-        return api.syncStatus()
-      })
+      .then(() => api.syncStatus())
       .then((status) => {
         if (!alive) return
         setSync(status)
@@ -174,13 +177,38 @@ export function MailPage() {
     }
   }, [loadFolders, loadLabels, loadVirtual, loadDrafts, showToast, t])
 
+  // Если в адресе нет выбранной папки, открываем первую общую папку.
+  // Заменяем адрес, чтобы обновление страницы оставалось на том же месте.
+  useEffect(() => {
+    if (route.selection || virtualFolders.length === 0) return
+    const first = virtualFolders[0]
+    navigate(mailRouteUrl({
+      selection: { kind: 'virtual', id: first.id },
+      messageId: route.messageId,
+      query: route.query,
+      settings: route.settings
+    }), { replace: true })
+  }, [route.selection, route.messageId, route.query, route.settings, virtualFolders, navigate])
+
+  // Старый адрес с удалённой папкой, меткой или общей папкой возвращает на главную.
   useEffect(() => {
     if (!selection) return
-    setSelectedId(null)
-    setFull(null)
+    if (selection.kind === 'folder' && folders.length > 0 && !folders.some((item) => item.id === selection.id)) {
+      navigate('/', { replace: true })
+    } else if (selection.kind === 'label' && labels.length > 0 && !labels.some((item) => item.id === selection.id)) {
+      navigate('/', { replace: true })
+    } else if (selection.kind === 'virtual' && virtualFolders.length > 0 && !virtualFolders.some((item) => item.id === selection.id)) {
+      navigate('/', { replace: true })
+    }
+  }, [selection, folders, labels, virtualFolders, navigate])
+
+  useEffect(() => {
+    if (!selection) return
     setSelectedIds(new Set())
     loadPage(selection, 0).catch(() => showToast(t('common.error')))
-  }, [selection, loadPage, showToast, t])
+    // selectionKey, а не объект selection: иначе открытие письма или
+    // переключение настроек перезагружало бы список с первой страницы.
+  }, [selectionKey, loadPage, showToast, t])
 
   // После обновления списка или удаления в выбранных не должно оставаться
   // писем, которых уже нет на экране.
@@ -249,7 +277,7 @@ export function MailPage() {
       }
     }, 2000)
     return () => window.clearInterval(timer)
-  }, [busy, selection, loadFolders, loadLabels, loadVirtual, loadPage])
+  }, [busy, selectionKey, loadFolders, loadLabels, loadVirtual, loadPage])
 
   // Живые события: IDLE на сервере присылает mail/sync, плюс запасной
   // опрос статуса синхронизации, если поток SSE через прокси не проходит.
@@ -296,7 +324,7 @@ export function MailPage() {
       window.clearInterval(poll)
       if (timer) window.clearTimeout(timer)
     }
-  }, [selection, pageSize, loadFolders, loadLabels, loadVirtual, loadPage])
+  }, [selectionKey, pageSize, loadFolders, loadLabels, loadVirtual, loadPage])
 
   const searchFolderID = selection?.kind === 'folder' ? selection.id : 0
 
@@ -321,7 +349,7 @@ export function MailPage() {
       alive = false
       window.clearTimeout(timer)
     }
-  }, [query, selection, searchFolderID, showToast, t])
+  }, [query, searchFolderID, showToast, t])
 
   useEffect(() => {
     let alive = true
@@ -442,7 +470,7 @@ export function MailPage() {
       const next = pickNextAfter(full.id)
       await api.moveMessage(full.id, folderId)
       showToast(t('actions.moved'))
-      setSelectedId(next)
+      selectMessage(next, { replace: true })
       setFull(null)
       setBusy(true)
       setSync((previous) => ({ ...previous, running: true }))
@@ -462,7 +490,7 @@ export function MailPage() {
       const next = pickNextAfter(full.id)
       await api.deleteMessage(full.id, permanent)
       showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
-      setSelectedId(next)
+      selectMessage(next, { replace: true })
       setFull(null)
       setBusy(true)
       setSync((previous) => ({ ...previous, running: true }))
@@ -610,7 +638,7 @@ export function MailPage() {
       const next = pickNextAfter(message.id)
       await api.deleteMessage(message.id, false)
       showToast(t('actions.deleted'))
-      if (selectedId === message.id) setSelectedId(next)
+      if (selectedId === message.id) selectMessage(next, { replace: true })
       setMessages((current) => current.filter((item) => item.id !== message.id))
       setSearchResults((current) => (current ? current.filter((item) => item.id !== message.id) : current))
       void loadFolders()
@@ -632,9 +660,9 @@ export function MailPage() {
     helpOpen
   }
   const hotkeyActions = useRef({
-    select: (id: number | null) => setSelectedId(id),
+    select: (id: number | null) => selectMessage(id, { replace: true }),
     clear: () => {
-      setSelectedId(null)
+      selectMessage(null, { replace: true })
       setFull(null)
     },
     star: quickToggleStar,
@@ -642,9 +670,9 @@ export function MailPage() {
     del: quickDelete
   })
   hotkeyActions.current = {
-    select: (id) => setSelectedId(id),
+    select: (id) => selectMessage(id, { replace: true }),
     clear: () => {
-      setSelectedId(null)
+      selectMessage(null, { replace: true })
       setFull(null)
     },
     star: quickToggleStar,
@@ -767,7 +795,7 @@ export function MailPage() {
       const next = pickNextAfter(message.id)
       await api.snoozeMessage(message.id, until)
       showToast(t('read.snoozed'))
-      setSelectedId(next)
+      selectMessage(next, { replace: true })
       setMessages((prev) => prev.filter((item) => item.id !== message.id))
       setSearchResults((prev) => (prev ? prev.filter((item) => item.id !== message.id) : prev))
       if (selection) await loadPage(selection, 0)
@@ -964,7 +992,7 @@ export function MailPage() {
     if (!window.confirm(t('draft.delete_confirm'))) return
     try {
       await api.deleteDraft(draft.message_id)
-      setSelectedId(null)
+      selectMessage(null, { replace: true })
       showToast(t('draft.deleted'))
       await loadDrafts()
       await loadFolders()
@@ -989,27 +1017,31 @@ export function MailPage() {
           loginName={loginName}
           settingsOpen={settingsOpen}
           onSelectFolder={(id) => {
-            setSettingsOpen(false)
-            setQuery('')
             setSearchResults(null)
-            setSelection({ kind: 'folder', id })
+            go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null })
           }}
           onSelectLabel={(id) => {
-            setSettingsOpen(false)
-            setQuery('')
             setSearchResults(null)
-            setSelection({ kind: 'label', id })
+            go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null })
           }}
           onSelectVirtual={(id) => {
-            setSettingsOpen(false)
-            setQuery('')
             setSearchResults(null)
-            setSelection({ kind: 'virtual', id })
+            go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null })
           }}
-          onCompose={() => { setSettingsOpen(false); setComposerInitial(null); setComposeOpen(true) }}
-          onOpenSettings={() => setSettingsOpen(true)}
-          onOpenJournal={() => { setSettingsOpen(false); setJournalOpen(true) }}
-          onOpenRules={() => { setSettingsOpen(false); setRulesOpen(true) }}
+          onCompose={() => {
+            if (settingsOpen) go({ settings: null }, { replace: true })
+            setComposerInitial(null)
+            setComposeOpen(true)
+          }}
+          onOpenSettings={() => go({ settings: section })}
+          onOpenJournal={() => {
+            if (settingsOpen) go({ settings: null }, { replace: true })
+            setJournalOpen(true)
+          }}
+          onOpenRules={() => {
+            if (settingsOpen) go({ settings: null }, { replace: true })
+            setRulesOpen(true)
+          }}
           onOpenHelp={() => setHelpOpen(true)}
           onLogout={() => void logout()}
         />
@@ -1021,7 +1053,9 @@ export function MailPage() {
           folders={folders}
           labels={labels}
           virtualFolders={virtualFolders}
-          onClose={() => setSettingsOpen(false)}
+          section={section}
+          onSectionChange={(next) => go({ settings: next }, { replace: true })}
+          onClose={() => go({ settings: null }, { replace: true })}
           onMessage={showToast}
           onLabelsChanged={() => void loadLabels()}
           onVirtualChanged={() => void loadVirtual()}
@@ -1051,14 +1085,18 @@ export function MailPage() {
           hasMore={hasMore && !searching}
           emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
-          onQueryChange={setQuery}
+          onQueryChange={(value) => go({ query: value }, { replace: true })}
           onRefresh={() => void startSync()}
           folderBulk={selection?.kind === 'folder'}
           canEmptyFolder={selection?.kind === 'folder' && ['trash', 'junk'].includes(folders.find((item) => item.id === selection.id)?.role ?? '')}
           onMarkAllRead={() => void markAllRead()}
           onEmptyFolder={() => void emptyFolder()}
-          onCompose={() => { setSettingsOpen(false); setComposerInitial(null); setComposeOpen(true) }}
-          onSelect={setSelectedId}
+          onCompose={() => {
+            if (settingsOpen) go({ settings: null }, { replace: true })
+            setComposerInitial(null)
+            setComposeOpen(true)
+          }}
+          onSelect={(id) => selectMessage(id)}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
           onDelete={(message) => void quickDelete(message)}
@@ -1084,7 +1122,7 @@ export function MailPage() {
             loading={fullLoading}
             labels={labels}
             folders={folders.filter((folder) => folder.account_id === full?.account_id)}
-            onBack={() => setSelectedId(null)}
+            onBack={() => selectMessage(null, { replace: true })}
             onToggleSeen={(seen) => void toggleSeen(seen)}
             onToggleFlagged={(flagged) => void toggleFlagged(flagged)}
             onSetLabels={(add, remove) => void applyLabels(add, remove)}
@@ -1096,7 +1134,7 @@ export function MailPage() {
             onUnsubscribe={(message, url, mailto) => openUnsubscribe(message, url, mailto)}
             onOneClickUnsubscribe={oneClickUnsubscribe}
             thread={threadMessages}
-            onOpenThreadMessage={(id) => setSelectedId(id)}
+            onOpenThreadMessage={(id) => selectMessage(id)}
             onSnooze={(message, until) => void snoozeMessage(message, until)}
             onLoadImages={(message) => void loadImages(message)}
             onSaveAsTemplate={saveAsTemplate}

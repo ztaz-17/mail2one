@@ -3,6 +3,7 @@ import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
 import { groupFoldersByAccount } from '../../lib/folders'
+import { labelColorProps } from '../../lib/colors'
 import { absoluteURL, api } from '../../lib/api'
 import type { Account, Draft, Folder, Label, MessageFull, MessageSummary } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
@@ -255,20 +256,21 @@ export function ReadingPane({
           {pickerLabels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
           {pickerLabels.map((label) => {
             const on = attached.has(label.id)
+            const color = labelColorProps(label.color)
             return (
               <button
                 key={label.id}
                 type="button"
-                className={'label-picker-item' + (on ? ' is-on' : '')}
+                className={'label-picker-item ' + color.className + (on ? ' is-on' : '')}
+                style={color.style}
                 onClick={() => {
                   if (on) onSetLabels([], [label.id])
                   else onSetLabels([label.id], [])
                   if (pickerRef.current) pickerRef.current.open = false
                 }}
               >
-                <span className={'label-dot color-' + label.color} aria-hidden="true" />
                 <span>{labelDisplayName(label, t)}</span>
-                {on ? <Icon name="x" size={13} /> : null}
+                {on ? <Icon name="check" size={13} /> : null}
               </button>
             )
           })}
@@ -359,7 +361,10 @@ export function ReadingPane({
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
       deleteLabel: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
-      labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
+      labels: message.labels.map((label) => {
+        const color = labelColorProps(label.color)
+        return { id: label.id, name: labelDisplayName(label, t), colorClass: color.className, colorStyle: color.style }
+      }),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
       showAttachments: message.attachments.length > 0 && mode !== 'headers',
@@ -574,20 +579,22 @@ export function ReadingPane({
               {formatFullDate(message.date, locale)}
               {message.labels.length > 0 ? (
                 <span className="reading-labels">
-                  {message.labels.map((label) => (
-                    <span className="label-chip" key={label.id}>
-                      <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                      {label.name}
-                      <button
-                        type="button"
-                        className="label-chip-remove"
-                        aria-label={t('labels.remove')}
-                        onClick={() => onSetLabels([], [label.id])}
-                      >
-                        <Icon name="x" size={11} />
-                      </button>
-                    </span>
-                  ))}
+                  {message.labels.map((label) => {
+                    const color = labelColorProps(label.color)
+                    return (
+                      <span className={'label-chip ' + color.className} style={color.style} key={label.id}>
+                        {label.name}
+                        <button
+                          type="button"
+                          className="label-chip-remove"
+                          aria-label={t('labels.remove')}
+                          onClick={() => onSetLabels([], [label.id])}
+                        >
+                          <Icon name="x" size={11} />
+                        </button>
+                      </span>
+                    )
+                  })}
                 </span>
               ) : null}
             </span>
@@ -636,20 +643,21 @@ export function ReadingPane({
               {pickerLabels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
               {pickerLabels.map((label) => {
                 const on = attached.has(label.id)
+                const color = labelColorProps(label.color)
                 return (
                   <button
                     key={label.id}
                     type="button"
-                    className={'label-picker-item' + (on ? ' is-on' : '')}
+                    className={'label-picker-item ' + color.className + (on ? ' is-on' : '')}
+                    style={color.style}
                     onClick={() => {
                       if (on) onSetLabels([], [label.id])
                       else onSetLabels([label.id], [])
                       if (pickerRef.current) pickerRef.current.open = false
                     }}
                   >
-                    <span className={'label-dot color-' + label.color} aria-hidden="true" />
                     <span>{labelDisplayName(label, t)}</span>
-                    {on ? <Icon name="x" size={13} /> : null}
+                    {on ? <Icon name="check" size={13} /> : null}
                   </button>
                 )
               })}

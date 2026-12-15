@@ -2,6 +2,7 @@ import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 import { useI18n } from '../../i18n'
 import { labelDisplayName } from '../../lib/labels'
+import { labelColorProps } from '../../lib/colors'
 import { Icon } from '../../components/icons'
 import type { Account, MessageSummary } from '../../lib/api'
 import { formatRelativeDate } from '../../lib/format'
@@ -58,7 +59,10 @@ export function MessageRow({
       accountColor: account?.color || 'var(--color-primary)',
       threadCount: message.thread_count && message.thread_count > 1 ? message.thread_count : 0,
       threadLabel: message.thread_count && message.thread_count > 1 ? t('list.thread_count', { count: message.thread_count }) : '',
-      labels: message.labels.map((item) => ({ id: item.id, name: labelDisplayName(item, t), colorClass: 'color-' + item.color })),
+      labels: message.labels.map((item) => {
+        const color = labelColorProps(item.color)
+        return { id: item.id, name: labelDisplayName(item, t), colorClass: color.className, colorStyle: color.style }
+      }),
       starIcon: 'star',
       starClass: message.flagged ? 'is-on' : '',
       starTitle: message.flagged ? t('actions.unstar') : t('actions.star'),
@@ -93,9 +97,10 @@ export function MessageRow({
         aria-label={label}
       />
       <span className="row-bars" aria-hidden="true">
-        {message.labels.map((item) => (
-          <span key={item.id} className={'row-bar color-' + item.color} title={item.name} />
-        ))}
+        {message.labels.map((item) => {
+          const color = labelColorProps(item.color)
+          return <span key={item.id} className={'row-bar ' + color.className} style={color.style} title={item.name} />
+        })}
       </span>
       <button type="button" className="row-main" aria-label={label} onClick={() => onSelect(message.id)}>
         <span className="row-dot" aria-hidden="true" />
@@ -113,11 +118,14 @@ export function MessageRow({
                 {message.thread_count}
               </span>
             ) : null}
-            {message.labels.slice(0, 2).map((item) => (
-              <span className={'row-label color-' + item.color} key={item.id} title={item.name}>
-                {item.name}
-              </span>
-            ))}
+            {message.labels.slice(0, 2).map((item) => {
+              const color = labelColorProps(item.color)
+              return (
+                <span className={'row-label ' + color.className} style={color.style} key={item.id} title={item.name}>
+                  {item.name}
+                </span>
+              )
+            })}
           </span>
           <span className="row-subject">{message.subject || t('list.no_subject')}</span>
           <span className="row-snippet">{message.snippet}</span>

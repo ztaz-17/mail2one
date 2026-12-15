@@ -4,6 +4,8 @@ import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
 import { labelDisplayName } from '../../lib/labels'
+import { COLOR_PRESETS, colorHex, isPresetColor, labelColorProps } from '../../lib/colors'
+import { ColorPicker } from '../../components/ColorPicker'
 import { ThemeTemplate } from '../../theme/Template'
 import { ApiError, api } from '../../lib/api'
 import type { Account, AccountCheck, AutoresponderConfig, Branding, DiagnosticsView, Folder, Label, MailTemplate, Reminder, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
@@ -45,17 +47,6 @@ function decomposeIdle(minutes: number): { mode: 'off' | 'delay'; amount: string
   if (!Number.isFinite(minutes) || minutes <= 0) return { mode: 'off', amount: '15', unit: 'min' }
   if (minutes % 60 === 0) return { mode: 'delay', amount: String(minutes / 60), unit: 'hour' }
   return { mode: 'delay', amount: String(minutes), unit: 'min' }
-}
-
-const LABEL_COLORS = ['blue', 'green', 'orange', 'red', 'purple', 'teal', 'yellow', 'pink']
-const ACCOUNT_COLORS = ['#1a73e8', '#188038', '#d93025', '#a142f4', '#e8710a', '#0d9488']
-const ACCOUNT_COLOR_KEYS: Record<string, string> = {
-  '#1a73e8': 'blue',
-  '#188038': 'green',
-  '#d93025': 'red',
-  '#a142f4': 'purple',
-  '#e8710a': 'orange',
-  '#0d9488': 'teal'
 }
 
 function formatSize(bytes: number): string {
@@ -112,7 +103,7 @@ export function SettingsDialog({
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [labelName, setLabelName] = useState('')
-  const [labelColor, setLabelColor] = useState('blue')
+  const [labelColor, setLabelColor] = useState(COLOR_PRESETS[0].hex)
   const [labelBusy, setLabelBusy] = useState(false)
   const [virtualName, setVirtualName] = useState('')
   const [virtualScope, setVirtualScope] = useState('all')
@@ -148,7 +139,7 @@ export function SettingsDialog({
   const [accountEmail, setAccountEmail] = useState('')
   const [accountName, setAccountName] = useState('')
   const [accountPassword, setAccountPassword] = useState('')
-  const [accountColor, setAccountColor] = useState(ACCOUNT_COLORS[0])
+  const [accountColor, setAccountColor] = useState(COLOR_PRESETS[0].hex)
   const [foldersAccount, setFoldersAccount] = useState<Account | null>(null)
   const [imapHost, setImapHost] = useState('')
   const [imapPort, setImapPort] = useState('993')
@@ -458,7 +449,7 @@ export function SettingsDialog({
       setAccountEmail('')
       setAccountName('')
       setAccountPassword('')
-      setAccountColor(ACCOUNT_COLORS[0])
+      setAccountColor(COLOR_PRESETS[0].hex)
       setImapHost('')
       setSmtpHost('')
       onMessage(t('account.added'))
@@ -1127,26 +1118,45 @@ export function SettingsDialog({
         </section>
   )
 
-  // Служебные метки (ожидание/ошибка отправки) в настройках не показываем:
-  // это состояния черновиков, а не пользовательские метки.
-  const editableLabels = labels.filter((label) => !label.system_key)
+  const labelColorState = colorHex(labelColor)
 
   const labelsSection = templates['settings-labels'] ? (
     <ThemeTemplate
       html={templates['settings-labels']}
       t={t}
       data={{
-        colors: LABEL_COLORS.map((color) => ({ value: color, label: t('color.' + color) })),
-        labels: editableLabels.map((label) => ({
-          id: label.id,
-          name: labelDisplayName(label, t),
-          keyword: label.keyword,
-          color: label.color,
-          dotClass: 'color-' + label.color,
-          system: Boolean(label.system_key),
-          placeholder: labelDisplayName(label, t)
+        labelColor,
+        labelColors: COLOR_PRESETS.map((preset) => ({
+          value: preset.hex,
+          hex: preset.hex,
+          active: preset.hex === labelColorState,
+          title: t('color.' + preset.key)
         })),
-        labelsEmpty: editableLabels.length === 0,
+        customActive: !isPresetColor(labelColor),
+        labels: labels.map((label) => {
+          const hex = colorHex(label.color)
+          const color = labelColorProps(label.color)
+          return {
+            id: label.id,
+            name: labelDisplayName(label, t),
+            keyword: label.keyword,
+            color: label.color,
+            hex,
+            colorClass: color.className,
+            colorStyle: color.style,
+            system: Boolean(label.system_key),
+            placeholder: labelDisplayName(label, t),
+            isCustom: !isPresetColor(label.color),
+            colorOptions: COLOR_PRESETS.map((preset) => ({
+              labelId: label.id,
+              value: preset.hex,
+              hex: preset.hex,
+              active: preset.hex === hex,
+              title: t('color.' + preset.key)
+            }))
+          }
+        }),
+        labelsEmpty: labels.length === 0,
         labelCreateDisabled: labelBusy || !labelName.trim(),
         createLabelText: t('labels.create')
       }}
@@ -1156,24 +1166,29 @@ export function SettingsDialog({
       }}
       actions={{
         createLabel: (event) => void createLabel(event as React.FormEvent),
+        pickLabelColor: (_event, value) => setLabelColor(value),
         renameLabel: (event, id) => {
           const input = event.target as HTMLInputElement
           const value = input.value.trim()
-          const label = editableLabels.find((item) => item.id === Number(id))
-          if (!label || value === label.name) return
+          const label = labels.find((item) => item.id === Number(id))
+          const current = label ? labelDisplayName(label, t) : ''
+          if (!label || value === current) return
           if (!value) {
-            input.value = labelDisplayName(label, t)
+            input.value = current
             return
           }
           api.updateLabel(label.id, { name: value })
             .then(() => onLabelsChanged())
             .catch(() => {
-              input.value = labelDisplayName(label, t)
+              input.value = current
               onMessage(t('common.error'))
             })
         },
-        changeLabelColor: (event, id) => {
-          void changeLabelColor(Number(id), (event.target as HTMLSelectElement).value)
+        setLabelColor: (event, id) => {
+          void changeLabelColor(Number(id), (event.currentTarget as HTMLButtonElement).value)
+        },
+        setLabelCustomColor: (event, id) => {
+          void changeLabelColor(Number(id), (event.target as HTMLInputElement).value)
         },
         deleteLabel: (_event, id) => {
           const label = labels.find((item) => item.id === Number(id))
@@ -1184,73 +1199,66 @@ export function SettingsDialog({
   ) : (
         <section className="dialog-section" data-section="labels">
           <h3>{t('labels.title')}</h3>
+          <p className="dialog-hint">{t('settings.labels_hint')}</p>
           <form className="label-create" onSubmit={createLabel}>
             <input
+              className="label-name-input"
               value={labelName}
               onChange={(event) => setLabelName(event.target.value)}
               placeholder={t('labels.name')}
               aria-label={t('labels.name')}
             />
-            <select
-              value={labelColor}
-              onChange={(event) => setLabelColor(event.target.value)}
-              aria-label={t('labels.color')}
-            >
-              {LABEL_COLORS.map((color) => (
-                <option key={color} value={color}>{t('color.' + color)}</option>
-              ))}
-            </select>
-            <button type="submit" className="ghost-button" disabled={labelBusy || !labelName.trim()}>
+            <span className="label-settings-key label-create-key" aria-hidden="true">авто</span>
+            <ColorPicker value={labelColor} onChange={setLabelColor} />
+            <button type="submit" className="ghost-button label-create-submit" disabled={labelBusy || !labelName.trim()}>
               {t('labels.create')}
             </button>
           </form>
-          {editableLabels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
+          {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
           <ul className="label-settings-list">
-            {editableLabels.map((label) => (
-              <li className="label-settings-row" key={label.id}>
-                <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                <input
-                  className="account-name-input label-name-input"
-                  defaultValue={labelDisplayName(label, t)}
-                  placeholder={labelDisplayName(label, t)}
-                  aria-label={t('labels.name')}
-                  onBlur={(event) => {
-                    const input = event.target
-                    const name = input.value.trim()
-                    if (name === label.name) return
-                    if (!name) {
-                      input.value = labelDisplayName(label, t)
-                      return
-                    }
-                    api.updateLabel(label.id, { name })
-                      .then(() => onLabelsChanged())
-                      .catch(() => {
-                        input.value = labelDisplayName(label, t)
-                        onMessage(t('common.error'))
-                      })
-                  }}
-                />
-                <code className="label-settings-key">{label.keyword}</code>
-                <select
-                  value={label.color}
-                  aria-label={t('labels.color')}
-                  onChange={(event) => void changeLabelColor(label.id, event.target.value)}
-                >
-                  {LABEL_COLORS.map((color) => (
-                    <option key={color} value={color}>{t('color.' + color)}</option>
-                  ))}
-                </select>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('labels.delete')}
-                  aria-label={t('labels.delete')}
-                  onClick={() => void deleteLabel(label)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-              </li>
-            ))}
+            {labels.map((label) => {
+              const color = labelColorProps(label.color)
+              const displayName = labelDisplayName(label, t)
+              return (
+                <li className="label-settings-row" key={label.id}>
+                  <input
+                    className={'label-name-input label-filled ' + color.className}
+                    style={color.style}
+                    defaultValue={displayName}
+                    placeholder={displayName}
+                    aria-label={t('labels.name')}
+                    onBlur={(event) => {
+                      const input = event.target
+                      const name = input.value.trim()
+                      if (name === displayName) return
+                      if (!name) {
+                        input.value = displayName
+                        return
+                      }
+                      api.updateLabel(label.id, { name })
+                        .then(() => onLabelsChanged())
+                        .catch(() => {
+                          input.value = displayName
+                          onMessage(t('common.error'))
+                        })
+                    }}
+                  />
+                  <code className="label-settings-key">{label.keyword}</code>
+                  <ColorPicker value={label.color} onChange={(value) => void changeLabelColor(label.id, value)} />
+                  {label.system_key ? null : (
+                    <button
+                      type="button"
+                      className="icon-button label-delete"
+                      title={t('labels.delete')}
+                      aria-label={t('labels.delete')}
+                      onClick={() => void deleteLabel(label)}
+                    >
+                      <Icon name="trash" size={15} />
+                    </button>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </section>
   )
@@ -1546,21 +1554,42 @@ export function SettingsDialog({
         </section>
   )
 
+  const accountColorState = colorHex(accountColor)
+
   const accountsSection = templates['settings-accounts'] ? (
     <ThemeTemplate
       html={templates['settings-accounts']}
       t={t}
       data={{
         accountsEmpty: accounts.length === 0,
-        colors: ACCOUNT_COLORS.map((color) => ({ optValue: color, label: t('color.' + ACCOUNT_COLOR_KEYS[color]) })),
-        accounts: accounts.map((account) => ({
-          id: account.id,
-          email: account.email,
-          name: account.name,
-          color: account.color || ACCOUNT_COLORS[0],
-          enabled: account.enabled,
-          disabled: !account.enabled
+        accountColors: COLOR_PRESETS.map((preset) => ({
+          value: preset.hex,
+          hex: preset.hex,
+          active: preset.hex === accountColorState,
+          title: t('color.' + preset.key)
         })),
+        customActive: !isPresetColor(accountColor),
+        accounts: accounts.map((account) => {
+          const raw = account.color || COLOR_PRESETS[0].hex
+          const hex = colorHex(raw)
+          return {
+            id: account.id,
+            email: account.email,
+            name: account.name,
+            color: raw,
+            hex,
+            enabled: account.enabled,
+            disabled: !account.enabled,
+            isCustom: !isPresetColor(raw),
+            colorOptions: COLOR_PRESETS.map((preset) => ({
+              accountId: account.id,
+              value: preset.hex,
+              hex: preset.hex,
+              active: preset.hex === hex,
+              title: t('color.' + preset.key)
+            }))
+          }
+        }),
         showAddAccount,
         accountBusy,
         detectBusy,
@@ -1599,10 +1628,15 @@ export function SettingsDialog({
           const value = (event.target as HTMLInputElement).value.trim()
           if (account && value !== account.name) void changeAccountName(account, value)
         },
-        changeColor: (event, id) => {
+        setAccountColor: (event, id) => {
           const account = accounts.find((item) => item.id === Number(id))
-          if (account) void changeAccountColor(account, (event.target as HTMLSelectElement).value)
+          if (account) void changeAccountColor(account, (event.currentTarget as HTMLButtonElement).value)
         },
+        setAccountCustomColor: (event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) void changeAccountColor(account, (event.target as HTMLInputElement).value)
+        },
+        pickAccountColor: (_event, color) => setAccountColor(color),
         openFolders: (_event, id) => {
           const account = accounts.find((item) => item.id === Number(id))
           if (account) setFoldersAccount(account)
@@ -1653,15 +1687,10 @@ export function SettingsDialog({
                     if (event.key === 'Enter') (event.target as HTMLInputElement).blur()
                   }}
                 />
-                <select
-                  value={account.color || ACCOUNT_COLORS[0]}
-                  aria-label={t('account.color')}
-                  onChange={(event) => void changeAccountColor(account, event.target.value)}
-                >
-                  {ACCOUNT_COLORS.map((color) => (
-                    <option key={color} value={color}>{t('color.' + ACCOUNT_COLOR_KEYS[color])}</option>
-                  ))}
-                </select>
+                <ColorPicker
+                  value={account.color || COLOR_PRESETS[0].hex}
+                  onChange={(color) => void changeAccountColor(account, color)}
+                />
                 <button
                   type="button"
                   className="icon-button"
@@ -1708,11 +1737,7 @@ export function SettingsDialog({
               <input type="password" placeholder={t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} required />
               <div className="account-form-row">
                 <span className="settings-label">{t('account.color')}</span>
-                <select value={accountColor} aria-label={t('account.color')} onChange={(event) => setAccountColor(event.target.value)}>
-                  {ACCOUNT_COLORS.map((color) => (
-                    <option key={color} value={color}>{t('color.' + ACCOUNT_COLOR_KEYS[color])}</option>
-                  ))}
-                </select>
+                <ColorPicker value={accountColor} onChange={setAccountColor} />
               </div>
               <div className="account-form-row">
                 <span className="settings-label">{t('account.imap')}</span>

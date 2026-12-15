@@ -30,20 +30,10 @@ type AccountInput struct {
 	SMTP    contracts.ServerConfig
 }
 
-var accountPalette = []string{
-	"#1a73e8", "#188038", "#d93025", "#a142f4", "#e8710a", "#0d9488",
-}
+var accountPalette = presetHexes()
 
 func validAccountColor(color string) bool {
-	if len(color) != 7 || color[0] != '#' {
-		return false
-	}
-	for _, char := range color[1:] {
-		if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f') || (char >= 'A' && char <= 'F')) {
-			return false
-		}
-	}
-	return true
+	return isHexColor(color)
 }
 
 // SetupAccount заводит первый ящик. Вызывается только в режиме setup,

@@ -12,7 +12,8 @@ import (
 )
 
 // Палитра цветов меток. Цвет живёт локально: в IMAP keywords цвета нет.
-var labelPalette = []string{"blue", "green", "orange", "red", "purple", "teal", "yellow", "pink"}
+// Восемь пресетов общие с ящиками (colors.go), плюс можно задать свой #RRGGBB.
+var labelPalette = presetKeys()
 
 // ErrLabelExists метка с таким ключевым словом уже есть.
 var ErrLabelExists = errors.New("core: метка уже есть")
@@ -39,6 +40,9 @@ func toLabelView(l store.Label) LabelView {
 }
 
 func validLabelColor(color string) bool {
+	if isHexColor(color) {
+		return true
+	}
 	for _, item := range labelPalette {
 		if item == color {
 			return true
@@ -78,6 +82,7 @@ func (s *Service) CreateLabel(ctx context.Context, name, color string) (LabelVie
 	if color == "" {
 		color = "blue"
 	}
+	color = normalizeHexColor(color)
 	if !validLabelColor(color) {
 		return LabelView{}, fmt.Errorf("core: неизвестный цвет метки")
 	}
@@ -172,8 +177,9 @@ func (s *Service) UpdateLabelName(ctx context.Context, id int64, name string) er
 	return nil
 }
 
-// UpdateLabelColor меняет цвет метки.
+// UpdateLabelColor меняет цвет метки: пресет или свой #RRGGBB.
 func (s *Service) UpdateLabelColor(ctx context.Context, id int64, color string) error {
+	color = normalizeHexColor(color)
 	if !validLabelColor(color) {
 		return fmt.Errorf("core: неизвестный цвет метки")
 	}

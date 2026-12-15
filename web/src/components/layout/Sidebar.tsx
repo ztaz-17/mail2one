@@ -5,6 +5,7 @@ import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
 import { compareFolders, folderLabel } from '../../lib/folders'
+import { labelColorProps } from '../../lib/colors'
 import { useTheme } from '../../theme'
 import { useAppShell } from './AppShell'
 import { ThemeTemplate } from '../../theme/Template'
@@ -141,15 +142,19 @@ export function Sidebar({
       total: item.count,
       active: activeVirtualId === item.id
     })),
-    labels: visibleLabels.map((label) => ({
-      id: label.id,
-      name: labelDisplayName(label, t),
-      count: label.count,
-      unread: label.unread,
-      total: label.count,
-      colorClass: 'color-' + label.color,
-      active: activeLabelId === label.id
-    })),
+    labels: visibleLabels.map((label) => {
+      const color = labelColorProps(label.color)
+      return {
+        id: label.id,
+        name: labelDisplayName(label, t),
+        count: label.count,
+        unread: label.unread,
+        total: label.count,
+        colorClass: color.className,
+        colorStyle: color.style,
+        active: activeLabelId === label.id
+      }
+    }),
     hasLabels,
     labelsEmpty: !hasLabels,
     accounts: accountsView,
@@ -263,11 +268,13 @@ export function Sidebar({
             <div className="nav-heading">{t('labels.title')}</div>
             {visibleLabels.map((label) => {
               const active = activeLabelId === label.id
+              const color = labelColorProps(label.color)
               return (
                 <button
                   key={label.id}
                   type="button"
-                  className={'label-nav color-' + label.color + (active ? ' is-active' : '')}
+                  className={'label-nav ' + color.className + (active ? ' is-active' : '')}
+                  style={color.style}
                   aria-current={active ? 'page' : undefined}
                   onClick={() => { closeMobile(); onSelectLabel(label.id) }}
                   title={label.keyword}

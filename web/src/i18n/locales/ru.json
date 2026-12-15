@@ -454,7 +454,7 @@
   "settings.hotkeys_hint": "Основные сочетания: j/k, Enter, u, s, Delete, /, ?, Esc.",
   "settings.language_hint": "Язык интерфейса.",
   "settings.accounts_hint": "Подключение и состояние почтовых ящиков.",
-  "settings.labels_hint": "Отображаемое имя можно менять; ключ метки в IMAP остаётся прежним.",
+  "settings.labels_hint": "Отображаемое имя и цвет можно менять; ключ метки в IMAP остаётся прежним.",
   "settings.storage_hint": "Место на диске и кэш.",
   "settings.virtual_hint": "Свои папки и виды писем.",
   "settings.tab.general": "Общие",
@@ -501,5 +501,6 @@
   "bulk.labels": "Метки",
   "confirm.delete_many": "Переместить выбранные письма в Корзину? Выбрано: {count}",
   "read.download": "Скачать",
-  "read.reply_more": "Другие варианты ответа"
+  "read.reply_more": "Другие варианты ответа",
+  "color.custom": "Свой цвет"
 }

@@ -6,6 +6,7 @@ import { useAppShell } from '../../components/layout/AppShell'
 import type { Account, Folder, Label, MessageSummary, SyncStatus } from '../../lib/api'
 import { formatListDate } from '../../lib/format'
 import { labelDisplayName, userLabels } from '../../lib/labels'
+import { labelColorProps } from '../../lib/colors'
 import { groupFoldersByAccount } from '../../lib/folders'
 import { MessageRow } from './MessageRow'
 import { useTheme } from '../../theme'
@@ -129,12 +130,16 @@ export function MessageList({
   // Служебные метки (ожидание/ошибка отправки) в массовом выборе не нужны:
   // это состояния черновиков, а не пользовательские метки.
   const pickerLabels = userLabels(labels)
-  const labelItems = pickerLabels.map((label) => ({
-    id: label.id,
-    name: labelDisplayName(label, t),
-    colorClass: 'color-' + label.color,
-    checked: allSelectedHaveLabel(label.id)
-  }))
+  const labelItems = pickerLabels.map((label) => {
+    const color = labelColorProps(label.color)
+    return {
+      id: label.id,
+      name: labelDisplayName(label, t),
+      colorClass: color.className,
+      colorStyle: color.style,
+      checked: allSelectedHaveLabel(label.id)
+    }
+  })
   const labelsEmpty = labelItems.length === 0
 
   // Меню перемещения и меток закрываются по клику вне, Escape, смене папки,
@@ -439,15 +444,15 @@ export function MessageList({
                       <button
                         key={label.id}
                         type="button"
-                        className={'bulk-label-item' + (label.checked ? ' is-checked' : '')}
+                        className={'bulk-label-item ' + label.colorClass + (label.checked ? ' is-checked' : '')}
+                        style={label.colorStyle}
                         onClick={() => {
                           setLabelOpen(false)
                           onBulkAction(label.checked ? 'label_remove' : 'label_add', label.id)
                         }}
                       >
-                        {label.checked ? <Icon name="check" size={14} /> : null}
-                        <span className={'bulk-label-dot ' + label.colorClass} aria-hidden="true" />
                         <span className="bulk-label-name">{label.name}</span>
+                        {label.checked ? <Icon name="check" size={14} className="bulk-label-check" /> : null}
                       </button>
                     ))
                   )}

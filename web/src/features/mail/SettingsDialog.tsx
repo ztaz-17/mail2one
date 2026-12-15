@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { FoldersDialog } from './FoldersDialog'
+import { VirtualFoldersSection } from './VirtualFoldersSection'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
-import { isValidLabelKeyword, labelDisplayName, normalizeLabelKeyword, userLabels } from '../../lib/labels'
-import { presetIcon, presetSummary, virtualIcon, virtualSummary } from '../../lib/virtual'
+import { isValidLabelKeyword, labelDisplayName, normalizeLabelKeyword } from '../../lib/labels'
 import { COLOR_PRESETS, colorHex, isPresetColor, labelColorProps } from '../../lib/colors'
 import { ColorPicker } from '../../components/ColorPicker'
 import { ThemeTemplate } from '../../theme/Template'
@@ -107,16 +107,6 @@ export function SettingsDialog({
   const [labelKeyword, setLabelKeyword] = useState('')
   const [labelColor, setLabelColor] = useState(COLOR_PRESETS[0].hex)
   const [labelBusy, setLabelBusy] = useState(false)
-  const [virtualName, setVirtualName] = useState('')
-  const [virtualScope, setVirtualScope] = useState('all')
-  const [virtualUnread, setVirtualUnread] = useState(false)
-  const [virtualFlagged, setVirtualFlagged] = useState(false)
-  const [virtualAttach, setVirtualAttach] = useState(false)
-  const [virtualSnoozed, setVirtualSnoozed] = useState(false)
-  const [virtualLabel, setVirtualLabel] = useState(0)
-  const [virtualText, setVirtualText] = useState('')
-  const [virtualBusy, setVirtualBusy] = useState(false)
-  const [virtualEditID, setVirtualEditID] = useState<string | null>(null)
   const [themeBusy, setThemeBusy] = useState(false)
   const [themeError, setThemeError] = useState('')
   const [pageSize, setPageSize] = useState(readPageSize)
@@ -136,6 +126,9 @@ export function SettingsDialog({
   const [loginBusy, setLoginBusy] = useState(false)
   const [loginError, setLoginError] = useState('')
   const [showAddAccount, setShowAddAccount] = useState(false)
+  const [accountEditId, setAccountEditId] = useState<number | null>(null)
+  const [imapUser, setImapUser] = useState('')
+  const [smtpUser, setSmtpUser] = useState('')
   const [accountBusy, setAccountBusy] = useState(false)
   const [detectBusy, setDetectBusy] = useState(false)
   const [accountEmail, setAccountEmail] = useState('')
@@ -423,39 +416,119 @@ export function SettingsDialog({
     }
   }
 
+  const accountFormOpen = showAddAccount || accountEditId !== null
+
+  const scrollToAccountForm = () => {
+    requestAnimationFrame(() => {
+      document.querySelector('.account-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+
+  const resetAccountForm = () => {
+    setAccountEditId(null)
+    setAccountEmail('')
+    setAccountName('')
+    setAccountPassword('')
+    setAccountColor(COLOR_PRESETS[0].hex)
+    setImapHost('')
+    setImapPort('993')
+    setImapSecurity('ssl')
+    setSmtpHost('')
+    setSmtpPort('465')
+    setSmtpSecurity('ssl')
+    setImapUser('')
+    setSmtpUser('')
+  }
+
+  const openAddAccount = () => {
+    resetAccountForm()
+    setShowAddAccount(true)
+    scrollToAccountForm()
+  }
+
+  const startEditAccount = (account: Account) => {
+    setShowAddAccount(false)
+    setAccountEditId(account.id)
+    setAccountEmail(account.email)
+    setAccountName(account.name ?? '')
+    setAccountPassword('')
+    setAccountColor(account.color || COLOR_PRESETS[0].hex)
+    setImapHost(account.imap_host ?? '')
+    setImapPort(String(account.imap_port || 993))
+    setImapSecurity(account.imap_security || 'ssl')
+    setSmtpHost(account.smtp_host ?? '')
+    setSmtpPort(String(account.smtp_port || 465))
+    setSmtpSecurity(account.smtp_security || 'ssl')
+    setImapUser(account.imap_user || account.email)
+    setSmtpUser(account.smtp_user || account.email)
+    scrollToAccountForm()
+  }
+
+  const closeAccountForm = () => {
+    setShowAddAccount(false)
+    resetAccountForm()
+  }
+
   const addAccount = async (event: React.FormEvent) => {
     event.preventDefault()
     if (accountBusy) return
+    const email = accountEmail.trim()
+    const editing = accountEditId !== null
+    if (!editing && !accountPassword) {
+      onMessage(t('account.password_required'))
+      return
+    }
     setAccountBusy(true)
     try {
-      await api.addAccount({
-        email: accountEmail.trim(),
-        name: accountName.trim(),
-        color: accountColor,
-        imap: {
-          host: imapHost.trim(),
-          port: Number(imapPort) || 993,
-          security: imapSecurity,
-          user: accountEmail.trim(),
-          secret: accountPassword
-        },
-        smtp: {
-          host: smtpHost.trim(),
-          port: Number(smtpPort) || 465,
-          security: smtpSecurity,
-          user: accountEmail.trim(),
-          secret: accountPassword
-        }
-      })
-      setShowAddAccount(false)
-      setAccountEmail('')
-      setAccountName('')
-      setAccountPassword('')
-      setAccountColor(COLOR_PRESETS[0].hex)
-      setImapHost('')
-      setSmtpHost('')
-      onMessage(t('account.added'))
-      onAccountsChanged()
+      if (editing) {
+        const current = accounts.find((item) => item.id === accountEditId)
+        const nextImapUser = imapUser.trim() && imapUser.trim() !== current?.email ? imapUser.trim() : email
+        const nextSmtpUser = smtpUser.trim() && smtpUser.trim() !== current?.email ? smtpUser.trim() : email
+        await api.updateAccountSettings(accountEditId, {
+          email,
+          name: accountName.trim(),
+          color: accountColor,
+          password: accountPassword,
+          imap: {
+            host: imapHost.trim(),
+            port: Number(imapPort) || 993,
+            security: imapSecurity,
+            user: nextImapUser
+          },
+          smtp: {
+            host: smtpHost.trim(),
+            port: Number(smtpPort) || 465,
+            security: smtpSecurity,
+            user: nextSmtpUser
+          }
+        })
+        closeAccountForm()
+        onMessage(t('account.settings_saved'))
+        onAccountsChanged()
+      } else {
+        await api.addAccount({
+          email,
+          name: accountName.trim(),
+          color: accountColor,
+          imap: {
+            host: imapHost.trim(),
+            port: Number(imapPort) || 993,
+            security: imapSecurity,
+            user: email,
+            secret: accountPassword
+          },
+          smtp: {
+            host: smtpHost.trim(),
+            port: Number(smtpPort) || 465,
+            security: smtpSecurity,
+            user: email,
+            secret: accountPassword
+          }
+        })
+        closeAccountForm()
+        onMessage(t('account.added'))
+        onAccountsChanged()
+      }
     } catch (err) {
       if (err instanceof ApiError && err.code === 'account.exists') {
         onMessage(t('account.exists'))
@@ -559,105 +632,6 @@ export function SettingsDialog({
       setLabelBusy(false)
     }
   }
-
-  const resetVirtual = () => {
-    setVirtualEditID(null)
-    setVirtualName('')
-    setVirtualText('')
-    setVirtualUnread(false)
-    setVirtualFlagged(false)
-    setVirtualAttach(false)
-    setVirtualSnoozed(false)
-    setVirtualLabel(0)
-  }
-
-  const startEditVirtual = (item: VirtualFolder) => {
-    setVirtualEditID(item.id)
-    setVirtualName(item.name ?? '')
-    setVirtualScope(item.rules.scope || 'all')
-    setVirtualUnread(item.rules.unread)
-    setVirtualFlagged(item.rules.flagged)
-    setVirtualAttach(item.rules.has_attach)
-    setVirtualSnoozed(Boolean(item.rules.snoozed))
-    setVirtualLabel(item.rules.label_ids?.[0] ?? 0)
-    setVirtualText(item.rules.text ?? '')
-  }
-
-  const addPreset = async (preset: string) => {
-    const presets: Record<string, { name: string; rules: Record<string, unknown> }> = {
-      all: { name: t('preset.all'), rules: { scope: 'inbox' } },
-      unread: { name: t('preset.unread'), rules: { scope: 'all', unread: true } },
-      important: { name: t('preset.important'), rules: { scope: 'all', flagged: true } },
-      spam: { name: t('preset.spam'), rules: { scope: 'any', role: 'junk' } },
-      trash: { name: t('preset.trash'), rules: { scope: 'any', role: 'trash' } },
-      snoozed: { name: t('preset.snoozed'), rules: { scope: 'all', snoozed: true } }
-    }
-    const item = presets[preset]
-    if (!item) return
-    try {
-      await api.createVirtualFolder({
-        name: item.name,
-        scope: item.rules.scope ?? 'all',
-        unread: Boolean(item.rules.unread),
-        flagged: Boolean(item.rules.flagged),
-        has_attach: false,
-        label_ids: [],
-        text: '',
-        role: item.rules.role ?? '',
-        snoozed: Boolean(item.rules.snoozed)
-      })
-      onMessage(t('virtual.created'))
-      onVirtualChanged()
-    } catch {
-      onMessage(t('common.error'))
-    }
-  }
-
-  const createVirtual = async (event: React.FormEvent) => {
-    event.preventDefault()
-    const name = virtualName.trim()
-    if (!name || virtualBusy) return
-    setVirtualBusy(true)
-    const payload = {
-      name,
-      scope: virtualScope,
-      unread: virtualUnread,
-      flagged: virtualFlagged,
-      has_attach: virtualAttach,
-      label_ids: virtualLabel > 0 ? [virtualLabel] : [],
-      text: virtualText.trim(),
-      role: '',
-      snoozed: virtualSnoozed
-    }
-    try {
-      if (virtualEditID) {
-        await api.updateVirtualFolder(virtualEditID, payload)
-        onMessage(t('virtual.saved'))
-      } else {
-        await api.createVirtualFolder(payload)
-        onMessage(t('virtual.created'))
-      }
-      resetVirtual()
-      onVirtualChanged()
-    } catch {
-      onMessage(t('common.error'))
-    } finally {
-      setVirtualBusy(false)
-    }
-  }
-
-  const deleteVirtual = async (item: VirtualFolder) => {
-    if (!window.confirm(t('virtual.delete') + ': ' + (item.name ?? item.id) + '?')) return
-    try {
-      await api.deleteVirtualFolder(item.id)
-      onMessage(t('virtual.deleted'))
-      onVirtualChanged()
-    } catch {
-      onMessage(t('common.error'))
-    }
-  }
-
-  const customVirtuals = virtualFolders
 
   const changeLabelColor = async (id: number, color: string) => {
     try {
@@ -1281,169 +1255,6 @@ export function SettingsDialog({
         </section>
   )
 
-  const virtualSection = templates['settings-virtual'] ? (
-    <ThemeTemplate
-      html={templates['settings-virtual']}
-      t={t}
-      data={{
-        presets: ['all', 'unread', 'important', 'spam', 'trash', 'snoozed'].map((preset) => ({
-          id: preset,
-          label: t('preset.' + preset),
-          icon: presetIcon(preset),
-          summary: presetSummary(preset, t)
-        })),
-        labels: userLabels(labels).map((label) => ({ id: label.id, name: labelDisplayName(label, t) })),
-        virtualName,
-        virtualScope,
-        virtualLabel,
-        virtualText,
-        virtualUnread,
-        virtualFlagged,
-        virtualAttach,
-        virtualSnoozed,
-        editing: Boolean(virtualEditID),
-        editingName: customVirtuals.find((item) => item.id === virtualEditID)?.name ?? '',
-        virtualEmpty: customVirtuals.length === 0,
-        virtualList: customVirtuals.map((item) => ({
-          id: item.id,
-          name: item.name ?? item.id,
-          icon: virtualIcon(item.rules),
-          summary: virtualSummary(item.rules, labels, t),
-          unread: item.unread,
-          total: item.count,
-          editing: virtualEditID === item.id
-        })),
-        submitLabel: virtualEditID ? t('virtual.save') : t('virtual.create'),
-        virtualDisabled: virtualBusy || !virtualName.trim()
-      }}
-      models={{
-        virtualName: { value: virtualName, onChange: setVirtualName },
-        virtualScope: { value: virtualScope, onChange: setVirtualScope },
-        virtualLabel: { value: String(virtualLabel), onChange: (value: string) => setVirtualLabel(Number(value)) },
-        virtualText: { value: virtualText, onChange: setVirtualText },
-        virtualUnread: { value: 'false', onChange: (value: string) => setVirtualUnread(value === 'true') },
-        virtualFlagged: { value: 'false', onChange: (value: string) => setVirtualFlagged(value === 'true') },
-        virtualAttach: { value: 'false', onChange: (value: string) => setVirtualAttach(value === 'true') },
-        virtualSnoozed: { value: 'false', onChange: (value: string) => setVirtualSnoozed(value === 'true') }
-      }}
-      actions={{
-        addPreset: (_event, preset) => void addPreset(preset),
-        createVirtual: (event) => void createVirtual(event as React.FormEvent),
-        resetVirtual: () => resetVirtual(),
-        editVirtual: (_event, id) => {
-          const item = customVirtuals.find((entry) => entry.id === id)
-          if (item) startEditVirtual(item)
-        },
-        deleteVirtual: (_event, id) => {
-          const item = customVirtuals.find((entry) => entry.id === id)
-          if (item) void deleteVirtual(item)
-        }
-      }}
-    />
-  ) : (
-        <section className="dialog-section" data-section="virtual">
-          <h3>{t('virtual.title')}</h3>
-          <p className="dialog-hint">{t('settings.virtual_hint')}</p>
-          <div className="preset-row">
-            {(['all', 'unread', 'important', 'spam', 'trash', 'snoozed'] as const).map((preset) => (
-              <button key={preset} type="button" className="ghost-button preset-card" onClick={() => void addPreset(preset)}>
-                <Icon name={presetIcon(preset)} size={15} />
-                <span>{t('preset.' + preset)}</span>
-                <small>{presetSummary(preset, t)}</small>
-              </button>
-            ))}
-          </div>
-          <form className="virtual-create" onSubmit={createVirtual}>
-            <input
-              value={virtualName}
-              onChange={(event) => setVirtualName(event.target.value)}
-              placeholder={t('virtual.name')}
-              aria-label={t('virtual.name')}
-            />
-            <select
-              value={virtualScope}
-              onChange={(event) => setVirtualScope(event.target.value)}
-              aria-label={t('virtual.scope')}
-            >
-              <option value="inbox">{t('virtual.scope.inbox')}</option>
-              <option value="all">{t('virtual.scope.all')}</option>
-              <option value="any">{t('virtual.scope.any')}</option>
-            </select>
-            <select
-              value={virtualLabel}
-              onChange={(event) => setVirtualLabel(Number(event.target.value))}
-              aria-label={t('virtual.label')}
-            >
-              <option value={0}>{t('virtual.label_any')}</option>
-              {userLabels(labels).map((label) => (
-                <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
-              ))}
-            </select>
-            <input
-              value={virtualText}
-              onChange={(event) => setVirtualText(event.target.value)}
-              placeholder={t('virtual.text')}
-              aria-label={t('virtual.text')}
-            />
-            <label className="check-row">
-              <input type="checkbox" checked={virtualUnread} onChange={(event) => setVirtualUnread(event.target.checked)} />
-              {t('virtual.only_unread')}
-            </label>
-            <label className="check-row">
-              <input type="checkbox" checked={virtualFlagged} onChange={(event) => setVirtualFlagged(event.target.checked)} />
-              {t('virtual.only_flagged')}
-            </label>
-            <label className="check-row">
-              <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
-              {t('virtual.only_attach')}
-            </label>
-            <label className="check-row">
-              <input type="checkbox" checked={virtualSnoozed} onChange={(event) => setVirtualSnoozed(event.target.checked)} />
-              {t('virtual.only_snoozed')}
-            </label>
-            <div className="rule-inline">
-              {virtualEditID ? (
-                <button type="button" className="ghost-button" onClick={resetVirtual}>
-                  {t('actions.cancel')}
-                </button>
-              ) : null}
-              <button type="submit" className="ghost-button" disabled={virtualBusy || !virtualName.trim()}>
-                {virtualEditID ? t('virtual.save') : t('virtual.create')}
-              </button>
-            </div>
-          </form>
-          {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
-          <ul className="label-settings-list">
-            {customVirtuals.map((item) => (
-              <li className={'label-settings-row virtual-row' + (virtualEditID === item.id ? ' is-editing' : '')} key={item.id}>
-                <span className="virtual-row-icon" aria-hidden="true"><Icon name={virtualIcon(item.rules)} size={16} /></span>
-                <span className="virtual-row-main">
-                  <span className="label-settings-name">{item.name ?? item.id}</span>
-                  <span className="virtual-row-summary">{virtualSummary(item.rules, labels, t)}</span>
-                </span>
-                <span className="folder-count virtual-row-count">{item.unread > 0 ? item.unread + ' / ' : ''}{item.count}</span>
-                <button
-                  type="button"
-                  className="ghost-button folder-row-action"
-                  onClick={() => startEditVirtual(item)}
-                >
-                  {t('virtual.edit')}
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('virtual.delete')}
-                  aria-label={t('virtual.delete')}
-                  onClick={() => void deleteVirtual(item)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-  )
-
   const themeSection = templates['settings-theme'] ? (
     <ThemeTemplate
       html={templates['settings-theme']}
@@ -1623,6 +1434,7 @@ export function SettingsDialog({
             enabled: account.enabled,
             disabled: !account.enabled,
             isCustom: !isPresetColor(raw),
+            editTitle: t('account.edit'),
             colorOptions: COLOR_PRESETS.map((preset) => ({
               accountId: account.id,
               value: preset.hex,
@@ -1632,11 +1444,16 @@ export function SettingsDialog({
             }))
           }
         }),
-        showAddAccount,
+        showAddAccount: accountFormOpen,
         accountBusy,
         detectBusy,
         detectLabel: detectBusy ? t('account.detecting') : t('account.detect'),
-        addLabel: accountBusy ? t('common.loading') : t('account.add'),
+        isEditingAccount: accountEditId !== null,
+        formTitle: accountEditId !== null
+          ? t('account.edit_title') + ': ' + (accounts.find((item) => item.id === accountEditId)?.email ?? '')
+          : t('account.new_title'),
+        passwordPlaceholder: accountEditId !== null ? t('account.password_keep') : t('account.password'),
+        addLabel: accountBusy ? t('common.loading') : accountEditId !== null ? t('account.save_settings') : t('account.add'),
         accountEmail,
         accountName,
         accountPassword,
@@ -1679,6 +1496,10 @@ export function SettingsDialog({
           if (account) void changeAccountColor(account, (event.target as HTMLInputElement).value)
         },
         pickAccountColor: (_event, color) => setAccountColor(color),
+        editAccount: (_event, id) => {
+          const account = accounts.find((item) => item.id === Number(id))
+          if (account) startEditAccount(account)
+        },
         openFolders: (_event, id) => {
           const account = accounts.find((item) => item.id === Number(id))
           if (account) setFoldersAccount(account)
@@ -1697,8 +1518,8 @@ export function SettingsDialog({
         },
         addAccount: (event) => void addAccount(event as React.FormEvent),
         detectAccount: () => void detectAccount(),
-        cancelAdd: () => setShowAddAccount(false),
-        showAdd: () => setShowAddAccount(true)
+        cancelAdd: () => closeAccountForm(),
+        showAdd: () => openAddAccount()
       }}
     />
   ) : (
@@ -1733,50 +1554,62 @@ export function SettingsDialog({
                   value={account.color || COLOR_PRESETS[0].hex}
                   onChange={(color) => void changeAccountColor(account, color)}
                 />
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('folders.title')}
-                  aria-label={t('folders.title')}
-                  onClick={() => setFoldersAccount(account)}
-                >
-                  <Icon name="folder" size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('account.test')}
-                  aria-label={t('account.test')}
-                  onClick={() => void testAccount(account)}
-                >
-                  <Icon name="check" size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('account.sync')}
-                  aria-label={t('account.sync')}
-                  onClick={() => void syncAccount(account)}
-                >
-                  <Icon name="refresh" size={15} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  title={t('account.delete')}
-                  aria-label={t('account.delete')}
-                  onClick={() => void deleteAccount(account)}
-                >
-                  <Icon name="trash" size={15} />
-                </button>
+                <div className="account-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('account.edit')}
+                    aria-label={t('account.edit')}
+                    onClick={() => startEditAccount(account)}
+                  >
+                    <Icon name="edit" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('folders.title')}
+                    aria-label={t('folders.title')}
+                    onClick={() => setFoldersAccount(account)}
+                  >
+                    <Icon name="folder" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('account.test')}
+                    aria-label={t('account.test')}
+                    onClick={() => void testAccount(account)}
+                  >
+                    <Icon name="check" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('account.sync')}
+                    aria-label={t('account.sync')}
+                    onClick={() => void syncAccount(account)}
+                  >
+                    <Icon name="refresh" size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    title={t('account.delete')}
+                    aria-label={t('account.delete')}
+                    onClick={() => void deleteAccount(account)}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
-          {showAddAccount ? (
+          {accountFormOpen ? (
             <form className="account-form" onSubmit={addAccount}>
+              <h4 className="account-form-title">{accountEditId !== null ? t('account.edit_title') + ': ' + (accounts.find((item) => item.id === accountEditId)?.email ?? '') : t('account.new_title')}</h4>
               <input placeholder={t('account.email')} value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} required />
               <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
-              <input type="password" placeholder={t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} required />
+              <input type="password" placeholder={accountEditId !== null ? t('account.password_keep') : t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} />
               <div className="account-form-row">
                 <span className="settings-label">{t('account.color')}</span>
                 <ColorPicker value={accountColor} onChange={setAccountColor} />
@@ -1800,16 +1633,16 @@ export function SettingsDialog({
                 </select>
               </div>
               <div className="rule-inline">
-                <button type="button" className="ghost-button" onClick={() => setShowAddAccount(false)}>
+                <button type="button" className="ghost-button" onClick={closeAccountForm}>
                   {t('actions.cancel')}
                 </button>
                 <button type="submit" className="primary-button" disabled={accountBusy}>
-                  {accountBusy ? t('common.loading') : t('account.add')}
+                  {accountBusy ? t('common.loading') : accountEditId !== null ? t('account.save_settings') : t('account.add')}
                 </button>
               </div>
             </form>
           ) : (
-            <button type="button" className="ghost-button" onClick={() => setShowAddAccount(true)}>
+            <button type="button" className="primary-button account-add" onClick={openAddAccount}>
               {t('account.add')}
             </button>
           )}
@@ -2153,7 +1986,14 @@ export function SettingsDialog({
 
 {labelsSection}
 
-{virtualSection}
+<VirtualFoldersSection
+                accounts={accounts}
+                folders={folders}
+                labels={labels}
+                virtualFolders={virtualFolders}
+                onMessage={onMessage}
+                onVirtualChanged={onVirtualChanged}
+              />
 
 
 {aboutSection}

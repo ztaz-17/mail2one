@@ -18,16 +18,42 @@ func (s *Server) handleVirtualFolders(w http.ResponseWriter, r *http.Request) er
 }
 
 type virtualCreateRequest struct {
-	Name      string  `json:"name"`
-	Scope     string  `json:"scope"`
-	Unread    bool    `json:"unread"`
-	Flagged   bool    `json:"flagged"`
-	HasAttach bool    `json:"has_attach"`
-	LabelIDs  []int64 `json:"label_ids"`
-	Text      string  `json:"text"`
-	Role      string  `json:"role"`
-	AccountID int64   `json:"account_id"`
-	Snoozed   bool    `json:"snoozed"`
+	Name         string   `json:"name"`
+	State        string   `json:"state"`
+	FlaggedState string   `json:"flagged_state"`
+	AttachState  string   `json:"attach_state"`
+	Roles        []string `json:"roles"`
+	AccountIDs   []int64  `json:"account_ids"`
+	LabelIDs     []int64  `json:"label_ids"`
+
+	// Старые поля запроса: принимаем, чтобы не ломать старые клиенты.
+	Scope     string `json:"scope"`
+	Unread    bool   `json:"unread"`
+	Flagged   bool   `json:"flagged"`
+	HasAttach bool   `json:"has_attach"`
+	Text      string `json:"text"`
+	Role      string `json:"role"`
+	AccountID int64  `json:"account_id"`
+	Snoozed   bool   `json:"snoozed"`
+}
+
+func virtualRulesFromRequest(req virtualCreateRequest) core.VirtualRules {
+	return core.VirtualRules{
+		State:        req.State,
+		FlaggedState: req.FlaggedState,
+		AttachState:  req.AttachState,
+		Roles:        req.Roles,
+		AccountIDs:   req.AccountIDs,
+		LabelIDs:     req.LabelIDs,
+		Scope:        req.Scope,
+		Unread:       req.Unread,
+		Flagged:      req.Flagged,
+		HasAttach:    req.HasAttach,
+		Text:         req.Text,
+		Role:         req.Role,
+		AccountID:    req.AccountID,
+		Snoozed:      req.Snoozed,
+	}
 }
 
 // handleCreateVirtualFolder сохраняет запрос.
@@ -36,11 +62,7 @@ func (s *Server) handleCreateVirtualFolder(w http.ResponseWriter, r *http.Reques
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	rules := core.VirtualRules{
-		Scope: req.Scope, Unread: req.Unread, Flagged: req.Flagged,
-		HasAttach: req.HasAttach, LabelIDs: req.LabelIDs, Text: req.Text, Role: req.Role, AccountID: req.AccountID, Snoozed: req.Snoozed,
-	}
-	view, err := s.core.CreateVirtualFolder(r.Context(), req.Name, rules)
+	view, err := s.core.CreateVirtualFolder(r.Context(), req.Name, virtualRulesFromRequest(req))
 	if err != nil {
 		return err
 	}
@@ -77,20 +99,27 @@ func (s *Server) handleUpdateVirtualFolder(w http.ResponseWriter, r *http.Reques
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	rules := core.VirtualRules{
-		Scope:     req.Scope,
-		Unread:    req.Unread,
-		Flagged:   req.Flagged,
-		HasAttach: req.HasAttach,
-		LabelIDs:  req.LabelIDs,
-		Text:      req.Text,
-		Role:      req.Role,
-		Snoozed:   req.Snoozed,
-	}
-	item, err := s.core.UpdateVirtualFolder(r.Context(), id, req.Name, rules)
+	item, err := s.core.UpdateVirtualFolder(r.Context(), id, req.Name, virtualRulesFromRequest(req))
 	if err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, item)
+	return nil
+}
+
+type virtualOrderRequest struct {
+	IDs []string `json:"ids"`
+}
+
+// handleReorderVirtualFolders меняет порядок общих папок.
+func (s *Server) handleReorderVirtualFolders(w http.ResponseWriter, r *http.Request) error {
+	var req virtualOrderRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	if err := s.core.ReorderVirtualFolders(r.Context(), req.IDs); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }

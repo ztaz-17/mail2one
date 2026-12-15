@@ -76,3 +76,107 @@ func TestVirtualQueries(t *testing.T) {
 		}
 	}
 }
+
+func TestVirtualGroupsAndOrder(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "v2.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	first, err := st.InsertAccount(ctx, Account{Email: "one@example.org", IMAPHost: "h", IMAPPort: 993, SMTPHost: "h", SMTPPort: 465})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := st.InsertAccount(ctx, Account{Email: "two@example.org", IMAPHost: "h", IMAPPort: 993, SMTPHost: "h", SMTPPort: 465})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inbox1, _ := st.UpsertFolder(ctx, Folder{AccountID: first, Name: "INBOX", Role: "inbox", UIDValidity: 1})
+	sent1, _ := st.UpsertFolder(ctx, Folder{AccountID: first, Name: "Sent", Role: "sent", UIDValidity: 1})
+	other1, _ := st.UpsertFolder(ctx, Folder{AccountID: first, Name: "INBOX/News", Role: "", UIDValidity: 1})
+	inbox2, _ := st.UpsertFolder(ctx, Folder{AccountID: second, Name: "INBOX", Role: "inbox", UIDValidity: 1})
+	labelID, err := st.CreateLabel(ctx, "work", "Работа", "blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	unread := false
+	flagged := true
+	attach := true
+	plain := false
+	mInbox1, _ := st.UpsertMessage(ctx, Message{AccountID: first, FolderID: inbox1, UID: 1, Subject: "Входящее", Seen: unread, Flagged: flagged, HasAttach: attach})
+	if err := st.SetBody(ctx, mInbox1, []byte("raw"), "входящее", true); err != nil {
+		t.Fatal(err)
+	}
+	mSent1, _ := st.UpsertMessage(ctx, Message{AccountID: first, FolderID: sent1, UID: 2, Subject: "Отправленное", Seen: true})
+	mOther1, _ := st.UpsertMessage(ctx, Message{AccountID: first, FolderID: other1, UID: 3, Subject: "Новости", Seen: unread})
+	mInbox2, _ := st.UpsertMessage(ctx, Message{AccountID: second, FolderID: inbox2, UID: 4, Subject: "Второй ящик", Seen: true, Flagged: plain})
+	if err := st.SetMessageLabels(ctx, mInbox1, []int64{labelID}); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name  string
+		rules VirtualRules
+		want  []int64
+		not   []int64
+	}{
+		{"роль inbox", VirtualRules{Roles: []string{"inbox"}}, []int64{mInbox1, mInbox2}, []int64{mSent1, mOther1}},
+		{"прочитанные", VirtualRules{State: "read"}, []int64{mSent1, mInbox2}, []int64{mInbox1, mOther1}},
+		{"непрочитанные", VirtualRules{State: "unread"}, []int64{mInbox1, mOther1}, []int64{mSent1, mInbox2}},
+		{"со звёздочкой", VirtualRules{FlaggedState: "yes"}, []int64{mInbox1}, []int64{mInbox2, mSent1}},
+		{"обычные", VirtualRules{FlaggedState: "no"}, []int64{mSent1, mOther1, mInbox2}, []int64{mInbox1}},
+		{"с вложениями", VirtualRules{AttachState: "yes"}, []int64{mInbox1}, []int64{mSent1, mInbox2}},
+		{"без вложений", VirtualRules{AttachState: "no"}, []int64{mSent1, mOther1, mInbox2}, []int64{mInbox1}},
+		{"входящие плюс архив и другие", VirtualRules{Roles: []string{"inbox", "archive", "other"}}, []int64{mInbox1, mOther1, mInbox2}, []int64{mSent1}},
+		{"роль и ящик", VirtualRules{Roles: []string{"inbox"}, AccountIDs: []int64{first}}, []int64{mInbox1}, []int64{mInbox2, mSent1}},
+		{"метка и роль", VirtualRules{Roles: []string{"inbox"}, LabelIDs: []int64{labelID}}, []int64{mInbox1}, []int64{mInbox2}},
+		{"всё пусто = все папки", VirtualRules{}, []int64{mInbox1, mSent1, mOther1, mInbox2}, nil},
+		{"старое «кроме служебных»", VirtualRules{Scope: "all"}, []int64{mInbox1, mOther1, mInbox2}, []int64{mSent1}},
+		{"старое «входящие»", VirtualRules{Scope: "inbox", Unread: true}, []int64{mInbox1}, []int64{mInbox2, mOther1}},
+		{"старое поле role", VirtualRules{Role: "sent"}, []int64{mSent1}, []int64{mInbox1}},
+	}
+	for _, tc := range cases {
+		got, err := st.ListMessagesVirtual(ctx, tc.rules, 0, 0, 50)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		ids := make(map[int64]bool, len(got))
+		for _, m := range got {
+			ids[m.ID] = true
+		}
+		for _, want := range tc.want {
+			if !ids[want] {
+				t.Errorf("%s: нет письма %d, получили %+v", tc.name, want, ids)
+			}
+		}
+		for _, not := range tc.not {
+			if ids[not] {
+				t.Errorf("%s: лишнее письмо %d, получили %+v", tc.name, not, ids)
+			}
+		}
+	}
+
+	// Пустая группа не должна считаться «без меток»: метка выбранная сужает,
+	// а пустой список меток ничего не ограничивает.
+	total, unreadCount, err := st.CountMessagesVirtual(ctx, VirtualRules{Roles: []string{"inbox"}, LabelIDs: []int64{labelID}})
+	if err != nil || total != 1 || unreadCount != 1 {
+		t.Fatalf("счётчик по метке: total=%d unread=%d err=%v", total, unreadCount, err)
+	}
+
+	a, _ := st.CreateVirtualFolder(ctx, "A", VirtualRules{Roles: []string{"inbox"}})
+	b, _ := st.CreateVirtualFolder(ctx, "B", VirtualRules{Roles: []string{"sent"}})
+	c, _ := st.CreateVirtualFolder(ctx, "C", VirtualRules{})
+	if err := st.SetVirtualOrder(ctx, []int64{c, a, b}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := st.ListVirtualFolders(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 3 || list[0].ID != c || list[1].ID != a || list[2].ID != b {
+		t.Fatalf("порядок не сохранился: %+v", []int64{list[0].ID, list[1].ID, list[2].ID})
+	}
+}

@@ -113,6 +113,29 @@ func (s *Store) UpdateAccount(ctx context.Context, id int64, name, color string,
 	})
 }
 
+// UpdateAccountSettings перезаписывает настройки ящика целиком: адрес, имя,
+// цвет, серверы и секреты. Нужен для редактирования подключённого ящика.
+func (s *Store) UpdateAccountSettings(ctx context.Context, a Account) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+UPDATE accounts SET email = ?, name = ?, color = ?, enabled = ?,
+	imap_host = ?, imap_port = ?, imap_security = ?, imap_user = ?, imap_secret = ?,
+	smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_user = ?, smtp_secret = ?
+WHERE id = ?`,
+			a.Email, a.Name, a.Color, boolInt(a.Enabled),
+			a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
+			a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SMTPUser, a.SMTPSecret,
+			a.ID)
+		if err != nil {
+			return fmt.Errorf("store: настройки ящика: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		return nil
+	})
+}
+
 // UpdateAccountSecrets перезаписывает зашифрованные секреты ящика.
 func (s *Store) UpdateAccountSecrets(ctx context.Context, id int64, imapSecret, smtpSecret string) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

@@ -80,6 +80,14 @@ export interface Account {
   name: string
   color: string
   enabled: boolean
+  imap_host?: string
+  imap_port?: number
+  imap_security?: string
+  imap_user?: string
+  smtp_host?: string
+  smtp_port?: number
+  smtp_security?: string
+  smtp_user?: string
 }
 
 export interface Folder {
@@ -318,15 +326,21 @@ export interface RuleApplyResult {
 }
 
 export interface VirtualRules {
-  scope: string
-  unread: boolean
-  flagged: boolean
-  has_attach: boolean
-  label_ids: number[]
-  text: string
-  account_id: number
-  role: string
-  snoozed: boolean
+  state?: '' | 'read' | 'unread'
+  flagged_state?: '' | 'yes' | 'no'
+  attach_state?: '' | 'yes' | 'no'
+  roles?: string[]
+  account_ids?: number[]
+  label_ids?: number[]
+  // Старые поля: приходят у сохранённых папок до миграции.
+  scope?: string
+  unread?: boolean
+  flagged?: boolean
+  has_attach?: boolean
+  text?: string
+  account_id?: number
+  role?: string
+  snoozed?: boolean
 }
 
 export interface VirtualFolder {
@@ -401,6 +415,8 @@ export const api = {
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(payload) }),
   updateAccount: (id: number, payload: { name: string; color: string; enabled?: boolean }) =>
     request<Account>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  updateAccountSettings: (id: number, payload: Record<string, unknown>) =>
+    request<Account>(`/accounts/${id}/settings`, { method: 'PUT', body: JSON.stringify(payload) }),
   testAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}/test`, { method: 'POST' }),
   syncAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}/sync`, { method: 'POST' }),
   deleteAccount: (id: number) => request<{ ok: boolean }>(`/accounts/${id}`, { method: 'DELETE' }),
@@ -482,6 +498,8 @@ export const api = {
     request<VirtualFolder>('/virtual', { method: 'POST', body: JSON.stringify(payload) }),
   deleteVirtualFolder: (id: string) =>
     request<{ ok: boolean }>(`/virtual/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  reorderVirtualFolders: (ids: string[]) =>
+    request<{ ok: boolean }>('/virtual/order', { method: 'POST', body: JSON.stringify({ ids }) }),
   virtualMessages: (id: string, beforeId = 0, limit = 50, beforeDate = 0) =>
     request<{ messages: MessageSummary[] }>(
       `/virtual/${encodeURIComponent(id)}/messages?before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`

@@ -13,11 +13,42 @@ import (
 
 // AccountView описание ящика для интерфейса.
 type AccountView struct {
-	ID      int64  `json:"id"`
-	Email   string `json:"email"`
-	Name    string `json:"name"`
-	Color   string `json:"color"`
-	Enabled bool   `json:"enabled"`
+	ID           int64  `json:"id"`
+	Email        string `json:"email"`
+	Name         string `json:"name"`
+	Color        string `json:"color"`
+	Enabled      bool   `json:"enabled"`
+	IMAPHost     string `json:"imap_host"`
+	IMAPPort     int    `json:"imap_port"`
+	IMAPSecurity string `json:"imap_security"`
+	IMAPUser     string `json:"imap_user"`
+	SMTPHost     string `json:"smtp_host"`
+	SMTPPort     int    `json:"smtp_port"`
+	SMTPSecurity string `json:"smtp_security"`
+	SMTPUser     string `json:"smtp_user"`
+}
+
+func accountViewFrom(a store.Account, index int) AccountView {
+	color := a.Color
+	if !validAccountColor(color) {
+		color = accountPalette[index%len(accountPalette)]
+	}
+	return AccountView{
+		ID: a.ID, Email: a.Email, Name: a.Name, Color: color, Enabled: a.Enabled,
+		IMAPHost: a.IMAPHost, IMAPPort: a.IMAPPort, IMAPSecurity: a.IMAPSecurity, IMAPUser: a.IMAPUser,
+		SMTPHost: a.SMTPHost, SMTPPort: a.SMTPPort, SMTPSecurity: a.SMTPSecurity, SMTPUser: a.SMTPUser,
+	}
+}
+
+// AccountSettingsInput новые настройки уже подключённого ящика. Пустой пароль
+// и пустые поля серверов означают «оставить как было».
+type AccountSettingsInput struct {
+	Email    string
+	Name     string
+	Color    string
+	Password string
+	IMAP     contracts.ServerConfig
+	SMTP     contracts.ServerConfig
 }
 
 // AccountInput данные для заведения ящика.
@@ -184,6 +215,167 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color strin
 	return AccountView{ID: id, Email: account.Email, Name: strings.TrimSpace(name), Color: color, Enabled: enabledValue}, nil
 }
 
+// UpdateAccountSettings меняет настройки подключённого ящика: адрес, имя,
+// цвет, IMAP/SMTP, логины и пароль. Пустой пароль оставляет старый. Если
+// меняются серверы или пароль, сначала проверяем вход в IMAP.
+func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in AccountSettingsInput) (AccountView, error) {
+	old, err := s.st.GetAccount(ctx, id)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return AccountView{}, ErrNotFound
+		}
+		return AccountView{}, err
+	}
+	email := strings.TrimSpace(in.Email)
+	if email == "" {
+		email = old.Email
+	}
+	accounts, err := s.st.ListAccounts(ctx)
+	if err != nil {
+		return AccountView{}, err
+	}
+	for _, a := range accounts {
+		if a.ID != id && strings.EqualFold(a.Email, email) {
+			return AccountView{}, ErrAccountExists
+		}
+	}
+	name := strings.TrimSpace(in.Name)
+	if name == "" {
+		name = old.Name
+	}
+	color := in.Color
+	if !validAccountColor(color) {
+		color = old.Color
+	}
+	if color == "" {
+		color = accountPalette[0]
+	}
+	imapHost := strings.TrimSpace(in.IMAP.Host)
+	if imapHost == "" {
+		imapHost = old.IMAPHost
+	}
+	imapPort := in.IMAP.Port
+	if imapPort <= 0 {
+		imapPort = old.IMAPPort
+	}
+	if imapPort <= 0 {
+		imapPort = 993
+	}
+	imapSecurity := strings.TrimSpace(in.IMAP.Security)
+	if imapSecurity == "" {
+		imapSecurity = old.IMAPSecurity
+	}
+	if imapSecurity == "" {
+		imapSecurity = "ssl"
+	}
+	imapUser := strings.TrimSpace(in.IMAP.User)
+	if imapUser == "" {
+		if old.IMAPUser == "" || old.IMAPUser == old.Email {
+			imapUser = email
+		} else {
+			imapUser = old.IMAPUser
+		}
+	}
+	smtpHost := strings.TrimSpace(in.SMTP.Host)
+	if smtpHost == "" {
+		smtpHost = old.SMTPHost
+	}
+	smtpPort := in.SMTP.Port
+	if smtpPort <= 0 {
+		smtpPort = old.SMTPPort
+	}
+	if smtpPort <= 0 {
+		smtpPort = 465
+	}
+	smtpSecurity := strings.TrimSpace(in.SMTP.Security)
+	if smtpSecurity == "" {
+		smtpSecurity = old.SMTPSecurity
+	}
+	if smtpSecurity == "" {
+		smtpSecurity = "ssl"
+	}
+	smtpUser := strings.TrimSpace(in.SMTP.User)
+	if smtpUser == "" {
+		if old.SMTPUser == "" || old.SMTPUser == old.Email {
+			smtpUser = email
+		} else {
+			smtpUser = old.SMTPUser
+		}
+	}
+	if imapHost == "" || smtpHost == "" {
+		return AccountView{}, fmt.Errorf("%w: нужны адреса серверов", ErrAccountInvalid)
+	}
+	for _, security := range []string{imapSecurity, smtpSecurity} {
+		if security != "ssl" && security != "starttls" {
+			return AccountView{}, fmt.Errorf("%w: неизвестная защита соединения", ErrAccountInvalid)
+		}
+	}
+	box, err := s.Box()
+	if err != nil {
+		return AccountView{}, err
+	}
+	password := in.Password
+	if password == "" {
+		password = in.IMAP.Secret
+	}
+	var imapSecret, smtpSecret string
+	if password != "" {
+		imapSecret, smtpSecret = password, password
+	} else {
+		imapSecret, err = box.Decrypt(old.IMAPSecret)
+		if err != nil {
+			return AccountView{}, fmt.Errorf("core: секрет IMAP %s: %w", old.Email, err)
+		}
+		smtpSecret, err = box.Decrypt(old.SMTPSecret)
+		if err != nil {
+			return AccountView{}, fmt.Errorf("core: секрет SMTP %s: %w", old.Email, err)
+		}
+	}
+	if in.SMTP.Secret != "" {
+		smtpSecret = in.SMTP.Secret
+	}
+	if imapSecret == "" {
+		return AccountView{}, fmt.Errorf("%w: нужен пароль", ErrAccountInvalid)
+	}
+	imapChanged := email != old.Email || imapHost != old.IMAPHost || imapPort != old.IMAPPort ||
+		imapSecurity != old.IMAPSecurity || imapUser != old.IMAPUser || password != ""
+	smtpChanged := email != old.Email || smtpHost != old.SMTPHost || smtpPort != old.SMTPPort ||
+		smtpSecurity != old.SMTPSecurity || smtpUser != old.SMTPUser || password != "" || in.SMTP.Secret != ""
+	cfg := contracts.AccountConfig{
+		Email: email, Name: name,
+		IMAP: contracts.ServerConfig{Host: imapHost, Port: imapPort, Security: imapSecurity, User: imapUser, Secret: imapSecret},
+		SMTP: contracts.ServerConfig{Host: smtpHost, Port: smtpPort, Security: smtpSecurity, User: smtpUser, Secret: smtpSecret},
+	}
+	if imapChanged || smtpChanged {
+		session, err := s.dialer.Open(ctx, cfg)
+		if err != nil {
+			return AccountView{}, fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
+		}
+		_ = session.Close()
+	}
+	encIMAP, err := box.Encrypt(imapSecret)
+	if err != nil {
+		return AccountView{}, err
+	}
+	encSMTP, err := box.Encrypt(smtpSecret)
+	if err != nil {
+		return AccountView{}, err
+	}
+	updated := store.Account{
+		ID: id, Email: email, Name: name, Color: color, Enabled: old.Enabled,
+		IMAPHost: imapHost, IMAPPort: imapPort, IMAPSecurity: imapSecurity, IMAPUser: imapUser, IMAPSecret: encIMAP,
+		SMTPHost: smtpHost, SMTPPort: smtpPort, SMTPSecurity: smtpSecurity, SMTPUser: smtpUser, SMTPSecret: encSMTP,
+	}
+	if err := s.st.UpdateAccountSettings(ctx, updated); err != nil {
+		return AccountView{}, err
+	}
+	_ = s.addJournal(ctx, journalSystemKind, id, "Изменены настройки ящика "+email, "")
+	if imapChanged || smtpChanged {
+		s.TriggerSync()
+	}
+	return accountViewFrom(updated, 0), nil
+}
+
 // TestAccount проверяет вход в ящик по сохранённым данным.
 func (s *Service) TestAccount(ctx context.Context, id int64) error {
 	account, err := s.st.GetAccount(ctx, id)
@@ -313,11 +505,7 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountView, error) {
 	}
 	out := make([]AccountView, 0, len(list))
 	for index, a := range list {
-		color := a.Color
-		if !validAccountColor(color) {
-			color = accountPalette[index%len(accountPalette)]
-		}
-		out = append(out, AccountView{ID: a.ID, Email: a.Email, Name: a.Name, Color: color, Enabled: a.Enabled})
+		out = append(out, accountViewFrom(a, index))
 	}
 	return out, nil
 }

@@ -152,7 +152,8 @@ CREATE TABLE IF NOT EXISTS virtual_folders (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	name TEXT NOT NULL,
 	rules TEXT NOT NULL,
-	created_at INTEGER NOT NULL
+	created_at INTEGER NOT NULL,
+	position INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE VIRTUAL TABLE IF NOT EXISTS messages_fts USING fts5(
@@ -298,10 +299,54 @@ func (s *Store) migrate() error {
 	if _, err := s.db.ExecContext(ctx, "UPDATE rules SET position = id WHERE position = 0"); err != nil {
 		return err
 	}
+	if err := s.ensureColumn(ctx, "virtual_folders", "position", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.initVirtualPositions(ctx); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO meta(key, value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
 		schemaVersion); err != nil {
 		return fmt.Errorf("store: версия схемы: %w", err)
+	}
+	return nil
+}
+
+// initVirtualPositions один раз задаёт порядок старым общим папкам: сохраняем
+// прежний вид (по имени), чтобы обновление не перетасовало дерево.
+func (s *Store) initVirtualPositions(ctx context.Context) error {
+	var total, placed int
+	if err := s.db.QueryRowContext(ctx,
+		"SELECT COUNT(*), COALESCE(SUM(CASE WHEN position > 0 THEN 1 ELSE 0 END), 0) FROM virtual_folders").
+		Scan(&total, &placed); err != nil {
+		return fmt.Errorf("store: порядок общих папок: %w", err)
+	}
+	if total == 0 || placed > 0 {
+		return nil
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT id FROM virtual_folders ORDER BY name COLLATE NOCASE, id")
+	if err != nil {
+		return fmt.Errorf("store: порядок общих папок: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("store: порядок общих папок: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("store: порядок общих папок: %w", err)
+	}
+	_ = rows.Close()
+	for i, id := range ids {
+		if _, err := s.db.ExecContext(ctx, "UPDATE virtual_folders SET position = ? WHERE id = ?", i+1, id); err != nil {
+			return fmt.Errorf("store: порядок общих папок: %w", err)
+		}
 	}
 	return nil
 }

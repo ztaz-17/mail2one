@@ -11,16 +11,58 @@ import (
 )
 
 // VirtualRules условия виртуальной папки. Хранятся как JSON.
+//
+// Новые группы фильтра (state, flagged_state, attach_state, roles, account_ids)
+// складываются через И, внутри группы значения объединяются через ИЛИ.
+// Пустая группа означает «без ограничения». Старые поля scope/unread/flagged/
+// has_attach/role/account_id оставлены для чтения сохранённых папок и
+// переводятся в новые поля через normalized().
 type VirtualRules struct {
-	Scope     string  `json:"scope"` // inbox, all, any
-	Unread    bool    `json:"unread"`
-	Flagged   bool    `json:"flagged"`
-	HasAttach bool    `json:"has_attach"`
-	LabelIDs  []int64 `json:"label_ids"`
-	Text      string  `json:"text"`
-	Role      string  `json:"role"`
-	AccountID int64   `json:"account_id"`
-	Snoozed   bool    `json:"snoozed"`
+	State        string   `json:"state,omitempty"`         // "" | read | unread
+	FlaggedState string   `json:"flagged_state,omitempty"` // "" | yes | no
+	AttachState  string   `json:"attach_state,omitempty"`  // "" | yes | no
+	Roles        []string `json:"roles,omitempty"`         // inbox, sent, drafts, archive, junk, trash, other
+	AccountIDs   []int64  `json:"account_ids,omitempty"`
+	LabelIDs     []int64  `json:"label_ids,omitempty"`
+
+	// Старые поля для совместимости с уже сохранёнными папками.
+	Scope     string `json:"scope,omitempty"` // inbox, all, any
+	Unread    bool   `json:"unread,omitempty"`
+	Flagged   bool   `json:"flagged,omitempty"`
+	HasAttach bool   `json:"has_attach,omitempty"`
+	Text      string `json:"text,omitempty"`
+	Role      string `json:"role,omitempty"`
+	AccountID int64  `json:"account_id,omitempty"`
+	Snoozed   bool   `json:"snoozed,omitempty"`
+}
+
+// normalized переводит старые условия в новые группы. Старое «все кроме
+// служебных» становится входящими, архивом и другими папками, «входящие» —
+// ролью inbox; иначе старые папки после обновления поменяли бы смысл.
+func (r VirtualRules) normalized() VirtualRules {
+	if r.State == "" && r.Unread {
+		r.State = "unread"
+	}
+	if r.FlaggedState == "" && r.Flagged {
+		r.FlaggedState = "yes"
+	}
+	if r.AttachState == "" && r.HasAttach {
+		r.AttachState = "yes"
+	}
+	if len(r.Roles) == 0 {
+		switch {
+		case r.Role != "":
+			r.Roles = []string{r.Role}
+		case r.Scope == "inbox":
+			r.Roles = []string{"inbox"}
+		case r.Scope == "all":
+			r.Roles = []string{"inbox", "archive", "other"}
+		}
+	}
+	if len(r.AccountIDs) == 0 && r.AccountID > 0 {
+		r.AccountIDs = []int64{r.AccountID}
+	}
+	return r
 }
 
 // VirtualFolder сохранённый запрос.
@@ -33,6 +75,7 @@ type VirtualFolder struct {
 
 // CreateVirtualFolder сохраняет запрос.
 func (s *Store) CreateVirtualFolder(ctx context.Context, name string, rules VirtualRules) (int64, error) {
+	rules = rules.normalized()
 	raw, err := json.Marshal(rules)
 	if err != nil {
 		return 0, fmt.Errorf("store: правила запроса: %w", err)
@@ -40,7 +83,7 @@ func (s *Store) CreateVirtualFolder(ctx context.Context, name string, rules Virt
 	var id int64
 	err = s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, ierr := tx.ExecContext(ctx,
-			"INSERT INTO virtual_folders(name, rules, created_at) VALUES(?, ?, ?)",
+			"INSERT INTO virtual_folders(name, rules, created_at, position) VALUES(?, ?, ?, COALESCE((SELECT MAX(position) FROM virtual_folders), 0) + 1)",
 			name, string(raw), time.Now().Unix())
 		if ierr != nil {
 			return fmt.Errorf("store: виртуальная папка: %w", ierr)
@@ -54,7 +97,7 @@ func (s *Store) CreateVirtualFolder(ctx context.Context, name string, rules Virt
 // ListVirtualFolders отдаёт сохранённые запросы.
 func (s *Store) ListVirtualFolders(ctx context.Context) ([]VirtualFolder, error) {
 	rows, err := s.read.QueryContext(ctx,
-		"SELECT id, name, rules, created_at FROM virtual_folders ORDER BY name COLLATE NOCASE")
+		"SELECT id, name, rules, created_at FROM virtual_folders ORDER BY position, id")
 	if err != nil {
 		return nil, fmt.Errorf("store: виртуальные папки: %w", err)
 	}
@@ -70,6 +113,7 @@ func (s *Store) ListVirtualFolders(ctx context.Context) ([]VirtualFolder, error)
 		if err := json.Unmarshal([]byte(raw), &v.Rules); err != nil {
 			return nil, fmt.Errorf("store: разбор правил запроса: %w", err)
 		}
+		v.Rules = v.Rules.normalized()
 		v.CreatedAt = time.Unix(created, 0)
 		out = append(out, v)
 	}
@@ -93,12 +137,14 @@ func (s *Store) GetVirtualFolder(ctx context.Context, id int64) (VirtualFolder, 
 	if err := json.Unmarshal([]byte(raw), &v.Rules); err != nil {
 		return VirtualFolder{}, fmt.Errorf("store: правила запроса: %w", err)
 	}
+	v.Rules = v.Rules.normalized()
 	v.CreatedAt = time.Unix(created, 0)
 	return v, nil
 }
 
 // UpdateVirtualFolder перезаписывает имя и правила запроса.
 func (s *Store) UpdateVirtualFolder(ctx context.Context, id int64, name string, rules VirtualRules) error {
+	rules = rules.normalized()
 	raw, err := json.Marshal(rules)
 	if err != nil {
 		return fmt.Errorf("store: правила запроса: %w", err)
@@ -126,6 +172,18 @@ func (s *Store) DeleteVirtualFolder(ctx context.Context, id int64) error {
 	})
 }
 
+// SetVirtualOrder задаёт порядок общих папок (positions с единицы).
+func (s *Store) SetVirtualOrder(ctx context.Context, ids []int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		for i, id := range ids {
+			if _, err := tx.ExecContext(ctx, "UPDATE virtual_folders SET position = ? WHERE id = ?", i+1, id); err != nil {
+				return fmt.Errorf("store: порядок общих папок: %w", err)
+			}
+		}
+		return nil
+	})
+}
+
 // CountMessagesVirtual считает письма под условия запроса: всего и
 // непрочитанных. Оба числа нужны дереву.
 func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (total, unread int, err error) {
@@ -138,37 +196,59 @@ func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (t
 }
 
 func virtualWhere(rules VirtualRules) (string, []any) {
+	rules = rules.normalized()
 	query := " WHERE 1 = 1"
 	args := []any{}
-	switch rules.Scope {
-	case "inbox":
-		query += " AND f.role = 'inbox'"
-	case "all":
-		query += " AND f.role NOT IN ('junk', 'trash', 'sent', 'drafts')"
-	case "any":
-		// все папки
-	}
+	// Отложенные письма не показываем в общих папках до срока; старое
+	// условие snoozed=true оставляет только отложенные.
 	if rules.Snoozed {
 		query += " AND m.snoozed_until > CAST(strftime('%s','now') AS INTEGER)"
 	} else {
 		query += " AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
 	}
-	if rules.Unread {
+	switch rules.State {
+	case "read":
+		query += " AND m.seen = 1"
+	case "unread":
 		query += " AND m.seen = 0"
 	}
-	if rules.Flagged {
+	switch rules.FlaggedState {
+	case "yes":
 		query += " AND m.flagged = 1"
+	case "no":
+		query += " AND m.flagged = 0"
 	}
-	if rules.HasAttach {
+	switch rules.AttachState {
+	case "yes":
 		query += " AND m.has_attach = 1"
+	case "no":
+		query += " AND m.has_attach = 0"
 	}
-	if rules.Role != "" {
-		query += " AND f.role = ?"
-		args = append(args, rules.Role)
+	if len(rules.Roles) > 0 {
+		seen := map[string]bool{}
+		roles := make([]string, 0, len(rules.Roles))
+		for _, role := range rules.Roles {
+			if role == "other" {
+				role = ""
+			}
+			if seen[role] {
+				continue
+			}
+			seen[role] = true
+			roles = append(roles, role)
+		}
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",")
+		query += " AND f.role IN (" + placeholders + ")"
+		for _, role := range roles {
+			args = append(args, role)
+		}
 	}
-	if rules.AccountID > 0 {
-		query += " AND m.account_id = ?"
-		args = append(args, rules.AccountID)
+	if len(rules.AccountIDs) > 0 {
+		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(rules.AccountIDs)), ",")
+		query += " AND m.account_id IN (" + placeholders + ")"
+		for _, id := range rules.AccountIDs {
+			args = append(args, id)
+		}
 	}
 	if len(rules.LabelIDs) > 0 {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(rules.LabelIDs)), ",")

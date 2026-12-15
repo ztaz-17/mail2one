@@ -1,5 +1,5 @@
 import type { IconName } from '../components/icons'
-import type { Label, VirtualRules } from './api'
+import type { Account, Label, VirtualRules } from './api'
 import { labelDisplayName } from './labels'
 
 const roleIcons: Record<string, IconName> = {
@@ -8,69 +8,92 @@ const roleIcons: Record<string, IconName> = {
   drafts: 'file',
   archive: 'folder',
   junk: 'alert',
-  trash: 'trash'
+  trash: 'trash',
+  other: 'folder'
+}
+
+export const VIRTUAL_ROLE_ORDER = ['inbox', 'sent', 'drafts', 'archive', 'junk', 'trash', 'other'] as const
+
+export function virtualRoleIcon(role: string): IconName {
+  return roleIcons[role] ?? 'folder'
+}
+
+/** Новые поля правил с запасным чтением старых сохранённых папок. */
+export function virtualRuleGroups(rules: VirtualRules): {
+  state: string
+  flagged: string
+  attach: string
+  roles: string[]
+  accounts: number[]
+  labels: number[]
+} {
+  let roles = rules.roles ?? []
+  if (roles.length === 0) {
+    if (rules.role) roles = [rules.role]
+    else if (rules.scope === 'inbox') roles = ['inbox']
+    else if (rules.scope === 'all') roles = ['inbox', 'archive', 'other']
+  }
+  let accounts = rules.account_ids ?? []
+  if (accounts.length === 0 && rules.account_id) accounts = [rules.account_id]
+  return {
+    state: rules.state || (rules.unread ? 'unread' : ''),
+    flagged: rules.flagged_state || (rules.flagged ? 'yes' : ''),
+    attach: rules.attach_state || (rules.has_attach ? 'yes' : ''),
+    roles,
+    accounts,
+    labels: rules.label_ids ?? []
+  }
 }
 
 /** Иконка общей папки для дерева и настроек. */
 export function virtualIcon(rules: VirtualRules): IconName {
-  if (rules.flagged) return 'star'
-  if (rules.unread) return 'mail'
-  if (rules.has_attach) return 'paperclip'
+  const r = virtualRuleGroups(rules)
+  if (r.flagged === 'yes') return 'star'
+  if (r.state === 'unread') return 'mail'
+  if (r.attach === 'yes') return 'paperclip'
   if (rules.snoozed) return 'calendar'
-  if (rules.role) return roleIcons[rules.role] ?? 'folder'
-  if (rules.scope === 'inbox') return 'inbox'
-  if (rules.scope === 'any') return 'folder'
-  return 'search'
-}
-
-const presetIcons: Record<string, IconName> = {
-  all: 'inbox',
-  unread: 'mail',
-  important: 'star',
-  spam: 'alert',
-  trash: 'trash',
-  snoozed: 'calendar'
-}
-
-export function presetIcon(id: string): IconName {
-  return presetIcons[id] ?? 'search'
-}
-
-const presetRules: Record<string, VirtualRules> = {
-  all: { scope: 'inbox', unread: false, flagged: false, has_attach: false, label_ids: [], text: '', account_id: 0, role: '', snoozed: false },
-  unread: { scope: 'all', unread: true, flagged: false, has_attach: false, label_ids: [], text: '', account_id: 0, role: '', snoozed: false },
-  important: { scope: 'all', unread: false, flagged: true, has_attach: false, label_ids: [], text: '', account_id: 0, role: '', snoozed: false },
-  spam: { scope: 'any', unread: false, flagged: false, has_attach: false, label_ids: [], text: '', account_id: 0, role: 'junk', snoozed: false },
-  trash: { scope: 'any', unread: false, flagged: false, has_attach: false, label_ids: [], text: '', account_id: 0, role: 'trash', snoozed: false },
-  snoozed: { scope: 'all', unread: false, flagged: false, has_attach: false, label_ids: [], text: '', account_id: 0, role: '', snoozed: true }
-}
-
-export function presetSummary(id: string, t: (key: string) => string): string {
-  const rules = presetRules[id]
-  return rules ? virtualSummary(rules, [], t) : ''
+  // Если выбрано несколько ролей, берём главную: «Входящие + Другие папки»
+  // остаются входящими, а не превращаются в безликую папку.
+  for (const role of ['inbox', 'sent', 'drafts', 'junk', 'trash', 'archive', 'other']) {
+    if (r.roles.includes(role)) return virtualRoleIcon(role)
+  }
+  if (r.labels.length > 0) return 'tag'
+  return 'folder'
 }
 
 /** Короткое описание условий общей папки для настроек. */
-export function virtualSummary(rules: VirtualRules, labels: Label[], t: (key: string) => string): string {
+export function virtualSummary(
+  rules: VirtualRules,
+  labels: Label[],
+  accounts: Account[],
+  t: (key: string) => string
+): string {
+  const r = virtualRuleGroups(rules)
   const parts: string[] = []
-  if (rules.role) {
-    const key = 'folder.' + rules.role
-    const label = t(key)
-    parts.push(label === key ? rules.role : label)
-  } else {
-    parts.push(t('virtual.scope.' + (rules.scope || 'all')))
-  }
-  if (rules.unread) parts.push(t('virtual.only_unread'))
-  if (rules.flagged) parts.push(t('virtual.only_flagged'))
-  if (rules.has_attach) parts.push(t('virtual.only_attach'))
   if (rules.snoozed) parts.push(t('virtual.only_snoozed'))
-  if (rules.label_ids?.length) {
-    const names = rules.label_ids
+  if (r.state === 'read') parts.push(t('virtual.summary.read'))
+  if (r.state === 'unread') parts.push(t('virtual.summary.unread'))
+  if (r.flagged === 'yes') parts.push(t('virtual.summary.starred'))
+  if (r.flagged === 'no') parts.push(t('virtual.summary.plain'))
+  if (r.attach === 'yes') parts.push(t('virtual.summary.with_attach'))
+  if (r.attach === 'no') parts.push(t('virtual.summary.without_attach'))
+  if (r.roles.length > 0) {
+    const names = r.roles.map((role) => t('folder.' + role))
+    parts.push(t('virtual.summary.roles') + ': ' + names.join(', '))
+  }
+  if (r.accounts.length > 0) {
+    const emails = r.accounts
+      .map((id) => accounts.find((account) => account.id === id)?.email)
+      .filter((email): email is string => Boolean(email))
+    if (emails.length > 0) parts.push(t('virtual.summary.accounts') + ': ' + emails.join(', '))
+  }
+  if (r.labels.length > 0) {
+    const names = r.labels
       .map((id) => labels.find((label) => label.id === id))
       .filter((label): label is Label => Boolean(label))
       .map((label) => labelDisplayName(label, t))
-    if (names.length > 0) parts.push(t('virtual.label') + ': ' + names.join(', '))
+    if (names.length > 0) parts.push(t('virtual.summary.labels') + ': ' + names.join(', '))
   }
-  if (rules.text.trim()) parts.push('«' + rules.text.trim() + '»')
+  if (parts.length === 0) return t('virtual.summary.all')
   return parts.join(' · ')
 }

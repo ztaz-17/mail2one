@@ -120,8 +120,41 @@ func (s *Service) validateVirtualRules(ctx context.Context, rules VirtualRules) 
 	default:
 		return fmt.Errorf("%w: неизвестная роль папки", ErrInvalidQuery)
 	}
+	switch rules.State {
+	case "", "read", "unread":
+	default:
+		return fmt.Errorf("%w: неизвестное условие прочитанности", ErrInvalidQuery)
+	}
+	switch rules.FlaggedState {
+	case "", "yes", "no":
+	default:
+		return fmt.Errorf("%w: неизвестное условие звёздочки", ErrInvalidQuery)
+	}
+	switch rules.AttachState {
+	case "", "yes", "no":
+	default:
+		return fmt.Errorf("%w: неизвестное условие вложений", ErrInvalidQuery)
+	}
+	for _, role := range rules.Roles {
+		switch role {
+		case "inbox", "sent", "drafts", "archive", "junk", "trash", "other":
+		default:
+			return fmt.Errorf("%w: неизвестная системная папка", ErrInvalidQuery)
+		}
+	}
 	if len([]rune(rules.Text)) > 120 {
 		return fmt.Errorf("%w: слишком длинный текст", ErrInvalidQuery)
+	}
+	for _, accountID := range rules.AccountIDs {
+		if accountID <= 0 {
+			return fmt.Errorf("%w: неверный ящик", ErrInvalidQuery)
+		}
+		if _, err := s.st.GetAccount(ctx, accountID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				return fmt.Errorf("%w: ящик не найден", ErrInvalidQuery)
+			}
+			return err
+		}
 	}
 	for _, labelID := range rules.LabelIDs {
 		if _, err := s.st.GetLabel(ctx, labelID); err != nil {
@@ -131,6 +164,40 @@ func (s *Service) validateVirtualRules(ctx context.Context, rules VirtualRules) 
 			return err
 		}
 	}
+	return nil
+}
+
+// ReorderVirtualFolders задаёт порядок общих папок. Нужен полный список:
+// иначе потерянные папки остались бы с прежними позициями и перемешались.
+func (s *Service) ReorderVirtualFolders(ctx context.Context, ids []string) error {
+	existing, err := s.st.ListVirtualFolders(ctx)
+	if err != nil {
+		return err
+	}
+	if len(ids) != len(existing) {
+		return fmt.Errorf("%w: неполный порядок общих папок", ErrInvalidQuery)
+	}
+	known := make(map[int64]bool, len(existing))
+	for _, item := range existing {
+		known[item.ID] = true
+	}
+	order := make([]int64, 0, len(ids))
+	seen := make(map[int64]bool, len(ids))
+	for _, raw := range ids {
+		if !strings.HasPrefix(raw, customPrefix) {
+			return fmt.Errorf("%w: неизвестная общая папка", ErrInvalidQuery)
+		}
+		number, err := strconv.ParseInt(strings.TrimPrefix(raw, customPrefix), 10, 64)
+		if err != nil || !known[number] || seen[number] {
+			return fmt.Errorf("%w: неизвестная общая папка", ErrInvalidQuery)
+		}
+		seen[number] = true
+		order = append(order, number)
+	}
+	if err := s.st.SetVirtualOrder(ctx, order); err != nil {
+		return err
+	}
+	_ = s.addJournal(ctx, "action", 0, "Изменён порядок общих папок", "")
 	return nil
 }
 

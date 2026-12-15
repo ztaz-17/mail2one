@@ -24,11 +24,13 @@ export type IconName =
   | 'paperclip'
   | 'chevron-right'
   | 'chevron-down'
+  | 'chevron-up'
   | 'refresh'
   | 'settings'
   | 'journal'
   | 'logout'
   | 'download'
+  | 'edit'
   | 'x'
   | 'filter'
   | 'tag'
@@ -146,6 +148,7 @@ const SHAPES: Record<IconName, ReactNode> = {
   paperclip: <path d="m9 12.5 5.7-5.7a3 3 0 0 1 4.2 4.2l-7 7a5 5 0 0 1-7.1-7.1l6.4-6.4" />,
   'chevron-right': <path d="m9 5 7 7-7 7" />,
   'chevron-down': <path d="m5 9 7 7 7-7" />,
+  'chevron-up': <path d="m5 15 7-7 7 7" />,
   refresh: (
     <>
       <path d="M20 12a8 8 0 1 1-2.3-5.6" />
@@ -170,6 +173,12 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M10 5H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h4" />
       <path d="M15 8l4 4-4 4" />
       <path d="M19 12H9" />
+    </>
+  ),
+  edit: (
+    <>
+      <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
+      <path d="m13.5 7.5 3 3" />
     </>
   ),
   download: (

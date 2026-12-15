@@ -66,6 +66,9 @@ export function MailPage() {
   const [loadingList, setLoadingList] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const requestSeqRef = useRef(0)
+  // Письма, которые уже убраны оптимистично, но запрос на удаление/перенос
+  // ещё летит. Их нельзя возвращать в список из устаревшего ответа.
+  const pendingRemovalsRef = useRef<Set<number>>(new Set())
   const loadingMoreRef = useRef(false)
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
@@ -129,6 +132,9 @@ export function MailPage() {
 
   const loadPage = useCallback(async (target: Selection, beforeId: number, beforeDate = 0) => {
     const seq = ++requestSeqRef.current
+    // Снимок удаляемых писем на момент запроса: если ответ пришёл уже после
+    // оптимистичного удаления, он не должен воскрешать строки.
+    const removedAtStart = new Set(pendingRemovalsRef.current)
     if (beforeId === 0) setLoadingList(true)
     try {
       let result
@@ -142,10 +148,13 @@ export function MailPage() {
       // Пока запрос летел, пользователь мог выбрать другую папку или
       // запустить подгрузку заново. Устаревший ответ не должен портить список.
       if (seq !== requestSeqRef.current) return
+      const visible = result.messages.filter(
+        (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
+      )
       setMessages((previous) => {
-        if (beforeId === 0) return result.messages
+        if (beforeId === 0) return visible
         const seen = new Set(previous.map((item) => item.id))
-        return [...previous, ...result.messages.filter((item) => !seen.has(item.id))]
+        return [...previous, ...visible.filter((item) => !seen.has(item.id))]
       })
       setHasMore(result.messages.length === pageSize)
     } finally {
@@ -339,10 +348,16 @@ export function MailPage() {
     }
     let alive = true
     const timer = window.setTimeout(() => {
+      const removedAtStart = new Set(pendingRemovalsRef.current)
       api
         .search(needle, 200, searchFolderID)
         .then((result) => {
-          if (alive) setSearchResults(result.messages)
+          if (!alive) return
+          setSearchResults(
+            result.messages.filter(
+              (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
+            )
+          )
         })
         .catch(() => {
           if (alive) showToast(t('common.error'))
@@ -425,6 +440,14 @@ export function MailPage() {
       })
     setMessages(apply)
     setSearchResults((current) => (current ? apply(current) : current))
+  }
+
+  const markRemovedPending = (ids: Iterable<number>) => {
+    for (const id of ids) pendingRemovalsRef.current.add(id)
+  }
+
+  const clearRemovedPending = (ids: Iterable<number>) => {
+    for (const id of ids) pendingRemovalsRef.current.delete(id)
   }
 
   // Ошибка фонового действия: сообщаем и перечитываем письмо, список и дерево,
@@ -540,12 +563,14 @@ export function MailPage() {
     if (!full) return
     const current = full
     const next = pickNextAfter(current.id)
+    markRemovedPending([current.id])
     patchMessages(new Set([current.id]), () => null)
     selectMessage(next, { replace: true })
     setFull(null)
     void api
       .moveMessage(current.id, folderId)
       .then(() => {
+        clearRemovedPending([current.id])
         showToast(t('actions.moved'))
         void loadFolders()
         void loadVirtual()
@@ -553,6 +578,7 @@ export function MailPage() {
         if (searching) void refreshSearch()
       })
       .catch(() => {
+        clearRemovedPending([current.id])
         showToast(t('common.error'))
         selectMessage(current.id, { replace: true })
         void resyncAfterFailure(current.id)
@@ -566,18 +592,21 @@ export function MailPage() {
     if (permanent && !window.confirm(t('confirm.delete_forever'))) return
     const current = full
     const next = pickNextAfter(current.id)
+    markRemovedPending([current.id])
     patchMessages(new Set([current.id]), () => null)
     selectMessage(next, { replace: true })
     setFull(null)
     void api
       .deleteMessage(current.id, permanent)
       .then(() => {
+        clearRemovedPending([current.id])
         showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
         void loadFolders()
         void loadVirtual()
         if (searching) void refreshSearch()
       })
       .catch(() => {
+        clearRemovedPending([current.id])
         showToast(t('common.error'))
         selectMessage(current.id, { replace: true })
         void resyncAfterFailure(current.id)
@@ -629,8 +658,13 @@ export function MailPage() {
     const needle = query.trim()
     if (needle.length < 2) return
     try {
+      const removedAtStart = new Set(pendingRemovalsRef.current)
       const result = await api.search(needle, 200, searchFolderID)
-      setSearchResults(result.messages)
+      setSearchResults(
+        result.messages.filter(
+          (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
+        )
+      )
     } catch {
       // список поиска обновится следующим запросом
     }
@@ -714,6 +748,7 @@ export function MailPage() {
     const idSet = new Set(ids)
     const removes = action === 'trash' || action === 'move' || action === 'spam' || action === 'not_spam'
     if (removes) {
+      markRemovedPending(ids)
       patchMessages(idSet, () => null)
       if (full && idSet.has(full.id)) {
         selectMessage(null, { replace: true })
@@ -758,6 +793,7 @@ export function MailPage() {
           failed += Math.min(200, ids.length - offset)
         }
       }
+      if (removes) clearRemovedPending(ids)
       if (failed > 0) {
         showToast(t('common.error'))
         await resyncAfterFailure(full && idSet.has(full.id) ? null : selectedId)
@@ -773,6 +809,7 @@ export function MailPage() {
 
   const quickDelete = (message: MessageSummary) => {
     const next = pickNextAfter(message.id)
+    markRemovedPending([message.id])
     if (selectedId === message.id) {
       selectMessage(next, { replace: true })
       setFull(null)
@@ -781,11 +818,13 @@ export function MailPage() {
     void api
       .deleteMessage(message.id, false)
       .then(() => {
+        clearRemovedPending([message.id])
         showToast(t('actions.deleted'))
         void loadFolders()
         void loadVirtual()
       })
       .catch(() => {
+        clearRemovedPending([message.id])
         showToast(t('common.error'))
         selectMessage(message.id, { replace: true })
         void resyncAfterFailure(message.id)

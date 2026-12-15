@@ -31,12 +31,15 @@ func TestLabelsCRUD(t *testing.T) {
 	if err := st.UpdateLabelColor(ctx, id, "red"); err != nil {
 		t.Fatal(err)
 	}
+	if err := st.UpdateLabelName(ctx, id, "Работа важная"); err != nil {
+		t.Fatal(err)
+	}
 	label, err := st.GetLabel(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if label.Color != "red" || label.Name != "Работа" {
-		t.Fatalf("метка не обновилась: %+v", label)
+	if label.Color != "red" || label.Name != "Работа важная" || label.Keyword != "work" {
+		t.Fatalf("метка не обновилась или изменился keyword: %+v", label)
 	}
 	list, err := st.ListLabels(ctx)
 	if err != nil {

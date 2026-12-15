@@ -1127,13 +1127,17 @@ export function SettingsDialog({
         </section>
   )
 
+  // Служебные метки (ожидание/ошибка отправки) в настройках не показываем:
+  // это состояния черновиков, а не пользовательские метки.
+  const editableLabels = labels.filter((label) => !label.system_key)
+
   const labelsSection = templates['settings-labels'] ? (
     <ThemeTemplate
       html={templates['settings-labels']}
       t={t}
       data={{
         colors: LABEL_COLORS.map((color) => ({ value: color, label: t('color.' + color) })),
-        labels: labels.map((label) => ({
+        labels: editableLabels.map((label) => ({
           id: label.id,
           name: labelDisplayName(label, t),
           keyword: label.keyword,
@@ -1142,7 +1146,7 @@ export function SettingsDialog({
           system: Boolean(label.system_key),
           placeholder: labelDisplayName(label, t)
         })),
-        labelsEmpty: labels.length === 0,
+        labelsEmpty: editableLabels.length === 0,
         labelCreateDisabled: labelBusy || !labelName.trim(),
         createLabelText: t('labels.create')
       }}
@@ -1153,12 +1157,20 @@ export function SettingsDialog({
       actions={{
         createLabel: (event) => void createLabel(event as React.FormEvent),
         renameLabel: (event, id) => {
-          const value = (event.target as HTMLInputElement).value.trim()
-          const label = labels.find((item) => item.id === Number(id))
+          const input = event.target as HTMLInputElement
+          const value = input.value.trim()
+          const label = editableLabels.find((item) => item.id === Number(id))
           if (!label || value === label.name) return
+          if (!value) {
+            input.value = labelDisplayName(label, t)
+            return
+          }
           api.updateLabel(label.id, { name: value })
             .then(() => onLabelsChanged())
-            .catch(() => onMessage(t('common.error')))
+            .catch(() => {
+              input.value = labelDisplayName(label, t)
+              onMessage(t('common.error'))
+            })
         },
         changeLabelColor: (event, id) => {
           void changeLabelColor(Number(id), (event.target as HTMLSelectElement).value)
@@ -1192,28 +1204,32 @@ export function SettingsDialog({
               {t('labels.create')}
             </button>
           </form>
-          {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
+          {editableLabels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
           <ul className="label-settings-list">
-            {labels.map((label) => (
+            {editableLabels.map((label) => (
               <li className="label-settings-row" key={label.id}>
                 <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                {label.system_key ? (
-                  <input
-                    className="account-name-input label-name-input"
-                    defaultValue={label.name}
-                    placeholder={labelDisplayName(label, t)}
-                    aria-label={t('labels.name')}
-                    onBlur={(event) => {
-                      const name = event.target.value.trim()
-                      if (name === label.name) return
-                      api.updateLabel(label.id, { name })
-                        .then(() => onLabelsChanged())
-                        .catch(() => onMessage(t('common.error')))
-                    }}
-                  />
-                ) : (
-                  <span className="label-settings-name">{labelDisplayName(label, t)}</span>
-                )}
+                <input
+                  className="account-name-input label-name-input"
+                  defaultValue={labelDisplayName(label, t)}
+                  placeholder={labelDisplayName(label, t)}
+                  aria-label={t('labels.name')}
+                  onBlur={(event) => {
+                    const input = event.target
+                    const name = input.value.trim()
+                    if (name === label.name) return
+                    if (!name) {
+                      input.value = labelDisplayName(label, t)
+                      return
+                    }
+                    api.updateLabel(label.id, { name })
+                      .then(() => onLabelsChanged())
+                      .catch(() => {
+                        input.value = labelDisplayName(label, t)
+                        onMessage(t('common.error'))
+                      })
+                  }}
+                />
                 <code className="label-settings-key">{label.keyword}</code>
                 <select
                   value={label.color}
@@ -1224,17 +1240,15 @@ export function SettingsDialog({
                     <option key={color} value={color}>{t('color.' + color)}</option>
                   ))}
                 </select>
-                {label.system_key ? null : (
-                  <button
-                    type="button"
-                    className="icon-button"
-                    title={t('labels.delete')}
-                    aria-label={t('labels.delete')}
-                    onClick={() => void deleteLabel(label)}
-                  >
-                    <Icon name="trash" size={15} />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  title={t('labels.delete')}
+                  aria-label={t('labels.delete')}
+                  onClick={() => void deleteLabel(label)}
+                >
+                  <Icon name="trash" size={15} />
+                </button>
               </li>
             ))}
           </ul>

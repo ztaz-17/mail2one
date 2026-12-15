@@ -17,6 +17,9 @@ var labelPalette = []string{"blue", "green", "orange", "red", "purple", "teal", 
 // ErrLabelExists метка с таким ключевым словом уже есть.
 var ErrLabelExists = errors.New("core: метка уже есть")
 
+// ErrInvalidLabel неверное отображаемое имя метки.
+var ErrInvalidLabel = errors.New("core: неверное имя метки")
+
 // LabelView метка для интерфейса.
 type LabelView struct {
 	ID        int64  `json:"id"`
@@ -150,11 +153,15 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 	return nil
 }
 
-// UpdateLabelName меняет отображаемое имя метки, включая системную.
+// UpdateLabelName меняет только отображаемое имя; ключ IMAP (keyword)
+// остаётся прежним, поэтому письма и метки на сервере не переписываются.
 func (s *Service) UpdateLabelName(ctx context.Context, id int64, name string) error {
 	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("%w: пустое имя", ErrInvalidLabel)
+	}
 	if len([]rune(name)) > 64 {
-		return errors.New("core: слишком длинное имя метки")
+		return fmt.Errorf("%w: слишком длинное", ErrInvalidLabel)
 	}
 	if err := s.st.UpdateLabelName(ctx, id, name); err != nil {
 		if errors.Is(err, store.ErrNotFound) {

@@ -8,6 +8,7 @@ import type { Account, Draft, Folder, Label, MessageFull, MessageSummary } from 
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 import { FolderOptions } from './FolderOptions'
+import { SplitButton } from '../../components/SplitButton'
 import { AttachmentCards } from './Attachments'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -231,6 +232,18 @@ export function ReadingPane({
   // В письме в списке меток только пользовательские: служебные
   // «В ожидании»/«Ошибка» — состояние черновика, а не ручная метка.
   const pickerLabels = userLabels(labels)
+  const replySplit = (
+    <SplitButton
+      label={t('read.reply')}
+      menuTitle={t('read.reply_more')}
+      onAction={() => onReply(message)}
+      items={[
+        { id: 'replyAll', label: t('read.reply_all'), icon: 'reply', onSelect: () => onReplyAll(message) },
+        { id: 'forward', label: t('read.forward'), icon: 'send', onSelect: () => onForward(message) },
+        { id: 'forwardAttachment', label: t('read.forward_attachment'), icon: 'paperclip', onSelect: () => onForwardAttachment(message) }
+      ]}
+    />
+  )
 
   if (templates.reading) {
     const labelPicker = (
@@ -346,7 +359,6 @@ export function ReadingPane({
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
       deleteLabel: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
-      replyMoreTitle: t('read.reply_more'),
       labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
@@ -429,7 +441,7 @@ export function ReadingPane({
           setMode: (_event, arg) => setMode(arg as Mode),
           removeLabel: (_event, arg) => onSetLabels([], [Number(arg)])
         }}
-        slots={{ labelPicker, movePicker, body, attachments: attachmentCards }}
+        slots={{ labelPicker, movePicker, body, attachments: attachmentCards, replySplit }}
       />
     )
   }
@@ -464,19 +476,7 @@ export function ReadingPane({
           </div>
         ) : null}
         <div className="reading-actions">
-          <div className="reading-reply-group">
-            <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
-            <details className="reading-menu reply-more">
-              <summary className="ghost-button reading-menu-toggle" title={t('read.reply_more')} aria-label={t('read.reply_more')}>
-                <Icon name="chevron-down" size={14} />
-              </summary>
-              <div className="reading-menu-list">
-                <button type="button" className="reading-menu-item" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
-                <button type="button" className="reading-menu-item" onClick={() => onForward(message)}>{t('read.forward')}</button>
-                <button type="button" className="reading-menu-item" onClick={() => onForwardAttachment(message)}>{t('read.forward_attachment')}</button>
-              </div>
-            </details>
-          </div>
+          {replySplit}
           <details className="reading-menu download-menu">
             <summary className="ghost-button reading-menu-toggle">
               {t('read.download')}

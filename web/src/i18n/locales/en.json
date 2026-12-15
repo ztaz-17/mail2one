@@ -454,7 +454,7 @@
   "settings.hotkeys_hint": "Main shortcuts: j/k, Enter, u, s, Delete, /, ?, Esc.",
   "settings.language_hint": "Interface language.",
   "settings.accounts_hint": "Mailbox connections and status.",
-  "settings.labels_hint": "Labels for messages.",
+  "settings.labels_hint": "The display name can be changed; the IMAP label key stays the same.",
   "settings.storage_hint": "Disk usage and cache.",
   "settings.virtual_hint": "Custom folders and views.",
   "settings.tab.general": "General",

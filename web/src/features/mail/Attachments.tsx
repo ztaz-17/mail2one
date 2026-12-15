@@ -1,6 +1,6 @@
 import { Icon } from '../../components/icons'
 import { useI18n } from '../../i18n'
-import { absoluteURL, api } from '../../lib/api'
+import { absoluteURL } from '../../lib/api'
 import type { MessageFull } from '../../lib/api'
 
 function formatFileSize(bytes: number): string {
@@ -9,18 +9,11 @@ function formatFileSize(bytes: number): string {
   return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
 }
 
-/** Вложения письма: «Скачать все», карточки, для картинок — превью. */
+/** Вложения письма: карточки, для картинок — превью. Скачать всё — в меню «Скачать». */
 export function AttachmentCards({ message }: { message: MessageFull }) {
   const { t } = useI18n()
-  const downloadable = message.attachments.some((attachment) => !attachment.blocked)
   return (
     <div className="attachment-grid-wrap">
-      {downloadable ? (
-        <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
-          <Icon name="download" size={14} />
-          {t('read.download_all')}
-        </a>
-      ) : null}
       <div className="attachment-grid">
         {message.attachments.map((attachment) => {
           if (attachment.blocked) {

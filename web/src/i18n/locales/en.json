@@ -499,5 +499,7 @@
   "actions.spam": "Move to spam",
   "actions.not_spam": "Not spam",
   "bulk.labels": "Labels",
-  "confirm.delete_many": "Move selected messages to Trash? {count} selected"
+  "confirm.delete_many": "Move selected messages to Trash? {count} selected",
+  "read.download": "Download",
+  "read.reply_more": "More reply options"
 }

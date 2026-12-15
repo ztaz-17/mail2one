@@ -124,6 +124,7 @@ export function ReadingPane({
   const [oneClickDone, setOneClickDone] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
+  const deleteLabel = t(message?.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete')
 
   // Выпадающие списки в письме (метки, папка, отложить) закрываются по клику
   // вне, Escape и при смене письма. Нативный <details> сам по себе этого не
@@ -131,7 +132,7 @@ export function ReadingPane({
   useEffect(() => {
     const closeAll = () => {
       document
-        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu, .reading-pane details.reading-menu')
         .forEach((details) => {
           if (details.open) details.open = false
         })
@@ -139,14 +140,14 @@ export function ReadingPane({
     const onPointer = (event: PointerEvent) => {
       const target = event.target as Node
       document
-        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+        .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu, .reading-pane details.reading-menu')
         .forEach((details) => {
           if (details.open && !details.contains(target)) details.open = false
         })
     }
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
-      const open = document.querySelectorAll('.reading-pane details.label-picker[open], .reading-pane details.snooze-menu[open]')
+      const open = document.querySelectorAll('.reading-pane details.label-picker[open], .reading-pane details.snooze-menu[open], .reading-pane details.reading-menu[open]')
       if (open.length === 0) return
       // Escape сначала закрывает список, а не всё письмо.
       event.preventDefault()
@@ -163,11 +164,32 @@ export function ReadingPane({
 
   useEffect(() => {
     document
-      .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu')
+      .querySelectorAll<HTMLDetailsElement>('.reading-pane details.label-picker, .reading-pane details.snooze-menu, .reading-pane details.reading-menu')
       .forEach((details) => {
         if (details.open) details.open = false
       })
   }, [message?.id])
+
+  // Пункт выпадающего меню (ответ, скачать, отложить) закрывает своё меню.
+  useEffect(() => {
+    const onClick = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null
+      if (!target) return
+      // data-href шаблон заменяет на href, поэтому ловим и ссылки, и кнопки.
+      const item = target.closest(
+        '.reading-pane details.reading-menu .reading-menu-item, ' +
+        '.reading-pane details.reading-menu a, ' +
+        '.reading-pane details.reading-menu button, ' +
+        '.reading-pane details.snooze-menu .reading-menu-list button, ' +
+        '.reading-pane details.snooze-menu .snooze-list button'
+      )
+      if (!item) return
+      const details = item.closest('details')
+      if (details) details.open = false
+    }
+    document.addEventListener('click', onClick)
+    return () => document.removeEventListener('click', onClick)
+  }, [])
 
   useEffect(() => {
     setOneClickDone(false)
@@ -323,12 +345,16 @@ export function ReadingPane({
       // открытый — пометить прочитанным.
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
-      deleteTitle: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
+      deleteLabel: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
+      replyMoreTitle: t('read.reply_more'),
       labels: message.labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t), colorClass: 'color-' + label.color })),
       hasLabels: message.labels.length > 0,
       hasAttachments: message.attachments.length > 0,
+      showAttachments: message.attachments.length > 0 && mode !== 'headers',
+      hasDownloadableAttachments: message.attachments.some((attachment) => !attachment.blocked),
       canReply: true,
       emlURL: absoluteURL(api.messageRawURL(message.id)),
+      attachmentsURL: absoluteURL(api.messageAttachmentsURL(message.id)),
       hasThread: threadItems.length > 1,
       threadItems,
       snoozeOptions,
@@ -438,39 +464,33 @@ export function ReadingPane({
           </div>
         ) : null}
         <div className="reading-actions">
-          <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
-          <button type="button" className="ghost-button" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
-          <button type="button" className="ghost-button" onClick={() => onForward(message)}>{t('read.forward')}</button>
-          <a className="ghost-button" href={absoluteURL(api.messageRawURL(message.id))}>{t('read.download_eml')}</a>
-          {oneClickUnsubscribeURL(message) && !oneClickDone ? (
-            <button
-              type="button"
-              className="ghost-button"
-              disabled={oneClickBusy}
-              onClick={() => {
-                const link = oneClickUnsubscribeURL(message)
-                if (!link || oneClickBusy) return
-                setOneClickBusy(true)
-                onOneClickUnsubscribe(message, link).then(() => setOneClickDone(true)).catch(() => undefined).finally(() => setOneClickBusy(false))
-              }}
-            >
-              {t('read.unsubscribe_one_click')}
-            </button>
-          ) : null}
-          {unsubscribeLinks(message).url || unsubscribeLinks(message).mailto ? (
-            <button
-              type="button"
-              className="ghost-button"
-              onClick={() => {
-                const links = unsubscribeLinks(message)
-                onUnsubscribe(message, links.url, links.mailto)
-              }}
-            >
-              {t('read.unsubscribe')}
-            </button>
-          ) : null}
+          <div className="reading-reply-group">
+            <button type="button" className="ghost-button reading-reply" onClick={() => onReply(message)}>{t('read.reply')}</button>
+            <details className="reading-menu reply-more">
+              <summary className="ghost-button reading-menu-toggle" title={t('read.reply_more')} aria-label={t('read.reply_more')}>
+                <Icon name="chevron-down" size={14} />
+              </summary>
+              <div className="reading-menu-list">
+                <button type="button" className="reading-menu-item" onClick={() => onReplyAll(message)}>{t('read.reply_all')}</button>
+                <button type="button" className="reading-menu-item" onClick={() => onForward(message)}>{t('read.forward')}</button>
+                <button type="button" className="reading-menu-item" onClick={() => onForwardAttachment(message)}>{t('read.forward_attachment')}</button>
+              </div>
+            </details>
+          </div>
+          <details className="reading-menu download-menu">
+            <summary className="ghost-button reading-menu-toggle">
+              {t('read.download')}
+              <Icon name="chevron-down" size={14} />
+            </summary>
+            <div className="reading-menu-list">
+              {message.attachments.some((attachment) => !attachment.blocked) ? (
+                <a className="reading-menu-item" href={absoluteURL(api.messageAttachmentsURL(message.id))}>{t('read.download_all')}</a>
+              ) : null}
+              <a className="reading-menu-item" href={absoluteURL(api.messageRawURL(message.id))}>{t('read.download_eml')}</a>
+            </div>
+          </details>
           {message.text.trim() ? (
-            <button type="button" className="ghost-button" disabled={templateBusy} onClick={() => {
+            <button type="button" className="ghost-button reading-template" disabled={templateBusy} onClick={() => {
               if (templateBusy) return
               setTemplateBusy(true)
               onSaveAsTemplate(message).catch(() => undefined).finally(() => setTemplateBusy(false))
@@ -478,7 +498,7 @@ export function ReadingPane({
               {t('read.save_template')}
             </button>
           ) : null}
-          <details className="snooze-menu">
+          <details className="snooze-menu reading-menu">
             <summary className="ghost-button">{t('read.snooze')}</summary>
             <div className="snooze-list">
               <button type="button" className="ghost-button" onClick={() => onSnooze(message, Math.floor(new Date(Date.now() + 3600_000).getTime() / 1000))}>{t('read.snooze.hour')}</button>
@@ -502,6 +522,42 @@ export function ReadingPane({
               }}>{t('read.snooze.week')}</button>
             </div>
           </details>
+          <button
+            type="button"
+            className="ghost-button reading-delete"
+            title={deleteLabel}
+            aria-label={deleteLabel}
+            onClick={() => onDelete(message.folder_role === 'trash')}
+          >
+            {deleteLabel}
+          </button>
+          {oneClickUnsubscribeURL(message) && !oneClickDone ? (
+            <button
+              type="button"
+              className="ghost-button reading-secondary"
+              disabled={oneClickBusy}
+              onClick={() => {
+                const link = oneClickUnsubscribeURL(message)
+                if (!link || oneClickBusy) return
+                setOneClickBusy(true)
+                onOneClickUnsubscribe(message, link).then(() => setOneClickDone(true)).catch(() => undefined).finally(() => setOneClickBusy(false))
+              }}
+            >
+              {t('read.unsubscribe_one_click')}
+            </button>
+          ) : null}
+          {unsubscribeLinks(message).url || unsubscribeLinks(message).mailto ? (
+            <button
+              type="button"
+              className="ghost-button reading-secondary"
+              onClick={() => {
+                const links = unsubscribeLinks(message)
+                onUnsubscribe(message, links.url, links.mailto)
+              }}
+            >
+              {t('read.unsubscribe')}
+            </button>
+          ) : null}
         </div>
         <div className="reading-sender">
           <span className="reading-avatar" aria-hidden="true">
@@ -514,7 +570,27 @@ export function ReadingPane({
                 <span className="reading-sender-addr">&lt;{message.from_addr}&gt;</span>
               ) : null}
             </span>
-            <span className="reading-meta-line">{formatFullDate(message.date, locale)}</span>
+            <span className="reading-meta-line">
+              {formatFullDate(message.date, locale)}
+              {message.labels.length > 0 ? (
+                <span className="reading-labels">
+                  {message.labels.map((label) => (
+                    <span className="label-chip" key={label.id}>
+                      <span className={'label-dot color-' + label.color} aria-hidden="true" />
+                      {label.name}
+                      <button
+                        type="button"
+                        className="label-chip-remove"
+                        aria-label={t('labels.remove')}
+                        onClick={() => onSetLabels([], [label.id])}
+                      >
+                        <Icon name="x" size={11} />
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              ) : null}
+            </span>
             {message.to ? (
               <details className="reading-recipients">
                 <summary>{t('read.recipients')}: {message.to}</summary>
@@ -580,15 +656,6 @@ export function ReadingPane({
             </div>
           </details>
 
-          {!message.images_allowed && message.has_remote_images ? (
-            <span className="reading-note">
-              {t('read.images_blocked')}
-              <button type="button" className="ghost-button" onClick={() => onLoadImages(message)}>{t('read.load_images')}</button>
-            </span>
-          ) : null}
-
-          <span className="reading-toolbar-spacer" />
-
           <details className="label-picker">
             <summary
               className="icon-button label-picker-toggle"
@@ -602,15 +669,7 @@ export function ReadingPane({
             </div>
           </details>
 
-          <button
-            type="button"
-            className="icon-button delete-button"
-            title={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
-            aria-label={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
-            onClick={() => onDelete(message.folder_role === 'trash')}
-          >
-            <Icon name="trash" size={16} />
-          </button>
+          <span className="reading-toolbar-spacer" />
 
           <div className="segmented reading-modes" role="group" aria-label={t('read.mode.html')}>
             {(['html', 'text', 'headers'] as Mode[]).map((item) => (
@@ -626,28 +685,15 @@ export function ReadingPane({
             ))}
           </div>
         </div>
-
-        {message.labels.length > 0 ? (
-          <div className="reading-labels">
-            {message.labels.map((label) => (
-              <span className="label-chip" key={label.id}>
-                <span className={'label-dot color-' + label.color} aria-hidden="true" />
-                {label.name}
-                <button
-                  type="button"
-                  className="label-chip-remove"
-                  aria-label={t('labels.remove')}
-                  onClick={() => onSetLabels([], [label.id])}
-                >
-                  <Icon name="x" size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
+        {!message.images_allowed && message.has_remote_images ? (
+          <span className="reading-note">
+            {t('read.images_blocked')}
+            <button type="button" className="ghost-button" onClick={() => onLoadImages(message)}>{t('read.load_images')}</button>
+          </span>
         ) : null}
       </header>
 
-      {message.attachments.length > 0 ? (
+      {mode !== 'headers' && message.attachments.length > 0 ? (
         <div className="reading-attachments">
           <AttachmentCards message={message} />
         </div>

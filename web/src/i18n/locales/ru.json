@@ -499,5 +499,7 @@
   "actions.spam": "В спам",
   "actions.not_spam": "Не СПАМ",
   "bulk.labels": "Метки",
-  "confirm.delete_many": "Переместить выбранные письма в Корзину? Выбрано: {count}"
+  "confirm.delete_many": "Переместить выбранные письма в Корзину? Выбрано: {count}",
+  "read.download": "Скачать",
+  "read.reply_more": "Другие варианты ответа"
 }

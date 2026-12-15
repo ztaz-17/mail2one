@@ -18,8 +18,9 @@ func (s *Server) handleLabels(w http.ResponseWriter, r *http.Request) error {
 }
 
 type labelCreateRequest struct {
-	Name  string `json:"name"`
-	Color string `json:"color"`
+	Name    string `json:"name"`
+	Keyword string `json:"keyword"`
+	Color   string `json:"color"`
 }
 
 // handleCreateLabel создаёт метку.
@@ -28,7 +29,7 @@ func (s *Server) handleCreateLabel(w http.ResponseWriter, r *http.Request) error
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	label, err := s.core.CreateLabel(r.Context(), req.Name, req.Color)
+	label, err := s.core.CreateLabel(r.Context(), req.Name, req.Keyword, req.Color)
 	if err != nil {
 		return err
 	}

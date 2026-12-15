@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
-import { labelDisplayName } from '../../lib/labels'
+import { isValidLabelKeyword, labelDisplayName, normalizeLabelKeyword } from '../../lib/labels'
 import { COLOR_PRESETS, colorHex, isPresetColor, labelColorProps } from '../../lib/colors'
 import { ColorPicker } from '../../components/ColorPicker'
 import { ThemeTemplate } from '../../theme/Template'
@@ -103,6 +103,7 @@ export function SettingsDialog({
   const [reminderBusy, setReminderBusy] = useState(false)
   const [reminders, setReminders] = useState<Reminder[]>([])
   const [labelName, setLabelName] = useState('')
+  const [labelKeyword, setLabelKeyword] = useState('')
   const [labelColor, setLabelColor] = useState(COLOR_PRESETS[0].hex)
   const [labelBusy, setLabelBusy] = useState(false)
   const [virtualName, setVirtualName] = useState('')
@@ -532,16 +533,24 @@ export function SettingsDialog({
   const createLabel = async (event: React.FormEvent) => {
     event.preventDefault()
     const name = labelName.trim()
+    const keyword = normalizeLabelKeyword(labelKeyword)
     if (!name || labelBusy) return
+    if (!isValidLabelKeyword(keyword)) {
+      onMessage(t('labels.keyword_invalid'))
+      return
+    }
     setLabelBusy(true)
     try {
-      await api.createLabel(name, labelColor)
+      await api.createLabel(name, keyword, labelColor)
       setLabelName('')
+      setLabelKeyword('')
       onMessage(t('labels.created'))
       onLabelsChanged()
     } catch (err) {
       if (err instanceof ApiError && err.code === 'label.exists') {
         onMessage(t('labels.exists'))
+      } else if (err instanceof ApiError && err.code === 'label.invalid') {
+        onMessage(t('labels.keyword_invalid'))
       } else {
         onMessage(t('common.error'))
       }
@@ -1119,6 +1128,8 @@ export function SettingsDialog({
   )
 
   const labelColorState = colorHex(labelColor)
+  const labelKeywordInvalid = labelKeyword.trim() !== '' && !isValidLabelKeyword(normalizeLabelKeyword(labelKeyword))
+  const labelCreateDisabled = labelBusy || !labelName.trim() || !isValidLabelKeyword(normalizeLabelKeyword(labelKeyword))
 
   const labelsSection = templates['settings-labels'] ? (
     <ThemeTemplate
@@ -1126,6 +1137,8 @@ export function SettingsDialog({
       t={t}
       data={{
         labelColor,
+        labelKeyword,
+        labelKeywordInvalid,
         labelColors: COLOR_PRESETS.map((preset) => ({
           value: preset.hex,
           hex: preset.hex,
@@ -1157,11 +1170,12 @@ export function SettingsDialog({
           }
         }),
         labelsEmpty: labels.length === 0,
-        labelCreateDisabled: labelBusy || !labelName.trim(),
+        labelCreateDisabled,
         createLabelText: t('labels.create')
       }}
       models={{
         labelName: { value: labelName, onChange: setLabelName },
+        labelKeyword: { value: labelKeyword, onChange: setLabelKeyword },
         labelColor: { value: labelColor, onChange: setLabelColor }
       }}
       actions={{
@@ -1208,12 +1222,20 @@ export function SettingsDialog({
               placeholder={t('labels.name')}
               aria-label={t('labels.name')}
             />
-            <span className="label-settings-key label-create-key" aria-hidden="true">авто</span>
+            <input
+              className={'label-keyword-input label-settings-key' + (labelKeywordInvalid ? ' is-invalid' : '')}
+              value={labelKeyword}
+              onChange={(event) => setLabelKeyword(event.target.value)}
+              placeholder="english-keyword"
+              aria-label={t('labels.keyword')}
+              maxLength={40}
+            />
             <ColorPicker value={labelColor} onChange={setLabelColor} />
-            <button type="submit" className="ghost-button label-create-submit" disabled={labelBusy || !labelName.trim()}>
+            <button type="submit" className="ghost-button label-create-submit" disabled={labelCreateDisabled}>
               {t('labels.create')}
             </button>
           </form>
+          {labelKeywordInvalid ? <p className="dialog-hint label-keyword-error">{t('labels.keyword_invalid')}</p> : null}
           {labels.length === 0 ? <p className="dialog-hint">{t('labels.empty')}</p> : null}
           <ul className="label-settings-list">
             {labels.map((label) => {

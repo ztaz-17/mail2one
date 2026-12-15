@@ -19,7 +19,7 @@ var labelPalette = presetKeys()
 var ErrLabelExists = errors.New("core: метка уже есть")
 
 // ErrInvalidLabel неверное отображаемое имя метки.
-var ErrInvalidLabel = errors.New("core: неверное имя метки")
+var ErrInvalidLabel = errors.New("core: неверные данные метки")
 
 // LabelView метка для интерфейса.
 type LabelView struct {
@@ -69,24 +69,27 @@ func (s *Service) Labels(ctx context.Context) ([]LabelView, error) {
 	return out, nil
 }
 
-// CreateLabel создаёт метку. Ключевое слово на сервере ASCII, чтобы его
-// понимали другие клиенты; отображаемое имя хранится как есть.
-func (s *Service) CreateLabel(ctx context.Context, name, color string) (LabelView, error) {
+// CreateLabel создаёт метку. Ключ IMAP задаёт пользователь (латиница), чтобы
+// имя и ключ можно было менять независимо.
+func (s *Service) CreateLabel(ctx context.Context, name, keyword, color string) (LabelView, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return LabelView{}, fmt.Errorf("core: пустое имя метки")
+		return LabelView{}, fmt.Errorf("%w: пустое имя", ErrInvalidLabel)
 	}
 	if len([]rune(name)) > 64 {
-		return LabelView{}, fmt.Errorf("core: имя метки слишком длинное")
+		return LabelView{}, fmt.Errorf("%w: слишком длинное имя", ErrInvalidLabel)
+	}
+	keyword = normalizeLabelKeyword(keyword)
+	if !validLabelKeyword(keyword) {
+		return LabelView{}, fmt.Errorf("%w: ключ IMAP — латиница, цифры, - и _, до 40 символов", ErrInvalidLabel)
 	}
 	if color == "" {
 		color = "blue"
 	}
 	color = normalizeHexColor(color)
 	if !validLabelColor(color) {
-		return LabelView{}, fmt.Errorf("core: неизвестный цвет метки")
+		return LabelView{}, fmt.Errorf("%w: неизвестный цвет", ErrInvalidLabel)
 	}
-	keyword := labelKeyword(name)
 	id, err := s.st.CreateLabel(ctx, keyword, name, color)
 	if errors.Is(err, store.ErrAlreadyExists) {
 		return LabelView{}, ErrLabelExists
@@ -186,47 +189,25 @@ func (s *Service) UpdateLabelColor(ctx context.Context, id int64, color string) 
 	return s.st.UpdateLabelColor(ctx, id, color)
 }
 
-// labelKeyword переводит имя метки в ASCII-слово для IMAP.
-func labelKeyword(name string) string {
-	var b strings.Builder
-	lastDash := false
-	for _, r := range strings.ToLower(name) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-			lastDash = false
-		case r == ' ' || r == '-' || r == '_' || r == '.':
-			if !lastDash && b.Len() > 0 {
-				b.WriteByte('-')
-				lastDash = true
-			}
-		default:
-			if t, ok := translit[r]; ok {
-				b.WriteString(t)
-				lastDash = false
-			} else if !lastDash && b.Len() > 0 {
-				b.WriteByte('-')
-				lastDash = true
-			}
-		}
-	}
-	keyword := strings.Trim(b.String(), "-")
-	if keyword == "" {
-		keyword = "label"
-	}
-	if len(keyword) > 40 {
-		keyword = keyword[:40]
-	}
-	return keyword
+// normalizeLabelKeyword приводит ключ IMAP к нижнему регистру и убирает
+// пробелы по краям. Автогенерации нет: владелец задаёт английский ключ сам.
+func normalizeLabelKeyword(keyword string) string {
+	return strings.ToLower(strings.TrimSpace(keyword))
 }
 
-// translit простая таблица для кириллицы: ключевые слова IMAP должны быть ASCII.
-var translit = map[rune]string{
-	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "e",
-	'ж': "zh", 'з': "z", 'и': "i", 'й': "y", 'к': "k", 'л': "l", 'м': "m",
-	'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u",
-	'ф': "f", 'х': "h", 'ц': "ts", 'ч': "ch", 'ш': "sh", 'щ': "sch",
-	'ъ': "", 'ы': "y", 'ь': "", 'э': "e", 'ю': "yu", 'я': "ya",
+// validLabelKeyword разрешает латиницу, цифры, дефис и подчёркивание;
+// первый символ — буква или цифра, длина до 40.
+func validLabelKeyword(keyword string) bool {
+	if len(keyword) == 0 || len(keyword) > 40 {
+		return false
+	}
+	for i, r := range keyword {
+		ok := (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || (i > 0 && (r == '-' || r == '_'))
+		if !ok {
+			return false
+		}
+	}
+	return true
 }
 
 // keywordIsLabel отличает пользовательскую метку от системных пометок

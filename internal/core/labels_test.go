@@ -2,20 +2,19 @@ package core
 
 import "testing"
 
-func TestLabelKeyword(t *testing.T) {
-	cases := map[string]string{
-		"Работа":        "rabota",
-		"Счета 2026":    "scheta-2026",
-		"  Важное!!!  ": "vazhnoe",
-		"m2o/тест":      "m2o-test",
-		"":              "label",
-		"уже латиница":  "uzhe-latinitsa",
-		"Длинное-имя-метки-для-проверки-обрезки-хвоста": "dlinnoe-imya-metki-dlya-proverki-obrezki",
-	}
-	for name, want := range cases {
-		if got := labelKeyword(name); got != want {
-			t.Errorf("labelKeyword(%q) = %q, ожидали %q", name, got, want)
+func TestValidLabelKeyword(t *testing.T) {
+	for _, good := range []string{"work", "work-2026", "m2o_test", "a1"} {
+		if !validLabelKeyword(good) {
+			t.Errorf("ключ %q должен приниматься", good)
 		}
+	}
+	for _, bad := range []string{"", "Работа", "work 2026", "-work", "_work", "work!", "work/2026"} {
+		if validLabelKeyword(bad) {
+			t.Errorf("ключ %q должен отклоняться", bad)
+		}
+	}
+	if got := normalizeLabelKeyword("  Work-2026 "); got != "work-2026" {
+		t.Errorf("ключ не нормализован: %q", got)
 	}
 }
 

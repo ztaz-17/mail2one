@@ -454,7 +454,7 @@
   "settings.hotkeys_hint": "Main shortcuts: j/k, Enter, u, s, Delete, /, ?, Esc.",
   "settings.language_hint": "Interface language.",
   "settings.accounts_hint": "Mailbox connections and status.",
-  "settings.labels_hint": "Display name and color can be changed; the IMAP label key stays the same.",
+  "settings.labels_hint": "Name and color can be changed; the IMAP keyword is set in Latin at creation and stays the same.",
   "settings.storage_hint": "Disk usage and cache.",
   "settings.virtual_hint": "Custom folders and views.",
   "settings.tab.general": "General",
@@ -502,5 +502,7 @@
   "confirm.delete_many": "Move selected messages to Trash? {count} selected",
   "read.download": "Download",
   "read.reply_more": "More reply options",
-  "color.custom": "Custom color"
+  "color.custom": "Custom color",
+  "labels.keyword": "IMAP keyword",
+  "labels.keyword_invalid": "IMAP keyword: Latin letters, digits, - and _, up to 40 characters"
 }

@@ -81,12 +81,19 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
         : { ...ctx.data, item, value: item, index }
       const clone = element.cloneNode(true) as Element
       clone.removeAttribute('data-repeat')
+      // Стабильный key по id/key элемента: иначе при вставке или удалении
+      // строки React переиспользует DOM соседней строки, и uncontrolled
+      // input (имя метки/ящика) показывает чужое значение.
+      const rawKey = item && typeof item === 'object' && !Array.isArray(item)
+        ? (item as Record<string, unknown>).id ?? (item as Record<string, unknown>).key
+        : undefined
+      const itemKey = rawKey !== undefined && rawKey !== null ? String(rawKey) : String(index)
       return (
         <TemplateFragment
-          key={key + '-' + index}
+          key={key + '-' + itemKey}
           element={clone}
           ctx={{ ...ctx, data: itemData }}
-          nodeKey={key + '-' + index}
+          nodeKey={key + '-' + itemKey}
         />
       )
     })
@@ -131,6 +138,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
     } else if (name === 'autofocus' || name === 'autocomplete' || name === 'type' || name === 'placeholder' ||
       name === 'alt' || name === 'title' || name === 'href' || name === 'src' || name === 'target' ||
       name === 'rel' || name === 'aria-label' || name === 'role' || name === 'tabindex' ||
+      name === 'maxlength' || name === 'minlength' || name === 'inputmode' ||
       name.startsWith('aria-') || name === 'viewBox' || name === 'fill' || name === 'viewbox' ||
       name === 'd' || name === 'stroke' || name === 'stroke-width' || name === 'stroke-linecap' ||
       name === 'stroke-linejoin' || name === 'cx' || name === 'cy' || name === 'r' || name === 'width' ||

@@ -487,8 +487,8 @@ export const api = {
       `/virtual/${encodeURIComponent(id)}/messages?before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`
     ),
   labels: () => request<{ labels: Label[] }>('/labels'),
-  createLabel: (name: string, color: string) =>
-    request<Label>('/labels', { method: 'POST', body: JSON.stringify({ name, color }) }),
+  createLabel: (name: string, keyword: string, color: string) =>
+    request<Label>('/labels', { method: 'POST', body: JSON.stringify({ name, keyword, color }) }),
   updateLabel: (id: number, payload: { color?: string; name?: string }) =>
     request<{ ok: boolean }>(`/labels/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   updateLabelColor: (id: number, color: string) =>

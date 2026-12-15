@@ -498,5 +498,7 @@
   "settings.login_saved": "Логин сохранён.",
   "settings.password_subhead": "Смена мастер-пароля",
   "actions.spam": "В спам",
-  "actions.not_spam": "Не СПАМ"
+  "actions.not_spam": "Не СПАМ",
+  "bulk.labels": "Метки",
+  "confirm.delete_many": "Переместить выбранные письма в Корзину? Выбрано: {count}"
 }

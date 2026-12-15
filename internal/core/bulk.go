@@ -87,6 +87,15 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 		case "not_spam":
 			err = s.bulkMoveByRole(ctx, id, "inbox")
 			moved = true
+		case "label_add", "label_remove":
+			if folderID <= 0 {
+				return result, fmt.Errorf("%w: не выбрана метка", ErrInvalidBulkAction)
+			}
+			if action == "label_add" {
+				err = s.AddMessageLabels(ctx, id, []int64{folderID})
+			} else {
+				err = s.RemoveMessageLabels(ctx, id, []int64{folderID})
+			}
 		default:
 			return result, ErrInvalidBulkAction
 		}

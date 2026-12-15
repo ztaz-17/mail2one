@@ -3,8 +3,9 @@ import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
 import type { IconName } from '../../components/icons'
 import { useAppShell } from '../../components/layout/AppShell'
-import type { Account, Folder, MessageSummary, SyncStatus } from '../../lib/api'
+import type { Account, Folder, Label, MessageSummary, SyncStatus } from '../../lib/api'
 import { formatListDate } from '../../lib/format'
+import { labelDisplayName } from '../../lib/labels'
 import { MessageRow } from './MessageRow'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -17,6 +18,7 @@ interface MessageListProps {
   selectedIds: ReadonlySet<number>
   accounts: ReadonlyMap<number, Account>
   folders: Folder[]
+  labels: Label[]
   sync: SyncStatus
   busy: boolean
   query: string
@@ -39,6 +41,7 @@ interface MessageListProps {
   onToggleAll: () => void
   junkFolder: boolean
   onBulkAction: (action: string, folderId?: number) => void
+  onReply: () => void
   onLoadMore: () => void
 }
 
@@ -58,6 +61,7 @@ export function MessageList({
   selectedIds,
   accounts,
   folders,
+  labels,
   sync,
   busy,
   query,
@@ -80,6 +84,7 @@ export function MessageList({
   onToggleAll,
   junkFolder,
   onBulkAction,
+  onReply,
   onLoadMore
 }: MessageListProps) {
   const { t, locale } = useI18n()
@@ -87,6 +92,7 @@ export function MessageList({
   const { openSidebar } = useAppShell()
   const inputRef = useRef<HTMLInputElement>(null)
   const [moveOpen, setMoveOpen] = useState(false)
+  const [labelOpen, setLabelOpen] = useState(false)
   const allSelected = messages.length > 0 && selectedIds.size === messages.length
   const selectedCount = selectedIds.size
   const hasSelection = selectedCount > 0
@@ -102,10 +108,17 @@ export function MessageList({
   const hasUnflaggedSelected = selectedMessages.some((item) => !item.flagged)
   const readAction = hasUnreadSelected ? 'mark_read' : 'mark_unread'
   const readTitle = t(hasSelection && !hasUnreadSelected ? 'actions.mark_unread' : 'actions.mark_read')
-  const readIcon: IconName = hasSelection && !hasUnreadSelected ? 'circle' : 'inbox'
+  // Иконка показывает действие: открытый конверт — пометить прочитанным,
+  // закрытый — пометить непрочитанным.
+  const readIcon: IconName = hasSelection && !hasUnreadSelected ? 'mail' : 'mail-open'
   const favAction = hasUnflaggedSelected ? 'star' : 'unstar'
   const favTitle = t(hasSelection && !hasUnflaggedSelected ? 'actions.unstar' : 'actions.star')
-  const favFilled = hasSelection && !hasUnflaggedSelected
+  // Звезда показывает действие: жёлтая залитая — добавить в избранное,
+  // пустая — убрать из избранного.
+  const favFilled = hasSelection && hasUnflaggedSelected
+  const replyTitle = t('read.reply')
+  const notSingleSelection = selectedCount !== 1
+  const labelTitle = t('bulk.labels')
   const spamAction = junkFolder ? 'not_spam' : 'spam'
   const spamTitle = t(junkFolder ? 'actions.not_spam' : 'actions.spam')
   const spamIcon: IconName = junkFolder ? 'inbox' : 'alert'
@@ -118,11 +131,24 @@ export function MessageList({
         .map((folder) => ({ id: folder.id, name: folder.name }))
     }))
     .filter((group) => group.folders.length > 0)
+  const allSelectedHaveLabel = (labelID: number) =>
+    selectedCount > 0 && selectedMessages.every((message) => message.labels.some((label) => label.id === labelID))
+  // Служебные метки (ожидание/ошибка отправки) в массовом выборе не нужны:
+  // это состояния черновиков, а не пользовательские метки.
+  const pickerLabels = labels.filter((label) => !label.system_key)
+  const labelItems = pickerLabels.map((label) => ({
+    id: label.id,
+    name: labelDisplayName(label, t),
+    colorClass: 'color-' + label.color,
+    checked: allSelectedHaveLabel(label.id)
+  }))
+  const labelsEmpty = labelItems.length === 0
 
-  // Меню перемещения закрывается по клику вне него, Escape, смене папки,
-  // изменению выбора и после переноса. Раньше <details> висело открытым.
+  // Меню перемещения и меток закрываются по клику вне, Escape, смене папки,
+  // изменению выбора и после действия.
   useEffect(() => {
     setMoveOpen(false)
+    setLabelOpen(false)
   }, [selectedIds, title])
 
   useEffect(() => {
@@ -141,6 +167,23 @@ export function MessageList({
       document.removeEventListener('keydown', onKey)
     }
   }, [moveOpen])
+
+  useEffect(() => {
+    if (!labelOpen) return
+    const onPointer = (event: PointerEvent) => {
+      const menu = document.querySelector('[data-menu="labels"]')
+      if (menu && !menu.contains(event.target as Node)) setLabelOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setLabelOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [labelOpen])
 
   let statusText = t('sync.never')
   if (sync.last_error) statusText = t('sync.failed', { error: sync.last_error })
@@ -220,10 +263,16 @@ export function MessageList({
       selectLabel,
       selectTitle,
       selectBoxClass,
+      replyTitle,
+      notSingleSelection,
       readTitle,
       readIcon,
       favTitle,
       favFilled,
+      labelTitle,
+      labelOpen,
+      labelItems,
+      labelsEmpty,
       spamTitle,
       spamIcon,
       moveOpen,
@@ -248,10 +297,26 @@ export function MessageList({
           compose: () => onCompose(),
           toggleAll: () => onToggleAll(),
           toggleSelection: () => onToggleAll(),
+          reply: () => onReply(),
           toggleRead: () => onBulkAction(readAction),
           toggleFavorite: () => onBulkAction(favAction),
+          toggleLabels: () => {
+            setMoveOpen(false)
+            setLabelOpen((open) => !open)
+          },
+          chooseLabel: (_event, arg) => {
+            const labelID = Number(arg)
+            const label = labels.find((item) => item.id === labelID)
+            if (!label) return
+            const remove = allSelectedHaveLabel(labelID)
+            setLabelOpen(false)
+            onBulkAction(remove ? 'label_remove' : 'label_add', labelID)
+          },
           toggleSpam: () => onBulkAction(spamAction),
-          toggleMove: () => setMoveOpen((open) => !open),
+          toggleMove: () => {
+            setLabelOpen(false)
+            setMoveOpen((open) => !open)
+          },
           moveTo: (_event, arg) => {
             setMoveOpen(false)
             onBulkAction('move', Number(arg))
@@ -324,6 +389,16 @@ export function MessageList({
             <button
               type="button"
               className="icon-button"
+              title={replyTitle}
+              aria-label={replyTitle}
+              disabled={notSingleSelection}
+              onClick={onReply}
+            >
+              <Icon name="reply" size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
               title={readTitle}
               aria-label={readTitle}
               disabled={!hasSelection}
@@ -341,6 +416,45 @@ export function MessageList({
             >
               <Icon name="star" size={16} filled={favFilled} />
             </button>
+            <div className="bulk-label" data-menu="labels">
+              <button
+                type="button"
+                className="icon-button bulk-label-toggle"
+                title={labelTitle}
+                aria-label={labelTitle}
+                aria-expanded={labelOpen}
+                disabled={!hasSelection}
+                onClick={() => {
+                  setMoveOpen(false)
+                  setLabelOpen((open) => !open)
+                }}
+              >
+                <Icon name="tag" size={16} />
+              </button>
+              {labelOpen ? (
+                <div className="bulk-label-menu">
+                  {labelsEmpty ? (
+                    <div className="bulk-label-empty">{t('labels.empty')}</div>
+                  ) : (
+                    labelItems.map((label) => (
+                      <button
+                        key={label.id}
+                        type="button"
+                        className={'bulk-label-item' + (label.checked ? ' is-checked' : '')}
+                        onClick={() => {
+                          setLabelOpen(false)
+                          onBulkAction(label.checked ? 'label_remove' : 'label_add', label.id)
+                        }}
+                      >
+                        {label.checked ? <Icon name="check" size={14} /> : null}
+                        <span className={'bulk-label-dot ' + label.colorClass} aria-hidden="true" />
+                        <span className="bulk-label-name">{label.name}</span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              ) : null}
+            </div>
             <button
               type="button"
               className="icon-button"

@@ -5,6 +5,8 @@ import type { ReactNode } from 'react'
 
 export type IconName =
   | 'mail'
+  | 'mail-open'
+  | 'reply'
   | 'compose'
   | 'inbox'
   | 'circle'
@@ -47,6 +49,19 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <rect x="3" y="5" width="18" height="14" rx="2.5" />
       <path d="m3.6 6.7 8.4 6 8.4-6" />
+    </>
+  ),
+  'mail-open': (
+    <>
+      <path d="M3 20V8.5L12 3l9 5.5V20" />
+      <path d="m3 8.5 9 6 9-6" />
+      <path d="M5 20h14" />
+    </>
+  ),
+  reply: (
+    <>
+      <path d="m10 8-6 4 6 4" />
+      <path d="M4 12h8a7 7 0 0 1 7 7" />
     </>
   ),
   compose: (

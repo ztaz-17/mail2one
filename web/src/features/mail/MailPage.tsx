@@ -547,8 +547,8 @@ export function MailPage() {
 
   const deleteMessage = (permanent: boolean) => {
     if (!full) return
-    const question = permanent ? t('confirm.delete_forever') : t('confirm.delete')
-    if (!window.confirm(question)) return
+    // Одно письмо в Корзину — без вопроса; навсегда — всегда спрашиваем.
+    if (permanent && !window.confirm(t('confirm.delete_forever'))) return
     const current = full
     const next = pickNextAfter(current.id)
     patchMessages(new Set([current.id]), () => null)
@@ -697,6 +697,8 @@ export function MailPage() {
   const bulkAction = (action: string, folderId = 0) => {
     const ids = [...selectedIds]
     if (ids.length === 0) return
+    // Одно письмо в Корзину отправляем без вопроса, несколько — спрашиваем.
+    if (action === 'trash' && ids.length > 1 && !window.confirm(t('confirm.delete_many', { count: ids.length }))) return
     const idSet = new Set(ids)
     const removes = action === 'trash' || action === 'move' || action === 'spam' || action === 'not_spam'
     if (removes) {
@@ -713,6 +715,24 @@ export function MailPage() {
       const flagged = action === 'star'
       patchMessages(idSet, (item) => ({ ...item, flagged }))
       if (full && idSet.has(full.id)) setFull({ ...full, flagged })
+    } else if (action === 'label_add' || action === 'label_remove') {
+      const label = labels.find((item) => item.id === folderId)
+      if (label) {
+        patchMessages(idSet, (item) => ({
+          ...item,
+          labels: action === 'label_add'
+            ? (item.labels.some((current) => current.id === label.id) ? item.labels : [...item.labels, label])
+            : item.labels.filter((current) => current.id !== label.id)
+        }))
+        if (full && idSet.has(full.id)) {
+          setFull({
+            ...full,
+            labels: action === 'label_add'
+              ? (full.labels.some((current) => current.id === label.id) ? full.labels : [...full.labels, label])
+              : full.labels.filter((current) => current.id !== label.id)
+          })
+        }
+      }
     }
     setSelectedIds(new Set())
 
@@ -1061,6 +1081,21 @@ export function MailPage() {
     setComposeOpen(true)
   }
 
+  // «Ответить» в тулбаре: активно только при одном выбранном письме.
+  const replyToSelected = () => {
+    if (selectedIds.size !== 1) return
+    const targetID = [...selectedIds][0]
+    void (async () => {
+      try {
+        const message = full && full.id === targetID ? full : await api.message(targetID)
+        openReply(message, 'reply')
+        setSelectedIds(new Set())
+      } catch {
+        showToast(t('common.error'))
+      }
+    })()
+  }
+
   const openDraft = async (draft: Draft) => {
     try {
       const content = await api.draftContent(draft.message_id)
@@ -1196,6 +1231,7 @@ export function MailPage() {
           selectedIds={selectedIds}
           accounts={accountsMap}
           folders={folders}
+          labels={labels}
           sync={sync}
           busy={busy}
           query={query}
@@ -1222,6 +1258,7 @@ export function MailPage() {
           onToggleAll={toggleSelectAll}
           junkFolder={junkFolder}
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
+          onReply={replyToSelected}
           onLoadMore={() => void loadMore()}
         />
         {composeOpen ? (

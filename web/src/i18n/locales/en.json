@@ -498,5 +498,7 @@
   "settings.login_saved": "Login saved.",
   "settings.password_subhead": "Change master password",
   "actions.spam": "Move to spam",
-  "actions.not_spam": "Not spam"
+  "actions.not_spam": "Not spam",
+  "bulk.labels": "Labels",
+  "confirm.delete_many": "Move selected messages to Trash? {count} selected"
 }

@@ -49,3 +49,8 @@ func (s *Service) trimJournal(ctx context.Context) {
 		s.log.Error("обрезка журнала", "error", err)
 	}
 }
+
+// ClearJournal очищает журнал событий (все записи).
+func (s *Service) ClearJournal(ctx context.Context) (int64, error) {
+	return s.st.ClearJournal(ctx)
+}

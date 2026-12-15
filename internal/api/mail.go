@@ -229,6 +229,16 @@ func (s *Server) handleMessageAttachmentsZip(w http.ResponseWriter, r *http.Requ
 	return nil
 }
 
+// handleClearJournal очищает журнал событий.
+func (s *Server) handleClearJournal(w http.ResponseWriter, r *http.Request) error {
+	removed, err := s.core.ClearJournal(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "removed": removed})
+	return nil
+}
+
 // handleJournalExport выгружает журнал в CSV с учётом фильтра по типу.
 func (s *Server) handleJournalExport(w http.ResponseWriter, r *http.Request) error {
 	kind := r.URL.Query().Get("kind")

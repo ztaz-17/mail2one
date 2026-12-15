@@ -527,6 +527,7 @@ export const api = {
     }),
   journal: (limit = 100, kind = '') =>
     request<{ entries: JournalEntry[] }>(`/journal?limit=${limit}&kind=${encodeURIComponent(kind)}`),
+  clearJournal: () => request<{ ok: boolean; removed: number }>('/journal', { method: 'DELETE' }),
   send: (form: FormData) =>
     request<{ ok: boolean }>('/send', { method: 'POST', body: form }),
   saveDraft: (form: FormData) => request<Draft>('/drafts/save', { method: 'POST', body: form }),

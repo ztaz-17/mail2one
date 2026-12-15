@@ -72,3 +72,17 @@ DELETE FROM journal WHERE id NOT IN (SELECT id FROM journal ORDER BY id DESC LIM
 		return nil
 	})
 }
+
+// ClearJournal удаляет все записи журнала и возвращает, сколько удалили.
+func (s *Store) ClearJournal(ctx context.Context) (int64, error) {
+	var removed int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "DELETE FROM journal")
+		if err != nil {
+			return fmt.Errorf("store: очистка журнала: %w", err)
+		}
+		removed, err = res.RowsAffected()
+		return err
+	})
+	return removed, err
+}

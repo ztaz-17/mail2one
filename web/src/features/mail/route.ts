@@ -24,6 +24,7 @@ export interface MailRoute {
   query: string
   settings: string | null
   journal?: boolean
+  rules?: boolean
 }
 
 export const SETTINGS_SECTIONS = [
@@ -38,7 +39,6 @@ export const SETTINGS_SECTIONS = [
   'senderlists',
   'labels',
   'virtual',
-  'storage',
   'diagnostics',
   'about'
 ] as const
@@ -61,7 +61,9 @@ export function parseMailRoute(search: string): MailRoute {
 
   let settings: string | null = null
   if (params.has('settings')) {
-    const value = params.get('settings') || 'appearance'
+    const raw = params.get('settings') || 'appearance'
+    // «Хранилище» переехало в «О программе»; старые ссылки ведут туда же.
+    const value = raw === 'storage' ? 'about' : raw
     settings = (SETTINGS_SECTIONS as readonly string[]).includes(value) ? value : 'appearance'
   }
 
@@ -70,7 +72,8 @@ export function parseMailRoute(search: string): MailRoute {
     messageId: positiveInt(params.get('message')),
     query: params.get('q') ?? '',
     settings,
-    journal: params.get('journal') === '1'
+    journal: params.get('journal') === '1',
+    rules: params.get('rules') === '1'
   }
 }
 
@@ -84,6 +87,7 @@ export function mailRouteUrl(route: MailRoute): string {
   if (route.query) params.set('q', route.query)
   if (route.settings) params.set('settings', route.settings)
   if (route.journal) params.set('journal', '1')
+  if (route.rules) params.set('rules', '1')
   const query = params.toString()
   return query ? '/?' + query : '/'
 }

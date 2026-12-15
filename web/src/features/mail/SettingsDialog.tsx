@@ -1082,32 +1082,13 @@ export function SettingsDialog({
     </section>
   )
 
-  const storageSection = templates['settings-storage'] ? (
-    <ThemeTemplate
-      html={templates['settings-storage']}
-      t={t}
-      data={{ dbSize: settings ? formatSize(settings.db_size) : '', syncEvery: settings?.sync_every ?? '' }}
-    />
-  ) : (
-    <>
-        {settings ? (
-          <section className="dialog-section" data-section="storage">
-            <h3>{t('settings.storage')}</h3>
-            <div className="settings-row">
-              <span className="settings-label">DB</span>
-              <span className="settings-value">{formatSize(settings.db_size)}</span>
-            </div>
-            <div className="settings-row">
-              <span className="settings-label">{t('settings.sync')}</span>
-              <span className="settings-value">{settings.sync_every}</span>
-            </div>
-          </section>
-        ) : null}
-    </>
-  )
+  const storageData = {
+    dbSize: settings ? formatSize(settings.db_size) : '',
+    syncEvery: settings?.sync_every ?? ''
+  }
 
   const aboutSection = templates['settings-about'] ? (
-    <ThemeTemplate html={templates['settings-about']} t={t} data={{}} />
+    <ThemeTemplate html={templates['settings-about']} t={t} data={storageData} />
   ) : (
         <section className="dialog-section" data-section="about">
           <h3>{t('settings.about')}</h3>
@@ -1124,6 +1105,20 @@ export function SettingsDialog({
             <span className="settings-label">{t('about.security')}</span>
             <span className="settings-value">{t('about.security_text')}</span>
           </div>
+          <h3>{t('settings.storage')}</h3>
+          <p className="dialog-hint">{t('settings.storage_hint')}</p>
+          {settings ? (
+            <>
+              <div className="settings-row">
+                <span className="settings-label">DB</span>
+                <span className="settings-value">{formatSize(settings.db_size)}</span>
+              </div>
+              <div className="settings-row">
+                <span className="settings-label">{t('settings.sync')}</span>
+                <span className="settings-value">{settings.sync_every}</span>
+              </div>
+            </>
+          ) : null}
         </section>
   )
 
@@ -2135,7 +2130,6 @@ export function SettingsDialog({
 
 {virtualSection}
 
-{storageSection}
 
 {aboutSection}
     </>
@@ -2161,7 +2155,6 @@ export function SettingsDialog({
               ['senderlists', 'settings.tab.lists'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
-              ['storage', 'settings.storage'],
               ['diagnostics', 'diagnostics.title'],
               ['about', 'settings.about']
             ].map(([id, labelKey]) => ({ id, label: t(labelKey), active: section === id }))
@@ -2197,7 +2190,6 @@ export function SettingsDialog({
     ['senderlists', 'settings.tab.lists'],
     ['labels', 'labels.title'],
     ['virtual', 'virtual.title'],
-    ['storage', 'settings.storage'],
     ['diagnostics', 'diagnostics.title'],
     ['about', 'settings.about']
   ] as const

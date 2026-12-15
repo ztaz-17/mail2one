@@ -506,5 +506,9 @@
   "labels.keyword": "IMAP keyword",
   "labels.keyword_invalid": "IMAP keyword: Latin letters, digits, - and _, up to 40 characters",
   "menu.open": "Menu",
-  "journal.subtitle": "Sign-in, sync, sending and system events."
+  "journal.subtitle": "Sign-in, sync, sending and system events.",
+  "journal.clear": "Clear",
+  "journal.clear_confirm": "Clear the whole journal? All entries will be deleted.",
+  "journal.cleared": "Journal cleared",
+  "rules.subtitle": "Automatic inbox processing: labels, moves, deletion."
 }

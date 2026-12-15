@@ -19,6 +19,24 @@ const FOLDER_ICONS: Record<string, IconName> = {
   archive: 'folder'
 }
 
+function virtualIcon(item: VirtualFolder): IconName {
+  const rules = item.rules
+  if (rules.flagged) return 'star'
+  if (rules.unread) return 'mail'
+  if (rules.has_attach) return 'paperclip'
+  if (rules.snoozed) return 'calendar'
+  switch (rules.role) {
+    case 'trash': return 'trash'
+    case 'junk': return 'alert'
+    case 'sent': return 'send'
+    case 'drafts': return 'file'
+    case 'archive': return 'folder'
+  }
+  if (rules.scope === 'inbox') return 'inbox'
+  if (rules.scope === 'any') return 'folder'
+  return 'search'
+}
+
 interface SidebarProps {
   accounts: Account[]
   folders: Folder[]
@@ -29,6 +47,7 @@ interface SidebarProps {
   activeVirtualId: string | null
   settingsOpen: boolean
   journalOpen: boolean
+  rulesOpen: boolean
   brandTitle: string
   brandIcon: string
   loginName: string
@@ -67,6 +86,7 @@ export function Sidebar({
   activeVirtualId,
   settingsOpen,
   journalOpen,
+  rulesOpen,
   brandTitle,
   brandIcon,
   loginName,
@@ -133,6 +153,7 @@ export function Sidebar({
   const sidebarData = {
     settingsActive: settingsOpen,
     journalActive: journalOpen,
+    rulesActive: rulesOpen,
     brandTitle,
     brandIcon,
     hasBrandIcon: Boolean(brandIcon),
@@ -140,6 +161,7 @@ export function Sidebar({
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
       label: item.name ?? item.id,
+      icon: virtualIcon(item),
       count: item.count,
       unread: item.unread,
       total: item.count,
@@ -245,7 +267,7 @@ export function Sidebar({
                 onClick={() => { closeMobile(); onSelectVirtual(item.id) }}
                 title={label}
               >
-                <span className="nav-icon"><Icon name="search" size={16} /></span>
+                <span className="nav-icon"><Icon name={virtualIcon(item)} size={16} /></span>
                 <span className="nav-label">{label}</span>
                 <span className="nav-count folder-count">
                   {item.unread > 0 ? <span className="account-count-unread">{item.unread}</span> : null}
@@ -359,7 +381,7 @@ export function Sidebar({
           <Icon name="settings" size={16} />
           <span>{t('actions.settings')}</span>
         </button>
-        <button type="button" className="sidebar-action" onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
+        <button type="button" className={'sidebar-action' + (rulesOpen ? ' is-active' : '')} onClick={() => { closeMobile(); onOpenRules() }} title={t('actions.rules')}>
           <Icon name="filter" size={16} />
           <span>{t('actions.rules')}</span>
         </button>

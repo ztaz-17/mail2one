@@ -75,6 +75,7 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/v1/diagnostics/{id}/check", s.authRequired(s.wrap(s.handleCheckAccount)))
 	mux.HandleFunc("GET /api/v1/events", s.authRequired(s.wrap(s.handleEvents)))
 	mux.HandleFunc("GET /api/v1/journal", s.authRequired(s.wrap(s.handleJournal)))
+	mux.HandleFunc("DELETE /api/v1/journal", s.authRequired(s.wrap(s.handleClearJournal)))
 	mux.HandleFunc("GET /api/v1/journal/export", s.authRequired(s.wrap(s.handleJournalExport)))
 	mux.HandleFunc("GET /api/v1/search", s.authRequired(s.wrap(s.handleSearch)))
 	mux.HandleFunc("GET /api/v1/contacts", s.authRequired(s.wrap(s.handleContacts)))

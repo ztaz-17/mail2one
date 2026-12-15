@@ -10,16 +10,18 @@ const KINDS = ['', 'auth', 'sync', 'action', 'rule', 'send', 'system']
 
 interface JournalPageProps {
   onClose: () => void
+  onMessage?: (message: string) => void
 }
 
 /** Журнал — полноэкранная страница, как настройки: вход, синхронизация, отправка. */
-export function JournalPage({ onClose }: JournalPageProps) {
+export function JournalPage({ onClose, onMessage }: JournalPageProps) {
   const { t, locale } = useI18n()
   const { templates } = useTheme()
   const [kind, setKind] = useState('')
   const [entries, setEntries] = useState<JournalEntry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [clearing, setClearing] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -40,6 +42,22 @@ export function JournalPage({ onClose }: JournalPageProps) {
       alive = false
     }
   }, [kind, t])
+
+  const clearJournal = async () => {
+    if (clearing || loading || entries.length === 0) return
+    if (!window.confirm(t('journal.clear_confirm'))) return
+    setClearing(true)
+    try {
+      await api.clearJournal()
+      setEntries([])
+      setError('')
+      onMessage?.(t('journal.cleared'))
+    } catch {
+      setError(t('common.error'))
+    } finally {
+      setClearing(false)
+    }
+  }
 
   const kindLabel = (value: string): string => {
     if (value === '') return t('journal.all')
@@ -62,6 +80,8 @@ export function JournalPage({ onClose }: JournalPageProps) {
       })),
       loading,
       error,
+      clearing,
+      clearDisabled: clearing || loading || entries.length === 0,
       empty: !loading && entries.length === 0,
       exportURL: api.journalExportURL(kind)
     }
@@ -72,7 +92,8 @@ export function JournalPage({ onClose }: JournalPageProps) {
         data={data}
         actions={{
           close: () => onClose(),
-          selectKind: (_event, value) => setKind(value)
+          selectKind: (_event, value) => setKind(value),
+          clear: () => void clearJournal()
         }}
       />
     )
@@ -106,6 +127,14 @@ export function JournalPage({ onClose }: JournalPageProps) {
       <div className="settings-page-scroll">
         <div className="settings-content journal-content">
           <div className="journal-toolbar">
+            <button
+              type="button"
+              className="ghost-button journal-clear"
+              disabled={clearing || loading || entries.length === 0}
+              onClick={() => void clearJournal()}
+            >
+              {t('journal.clear')}
+            </button>
             <a className="ghost-button journal-export" href={api.journalExportURL(kind)}>{t('journal.export')}</a>
           </div>
           {loading ? <p className="dialog-hint">{t('common.loading')}</p> : null}

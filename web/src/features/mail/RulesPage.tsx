@@ -6,7 +6,7 @@ import { ThemeTemplate } from '../../theme/Template'
 import { api } from '../../lib/api'
 import type { Account, Folder, Label, Rule, RulePreview } from '../../lib/api'
 
-interface RulesDialogProps {
+interface RulesPageProps {
   accounts: Account[]
   labels: Label[]
   folders: Folder[]
@@ -72,7 +72,7 @@ function draftFromRule(rule: Rule): Draft {
 }
 
 /** Правила: список, редактор, предпросмотр и запуск по локальной копии. */
-export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: RulesDialogProps) {
+export function RulesPage({ accounts, labels, folders, onClose, onMessage }: RulesPageProps) {
   const { t } = useI18n()
   const { templates } = useTheme()
   const [rules, setRules] = useState<Rule[]>([])
@@ -455,6 +455,7 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
         t={t}
         data={{
           editing: Boolean(draft),
+          subtitle: t('rules.subtitle'),
           title: draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title'),
           loading,
           empty: !loading && rules.length === 0,
@@ -474,7 +475,6 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
           }))
         }}
         actions={{
-          backdrop: (event) => { if (event.target === event.currentTarget) onClose() },
           close: () => onClose(),
           create: () => setDraft(emptyDraft()),
           toggleRule: (event, id) => {
@@ -512,73 +512,76 @@ export function RulesDialog({ accounts, labels, folders, onClose, onMessage }: R
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-
-      if (event.target === event.currentTarget) onClose()
-    }}>
-      <div className="dialog rules-dialog">
-        <header className="dialog-head">
-          <h2>{draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title')}</h2>
-          <button type="button" className="icon-button" aria-label={t('actions.close')} onClick={onClose}>
-            <Icon name="x" size={18} />
+    <div className="settings-page rules-page">
+      <header className="settings-page-head">
+        <div className="settings-page-top">
+          <div className="settings-page-titles">
+            <h1>{draft ? (draft.id ? t('rules.edit') : t('rules.create')) : t('rules.title')}</h1>
+            <p>{t('rules.subtitle')}</p>
+          </div>
+          <button type="button" className="ghost-button settings-back" onClick={onClose}>
+            {t('actions.back_to_mail')}
           </button>
-        </header>
-
-        {draft ? ruleEditor : (
-          <>
-            <div className="rules-toolbar">
-              <button type="button" className="primary-button" onClick={() => setDraft(emptyDraft())}>
-                {t('rules.create')}
-              </button>
-            </div>
-            {loading ? <p className="dialog-hint">{t('common.loading')}</p> : null}
-            {!loading && rules.length === 0 ? <p className="dialog-hint">{t('rules.no_rules')}</p> : null}
-            <ul className="rules-list">
-              {rules.map((rule) => (
-                <li className="rule-row" key={rule.id}>
-                  <div className="rule-row-head">
-                    <label className="check-row">
-                      <input
-                        type="checkbox"
-                        checked={rule.enabled}
-                        onChange={(event) => void toggle(rule, event.target.checked)}
-                      />
-                      <strong>{rule.name}</strong>
-                    </label>
-                    <div className="rule-row-actions">
-                      <button type="button" className="ghost-button" onClick={() => void showPreview(rule)}>
-                        {t('rules.preview')}
-                      </button>
-                      <button type="button" className="ghost-button" onClick={() => setDraft(draftFromRule(rule))}>
-                        {t('rules.edit')}
-                      </button>
-                      <button type="button" className="icon-button" aria-label={t('rules.delete')} onClick={() => void remove(rule)}>
-                        <Icon name="trash" size={15} />
-                      </button>
+        </div>
+      </header>
+      <div className="settings-page-scroll">
+        <div className="settings-content rules-content">
+          {draft ? ruleEditor : (
+            <>
+              <div className="rules-toolbar">
+                <button type="button" className="primary-button" onClick={() => setDraft(emptyDraft())}>
+                  {t('rules.create')}
+                </button>
+              </div>
+              {loading ? <p className="dialog-hint">{t('common.loading')}</p> : null}
+              {!loading && rules.length === 0 ? <p className="dialog-hint">{t('rules.no_rules')}</p> : null}
+              <ul className="rules-list">
+                {rules.map((rule) => (
+                  <li className="rule-row" key={rule.id}>
+                    <div className="rule-row-head">
+                      <label className="check-row">
+                        <input
+                          type="checkbox"
+                          checked={rule.enabled}
+                          onChange={(event) => void toggle(rule, event.target.checked)}
+                        />
+                        <strong>{rule.name}</strong>
+                      </label>
+                      <div className="rule-row-actions">
+                        <button type="button" className="ghost-button" onClick={() => void showPreview(rule)}>
+                          {t('rules.preview')}
+                        </button>
+                        <button type="button" className="ghost-button" onClick={() => setDraft(draftFromRule(rule))}>
+                          {t('rules.edit')}
+                        </button>
+                        <button type="button" className="icon-button" aria-label={t('rules.delete')} onClick={() => void remove(rule)}>
+                          <Icon name="trash" size={15} />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <div className="rule-row-summary">{conditionSummary(rule)}</div>
-                  <div className="rule-row-summary">
-                    {rule.actions.map((action) => actionLabel(action)).join(' · ')}
-                  </div>
-                  {preview && preview.id === rule.id ? (
-                    <div className="rule-preview">
-                      <p className="dialog-hint">{t('rules.matches', { count: preview.data.matches })}</p>
-                      <ul className="rule-preview-list">
-                        {preview.data.samples.slice(0, 5).map((sample) => (
-                          <li key={sample.id}>{sample.subject || t('list.no_subject')}</li>
-                        ))}
-                      </ul>
-                      <button type="button" className="primary-button" onClick={() => void apply(rule)}>
-                        {t('rules.apply')}
-                      </button>
+                    <div className="rule-row-summary">{conditionSummary(rule)}</div>
+                    <div className="rule-row-summary">
+                      {rule.actions.map((action) => actionLabel(action)).join(' · ')}
                     </div>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
+                    {preview && preview.id === rule.id ? (
+                      <div className="rule-preview">
+                        <p className="dialog-hint">{t('rules.matches', { count: preview.data.matches })}</p>
+                        <ul className="rule-preview-list">
+                          {preview.data.samples.slice(0, 5).map((sample) => (
+                            <li key={sample.id}>{sample.subject || t('list.no_subject')}</li>
+                          ))}
+                        </ul>
+                        <button type="button" className="primary-button" onClick={() => void apply(rule)}>
+                          {t('rules.apply')}
+                        </button>
+                      </div>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

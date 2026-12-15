@@ -150,7 +150,13 @@ export function ReadingPane({
         })
     }
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeAll()
+      if (event.key !== 'Escape') return
+      const open = document.querySelectorAll('.reading-pane details.label-picker[open], .reading-pane details.snooze-menu[open]')
+      if (open.length === 0) return
+      // Escape сначала закрывает список, а не всё письмо.
+      event.preventDefault()
+      event.stopPropagation()
+      closeAll()
     }
     document.addEventListener('pointerdown', onPointer, true)
     document.addEventListener('keydown', onKey)
@@ -205,6 +211,10 @@ export function ReadingPane({
     (folder) => folder.id !== message.folder_id
   )
 
+  // В письме в списке меток только пользовательские: служебные
+  // «В ожидании»/«Ошибка» — состояние черновика, а не ручная метка.
+  const pickerLabels = labels.filter((label) => !label.system_key)
+
   if (templates.reading) {
     const labelPicker = (
       <details className="label-picker" ref={pickerRef}>
@@ -212,8 +222,8 @@ export function ReadingPane({
           <Icon name="tag" size={17} />
         </summary>
         <div className="label-picker-list">
-          {labels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
-          {labels.map((label) => {
+          {pickerLabels.length === 0 ? <p className="sidebar-hint">{t('labels.empty')}</p> : null}
+          {pickerLabels.map((label) => {
             const on = attached.has(label.id)
             return (
               <button

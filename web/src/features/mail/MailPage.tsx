@@ -55,6 +55,9 @@ export function MailPage() {
   const [messages, setMessages] = useState<MessageSummary[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loadingList, setLoadingList] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const requestSeqRef = useRef(0)
+  const loadingMoreRef = useRef(false)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
@@ -114,7 +117,8 @@ export function MailPage() {
   }, [])
 
   const loadPage = useCallback(async (target: Selection, beforeId: number, beforeDate = 0) => {
-    setLoadingList(true)
+    const seq = ++requestSeqRef.current
+    if (beforeId === 0) setLoadingList(true)
     try {
       let result
       if (target.kind === 'folder') {
@@ -124,10 +128,17 @@ export function MailPage() {
       } else {
         result = await api.virtualMessages(target.id, beforeId, pageSize, beforeDate)
       }
-      setMessages((previous) => (beforeId > 0 ? [...previous, ...result.messages] : result.messages))
+      // Пока запрос летел, пользователь мог выбрать другую папку или
+      // запустить подгрузку заново. Устаревший ответ не должен портить список.
+      if (seq !== requestSeqRef.current) return
+      setMessages((previous) => {
+        if (beforeId === 0) return result.messages
+        const seen = new Set(previous.map((item) => item.id))
+        return [...previous, ...result.messages.filter((item) => !seen.has(item.id))]
+      })
       setHasMore(result.messages.length === pageSize)
     } finally {
-      setLoadingList(false)
+      if (seq === requestSeqRef.current && beforeId === 0) setLoadingList(false)
     }
   }, [pageSize])
 
@@ -170,6 +181,18 @@ export function MailPage() {
     setSelectedIds(new Set())
     loadPage(selection, 0).catch(() => showToast(t('common.error')))
   }, [selection, loadPage, showToast, t])
+
+  // После обновления списка или удаления в выбранных не должно оставаться
+  // писем, которых уже нет на экране.
+  useEffect(() => {
+    setSelectedIds((current) => {
+      if (current.size === 0) return current
+      const present = new Set(messages.map((item) => item.id))
+      const next = new Set<number>()
+      for (const id of current) if (present.has(id)) next.add(id)
+      return next.size === current.size ? current : next
+    })
+  }, [messages])
 
   useEffect(() => {
     if (selectedId === null) {
@@ -335,11 +358,23 @@ export function MailPage() {
     }
   }
 
-  const loadMore = () => {
-    if (!selection || messages.length === 0) return
+  // Подгружаем только по кнопке «Показать ещё»: один запрос за раз,
+  // без гонок с автопрокруткой и без дублей.
+  const loadMore = async () => {
+    if (!selection || messages.length === 0 || !hasMore) return
+    if (loadingMoreRef.current || loadingList) return
+    loadingMoreRef.current = true
+    setLoadingMore(true)
     const last = messages[messages.length - 1]
     const date = Math.floor(new Date(last.date).getTime() / 1000)
-    void loadPage(selection, last.id, Number.isFinite(date) && date > 0 ? date : 0)
+    try {
+      await loadPage(selection, last.id, Number.isFinite(date) && date > 0 ? date : 0)
+    } catch {
+      showToast(t('common.error'))
+    } finally {
+      loadingMoreRef.current = false
+      setLoadingMore(false)
+    }
   }
 
   const refreshAfterAction = async () => {
@@ -467,25 +502,10 @@ export function MailPage() {
 
   const displayedMessages = searchResults ?? messages
   const searching = searchResults !== null
-  // В списке одна строка на тему; все письма темы остаются в displayedMessages
-  // для цепочки в панели чтения и поиска.
-  const listMessages = useMemo(() => {
-    if (searching) return displayedMessages
-    const groups = new Map<string, MessageSummary>()
-    const out: MessageSummary[] = []
-    for (const message of displayedMessages) {
-      const key = message.account_id + ':' + threadKey(message.subject)
-      const existing = groups.get(key)
-      if (existing) {
-        existing.thread_count = (existing.thread_count ?? 1) + 1
-        continue
-      }
-      const copy: MessageSummary = { ...message, thread_count: 1 }
-      groups.set(key, copy)
-      out.push(copy)
-    }
-    return out
-  }, [displayedMessages, searching])
+  // Список плоский: одна строка — одно письмо. Так выбор, массовые операции,
+  // подгрузка и прокрутка считают одни и те же письма. Переписка темы
+  // показывается в панели чтения (threadMessages).
+  const listMessages = displayedMessages
   const listTotal = searchResults
     ? searchResults.length
     : selection?.kind === 'folder'
@@ -1027,7 +1047,7 @@ export function MailPage() {
           sync={sync}
           busy={busy}
           query={query}
-          loading={loadingList}
+          loading={loadingList || loadingMore}
           hasMore={hasMore && !searching}
           emptyTitle={searching ? t('search.empty.title') : t('list.empty.title')}
           emptyHint={searching ? t('search.empty.hint') : t('list.empty.hint')}
@@ -1045,7 +1065,7 @@ export function MailPage() {
           onToggleSelect={toggleSelect}
           onToggleAll={toggleSelectAll}
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
-          onLoadMore={loadMore}
+          onLoadMore={() => void loadMore()}
         />
         {composeOpen ? (
           <ComposerPane

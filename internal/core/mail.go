@@ -311,12 +311,18 @@ func (s *Service) CIDAttachment(ctx context.Context, messageID int64, cid string
 	if err != nil {
 		return messages.Attachment{}, err
 	}
-	idx, ok := parsed.CID[strings.Trim(cid, "<>")]
-	if !ok {
-		return messages.Attachment{}, ErrNotFound
+	name := strings.Trim(cid, "<>")
+	if idx, ok := parsed.CID[name]; ok {
+		for _, a := range parsed.Attachments {
+			if a.Index == idx {
+				return a, nil
+			}
+		}
 	}
+	// Некоторые рассылки пишут cid:имя_файла, не задавая Content-ID. Если
+	// вложение с таким именем есть, отдаём его: иначе картинка в письме 404.
 	for _, a := range parsed.Attachments {
-		if a.Index == idx {
+		if strings.EqualFold(strings.TrimSpace(a.Filename), name) {
 			return a, nil
 		}
 	}

@@ -107,7 +107,16 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 		result.Updated++
 	}
 	if moved {
-		s.TriggerSync()
+		if action == "move" {
+			// Перенос в конкретную папку: обновляем только её, а не все ящики.
+			if target, err := s.st.GetFolder(ctx, folderID); err == nil {
+				s.TriggerFolderSync(target.AccountID, target.Name)
+			} else {
+				s.TriggerSync()
+			}
+		} else {
+			s.TriggerSync()
+		}
 	}
 	_ = s.addJournal(ctx, "action", 0,
 		fmt.Sprintf("Массовое действие %s: %d писем", action, result.Updated), "")

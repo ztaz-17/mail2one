@@ -1289,7 +1289,7 @@ export function MailPage() {
             message={full}
             loading={fullLoading}
             labels={labels}
-            folders={folders.filter((folder) => folder.account_id === full?.account_id)}
+            folders={folders}
           accounts={accounts}
             onBack={() => selectMessage(null, { replace: true })}
             onToggleSeen={(seen) => void toggleSeen(seen)}

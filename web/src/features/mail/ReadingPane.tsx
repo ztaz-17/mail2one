@@ -8,16 +8,12 @@ import type { Account, Draft, Folder, Label, MessageFull, MessageSummary } from 
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 import { FolderOptions } from './FolderOptions'
+import { AttachmentCards } from './Attachments'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
 type Mode = 'html' | 'text' | 'headers'
 
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return bytes + ' B'
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(0) + ' KB'
-  return (bytes / (1024 * 1024)).toFixed(1) + ' MB'
-}
 
 function splitQuote(message: MessageFull): {
   htmlHas: boolean
@@ -207,7 +203,6 @@ export function ReadingPane({
 
   const attached = new Set(message.labels.map((label) => label.id))
   const moveGroups = groupFoldersByAccount(accounts, folders, t, {
-    onlyAccountId: message.account_id,
     excludeFolderId: message.folder_id
   })
 
@@ -281,50 +276,7 @@ export function ReadingPane({
         ) : null}
       </>
     )
-    const attachmentCards = (
-      <div className="attachment-grid-wrap">
-        {message.attachments.some((attachment) => !attachment.blocked) ? (
-          <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
-            <Icon name="download" size={14} />
-            {t('read.download_all')}
-          </a>
-        ) : null}
-        <div className="attachment-grid">
-        {message.attachments.map((attachment) => (
-          attachment.blocked ? (
-            <div key={attachment.index} className="attachment-card is-blocked">
-              <span className="attachment-card-icon" aria-hidden="true">
-                <Icon name="alert" size={17} />
-              </span>
-              <span className="attachment-card-info">
-                <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-                <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-                <span className="attachment-card-blocked">{t('read.attachment_blocked')}</span>
-              </span>
-            </div>
-          ) : (
-            <a
-              key={attachment.index}
-              className="attachment-card"
-              href={absoluteURL(attachment.url)}
-              target="_blank"
-              rel="noopener noreferrer"
-              download={attachment.filename || undefined}
-            >
-              <span className="attachment-card-icon" aria-hidden="true">
-                <Icon name="file" size={17} />
-              </span>
-              <span className="attachment-card-info">
-                <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-                <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-              </span>
-              <Icon name="download" size={15} className="attachment-card-dl" />
-            </a>
-          )
-        ))}
-        </div>
-      </div>
-    )
+    const attachmentCards = <AttachmentCards message={message} />
     const now = new Date()
     const hour = new Date(now.getTime() + 60 * 60 * 1000)
     const evening = new Date(now)
@@ -695,6 +647,12 @@ export function ReadingPane({
         ) : null}
       </header>
 
+      {message.attachments.length > 0 ? (
+        <div className="reading-attachments">
+          <AttachmentCards message={message} />
+        </div>
+      ) : null}
+
       <div className="reading-body">
         {mode === 'html' ? (
           message.html ? (
@@ -725,52 +683,6 @@ export function ReadingPane({
         </div>
       ) : null}
 
-      {message.attachments.length > 0 ? (
-        <div className="reading-attachments">
-          <span className="reading-attachments-title">
-            <Icon name="paperclip" size={14} />
-            {t('read.attachments')}
-          </span>
-          {message.attachments.length > 0 ? (
-            <a className="ghost-button attachment-all" href={absoluteURL(api.messageAttachmentsURL(message.id))}>
-              <Icon name="download" size={14} />
-              {t('read.download_all')}
-            </a>
-          ) : null}
-          <div className="attachment-grid">
-            {message.attachments.map((attachment) => (
-              attachment.blocked ? (
-                <div key={attachment.index} className="attachment-card is-blocked">
-                  <span className="attachment-card-icon" aria-hidden="true"><Icon name="alert" size={17} /></span>
-                  <span className="attachment-card-info">
-                    <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-                    <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-                    <span className="attachment-card-blocked">{t('read.attachment_blocked')}</span>
-                  </span>
-                </div>
-              ) : (
-                <a
-                  key={attachment.index}
-                  className="attachment-card"
-                  href={absoluteURL(attachment.url)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  download={attachment.filename || undefined}
-                >
-                  <span className="attachment-card-icon" aria-hidden="true">
-                    <Icon name="file" size={17} />
-                  </span>
-                  <span className="attachment-card-info">
-                    <span className="attachment-card-name">{attachment.filename || attachment.content_type}</span>
-                    <span className="attachment-card-size">{formatFileSize(attachment.size)}</span>
-                  </span>
-                  <Icon name="download" size={15} className="attachment-card-dl" />
-                </a>
-              )
-            ))}
-          </div>
-        </div>
-      ) : null}
     </section>
   )
 }

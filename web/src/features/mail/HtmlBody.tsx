@@ -23,6 +23,14 @@ const EMAIL_CSS = `
     color: var(--color-text-muted);
   }
   pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+  /* Письмо начинается слева, на одной линии с темой и кнопками: убираем
+     центрирование обёрток, которое рассылки прописывают себе сами. */
+  table[align="center"] { margin-left: 0 !important; margin-right: 0 !important; }
+  [style*="margin:0px auto"], [style*="margin: 0px auto"],
+  [style*="margin:0 auto"], [style*="margin: 0 auto"] {
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+  }
 `
 
 interface HtmlBodyProps {

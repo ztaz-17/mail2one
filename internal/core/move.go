@@ -41,11 +41,22 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 		}
 		return err
 	}
-	if source.AccountID != target.AccountID {
-		return fmt.Errorf("core: папки разных ящиков")
-	}
 	if source.ID == target.ID {
 		return ErrSameFolder
+	}
+	if source.AccountID != target.AccountID {
+		if err := s.moveMessageAcrossAccounts(ctx, message, source, target); err != nil {
+			return err
+		}
+		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
+		_ = s.addJournal(ctx, "action", message.AccountID,
+			"Письмо перемещено в другой ящик: "+target.Name, message.Subject)
+		if triggerSync {
+			// Целевая папка догонит новое письмо инкрементально; полный обход
+			// всех ящиков для одного переноса не нужен.
+			s.TriggerFolderSync(target.AccountID, target.Name)
+		}
+		return nil
 	}
 	session, err := s.openAccountSession(ctx, message.AccountID)
 	if err != nil {
@@ -67,9 +78,68 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 	_ = s.addJournal(ctx, "action", message.AccountID,
 		"Письмо перемещено в "+target.Name, message.Subject)
 	if triggerSync {
-		s.TriggerSync()
+		// Целевая папка догоняет новое письмо инкрементально; полный обход
+		// всех ящиков для одного переноса не нужен.
+		s.TriggerFolderSync(target.AccountID, target.Name)
 	}
 	return nil
+}
+
+// moveMessageAcrossAccounts переносит письмо в папку другого ящика: кладёт
+// исходное письмо через APPEND в целевой ящик и удаляет из исходного.
+// Стандартные флаги сохраняются; метки исходного ящика не переносятся,
+// потому что это отдельные метки другого ящика.
+func (s *Service) moveMessageAcrossAccounts(ctx context.Context, message store.Message, source, target store.Folder) error {
+	sourceSession, err := s.openAccountSession(ctx, message.AccountID)
+	if err != nil {
+		return err
+	}
+	defer sourceSession.Close()
+
+	raw, err := s.st.GetBody(ctx, message.ID)
+	if err != nil {
+		if !errors.Is(err, store.ErrNotFound) {
+			return err
+		}
+		raws, ferr := sourceSession.FetchRaw(ctx, source.Name, []uint32{message.UID})
+		if ferr != nil {
+			return ferr
+		}
+		if len(raws) == 0 {
+			return ErrNotFound
+		}
+		raw = raws[0].Raw
+	}
+
+	targetSession, err := s.openAccountSession(ctx, target.AccountID)
+	if err != nil {
+		return err
+	}
+	defer targetSession.Close()
+
+	flags := make([]string, 0, 4)
+	if message.Seen {
+		flags = append(flags, "\\Seen")
+	}
+	if message.Flagged {
+		flags = append(flags, "\\Flagged")
+	}
+	if message.Answered {
+		flags = append(flags, "\\Answered")
+	}
+	if message.Draft {
+		flags = append(flags, "\\Draft")
+	}
+	if err := targetSession.Append(ctx, target.Name, raw, flags); err != nil {
+		return err
+	}
+	if err := sourceSession.DeleteMessage(ctx, source.Name, message.UID); err != nil {
+		if errors.Is(err, contracts.ErrConflict) {
+			return ErrConflict
+		}
+		return err
+	}
+	return s.st.DeleteMessage(ctx, message.ID)
 }
 
 // DeleteMessage удаляет письмо. permanent=false отправляет в Корзину,

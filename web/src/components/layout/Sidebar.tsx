@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
 import { compareFolders, folderLabel } from '../../lib/folders'
 import { labelColorProps } from '../../lib/colors'
+import { virtualIcon } from '../../lib/virtual'
 import { useTheme } from '../../theme'
 import { useAppShell } from './AppShell'
 import { ThemeTemplate } from '../../theme/Template'
@@ -19,23 +20,6 @@ const FOLDER_ICONS: Record<string, IconName> = {
   archive: 'folder'
 }
 
-function virtualIcon(item: VirtualFolder): IconName {
-  const rules = item.rules
-  if (rules.flagged) return 'star'
-  if (rules.unread) return 'mail'
-  if (rules.has_attach) return 'paperclip'
-  if (rules.snoozed) return 'calendar'
-  switch (rules.role) {
-    case 'trash': return 'trash'
-    case 'junk': return 'alert'
-    case 'sent': return 'send'
-    case 'drafts': return 'file'
-    case 'archive': return 'folder'
-  }
-  if (rules.scope === 'inbox') return 'inbox'
-  if (rules.scope === 'any') return 'folder'
-  return 'search'
-}
 
 interface SidebarProps {
   accounts: Account[]
@@ -161,7 +145,7 @@ export function Sidebar({
     virtuals: virtualFolders.map((item) => ({
       id: item.id,
       label: item.name ?? item.id,
-      icon: virtualIcon(item),
+      icon: virtualIcon(item.rules),
       count: item.count,
       unread: item.unread,
       total: item.count,
@@ -267,7 +251,7 @@ export function Sidebar({
                 onClick={() => { closeMobile(); onSelectVirtual(item.id) }}
                 title={label}
               >
-                <span className="nav-icon"><Icon name={virtualIcon(item)} size={16} /></span>
+                <span className="nav-icon"><Icon name={virtualIcon(item.rules)} size={16} /></span>
                 <span className="nav-label">{label}</span>
                 <span className="nav-count folder-count">
                   {item.unread > 0 ? <span className="account-count-unread">{item.unread}</span> : null}

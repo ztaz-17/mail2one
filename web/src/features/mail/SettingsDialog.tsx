@@ -3,7 +3,8 @@ import { Icon } from '../../components/icons'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
 import { useTheme } from '../../theme'
-import { isValidLabelKeyword, labelDisplayName, normalizeLabelKeyword } from '../../lib/labels'
+import { isValidLabelKeyword, labelDisplayName, normalizeLabelKeyword, userLabels } from '../../lib/labels'
+import { presetIcon, presetSummary, virtualIcon, virtualSummary } from '../../lib/virtual'
 import { COLOR_PRESETS, colorHex, isPresetColor, labelColorProps } from '../../lib/colors'
 import { ColorPicker } from '../../components/ColorPicker'
 import { ThemeTemplate } from '../../theme/Template'
@@ -1286,9 +1287,12 @@ export function SettingsDialog({
       t={t}
       data={{
         presets: ['all', 'unread', 'important', 'spam', 'trash', 'snoozed'].map((preset) => ({
-          id: preset, label: t('preset.' + preset)
+          id: preset,
+          label: t('preset.' + preset),
+          icon: presetIcon(preset),
+          summary: presetSummary(preset, t)
         })),
-        labels: labels.map((label) => ({ id: label.id, name: labelDisplayName(label, t) })),
+        labels: userLabels(labels).map((label) => ({ id: label.id, name: labelDisplayName(label, t) })),
         virtualName,
         virtualScope,
         virtualLabel,
@@ -1298,8 +1302,17 @@ export function SettingsDialog({
         virtualAttach,
         virtualSnoozed,
         editing: Boolean(virtualEditID),
+        editingName: customVirtuals.find((item) => item.id === virtualEditID)?.name ?? '',
         virtualEmpty: customVirtuals.length === 0,
-        virtualList: customVirtuals.map((item) => ({ id: item.id, name: item.name ?? item.id })),
+        virtualList: customVirtuals.map((item) => ({
+          id: item.id,
+          name: item.name ?? item.id,
+          icon: virtualIcon(item.rules),
+          summary: virtualSummary(item.rules, labels, t),
+          unread: item.unread,
+          total: item.count,
+          editing: virtualEditID === item.id
+        })),
         submitLabel: virtualEditID ? t('virtual.save') : t('virtual.create'),
         virtualDisabled: virtualBusy || !virtualName.trim()
       }}
@@ -1330,10 +1343,13 @@ export function SettingsDialog({
   ) : (
         <section className="dialog-section" data-section="virtual">
           <h3>{t('virtual.title')}</h3>
+          <p className="dialog-hint">{t('settings.virtual_hint')}</p>
           <div className="preset-row">
-            {(['all', 'unread', 'important', 'spam', 'trash'] as const).map((preset) => (
-              <button key={preset} type="button" className="ghost-button" onClick={() => void addPreset(preset)}>
-                {t('preset.' + preset)}
+            {(['all', 'unread', 'important', 'spam', 'trash', 'snoozed'] as const).map((preset) => (
+              <button key={preset} type="button" className="ghost-button preset-card" onClick={() => void addPreset(preset)}>
+                <Icon name={presetIcon(preset)} size={15} />
+                <span>{t('preset.' + preset)}</span>
+                <small>{presetSummary(preset, t)}</small>
               </button>
             ))}
           </div>
@@ -1359,7 +1375,7 @@ export function SettingsDialog({
               aria-label={t('virtual.label')}
             >
               <option value={0}>{t('virtual.label_any')}</option>
-              {labels.map((label) => (
+              {userLabels(labels).map((label) => (
                 <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
               ))}
             </select>
@@ -1381,6 +1397,10 @@ export function SettingsDialog({
               <input type="checkbox" checked={virtualAttach} onChange={(event) => setVirtualAttach(event.target.checked)} />
               {t('virtual.only_attach')}
             </label>
+            <label className="check-row">
+              <input type="checkbox" checked={virtualSnoozed} onChange={(event) => setVirtualSnoozed(event.target.checked)} />
+              {t('virtual.only_snoozed')}
+            </label>
             <div className="rule-inline">
               {virtualEditID ? (
                 <button type="button" className="ghost-button" onClick={resetVirtual}>
@@ -1395,8 +1415,13 @@ export function SettingsDialog({
           {customVirtuals.length === 0 ? <p className="dialog-hint">{t('virtual.empty')}</p> : null}
           <ul className="label-settings-list">
             {customVirtuals.map((item) => (
-              <li className="label-settings-row" key={item.id}>
-                <span className="label-settings-name">{item.name ?? item.id}</span>
+              <li className={'label-settings-row virtual-row' + (virtualEditID === item.id ? ' is-editing' : '')} key={item.id}>
+                <span className="virtual-row-icon" aria-hidden="true"><Icon name={virtualIcon(item.rules)} size={16} /></span>
+                <span className="virtual-row-main">
+                  <span className="label-settings-name">{item.name ?? item.id}</span>
+                  <span className="virtual-row-summary">{virtualSummary(item.rules, labels, t)}</span>
+                </span>
+                <span className="folder-count virtual-row-count">{item.unread > 0 ? item.unread + ' / ' : ''}{item.count}</span>
                 <button
                   type="button"
                   className="ghost-button folder-row-action"

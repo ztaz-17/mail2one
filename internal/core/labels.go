@@ -320,6 +320,9 @@ func (s *Service) setMessageServerFlags(ctx context.Context, messageID int64, ad
 		if err := s.st.UpdateMessageFlags(ctx, messageID, seen, flagged); err != nil {
 			return err
 		}
+		// Счётчики папки пересчитываем сразу, чтобы дерево обновилось без
+		// ожидания полной синхронизации с IMAP.
+		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 	}
 	return nil
 }

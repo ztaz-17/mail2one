@@ -48,3 +48,59 @@ func TestParseForIndex(t *testing.T) {
 		t.Fatalf("полный текст %q", fullText)
 	}
 }
+
+const htmlOnlyRaw = "From: Магазин <shop@example.org>\r\n" +
+	"To: user@example.org\r\n" +
+	"Subject: =?UTF-8?B?0KHQv9C10YbQuNCw0LvRjNC90L7QtSDQv9GA0LXQtNC70L7QttC10L3QuNC1?=\r\n" +
+	"Date: Mon, 01 Dec 2025 11:00:00 +0300\r\n" +
+	"MIME-Version: 1.0\r\n" +
+	"Content-Type: text/html; charset=utf-8\r\n" +
+	"Content-Transfer-Encoding: 8bit\r\n" +
+	"\r\n" +
+	"<html><head><style>@font-face{font-family:'X';src:url(face.woff2)}</style></head>" +
+	"<body><p>&nbsp;</p><p>Счёт <b>за ноябрь</b></p><br><br><p>Оплатите до пятницы.</p></body></html>\r\n"
+
+func TestParseHTMLEmptyPlainLines(t *testing.T) {
+	parsed, err := Parse([]byte(htmlOnlyRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	snippet := parsed.Snippet()
+	if !strings.Contains(snippet, "Счёт за ноябрь") {
+		t.Fatalf("сниппет HTML-письма %q", snippet)
+	}
+	if strings.Contains(snippet, "font-face") || strings.Contains(snippet, "<") {
+		t.Fatalf("в сниппет попала разметка или CSS: %q", snippet)
+	}
+	body := parsed.BodyForText()
+	if !strings.Contains(body, "Счёт за ноябрь") || strings.Contains(body, "font-face") {
+		t.Fatalf("текст HTML-письма %q", body)
+	}
+	if strings.HasPrefix(body, "\n") || strings.HasSuffix(body, "\n") || strings.Contains(body, "\n\n\n") {
+		t.Fatalf("пустые строки не обрезаны: %q", body)
+	}
+}
+
+func TestParseForIndexCleansHTML(t *testing.T) {
+	snippet, fullText, _, err := ParseForIndex([]byte(htmlOnlyRaw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(snippet, "Счёт за ноябрь") {
+		t.Fatalf("сниппет индекса %q", snippet)
+	}
+	if !strings.Contains(fullText, "Оплатите до пятницы") {
+		t.Fatalf("текст индекса %q", fullText)
+	}
+	if strings.Contains(fullText, "font-face") || strings.Contains(fullText, "@font") {
+		t.Fatalf("в индекс попал CSS: %q", fullText)
+	}
+}
+
+func TestCleanTextCollapsesEmptyLines(t *testing.T) {
+	got := cleanText("\r\n\r\n  Первая строка  \r\n\r\n\r\nВторая строка\r\n\r\n")
+	want := "Первая строка\n\nВторая строка"
+	if got != want {
+		t.Fatalf("cleanText = %q, want %q", got, want)
+	}
+}

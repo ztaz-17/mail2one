@@ -35,6 +35,47 @@ func (s *Store) DeleteSearchIndex(ctx context.Context, messageID int64) error {
 	})
 }
 
+// ListMessagesWithBodies отдаёт id писем, у которых уже скачано тело.
+func (s *Store) ListMessagesWithBodies(ctx context.Context) ([]int64, error) {
+	rows, err := s.read.QueryContext(ctx, `
+SELECT m.id FROM messages m JOIN bodies b ON b.message_id = m.id ORDER BY m.id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: письма с телом: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// ResetSearchIndex очищает полнотекстовый индекс перед переиндексацией.
+func (s *Store) ResetSearchIndex(ctx context.Context) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM messages_fts"); err != nil {
+			return fmt.Errorf("store: очистка индекса: %w", err)
+		}
+		return nil
+	})
+}
+
+// UpdateSnippet обновляет сниппет и признак вложения без повторного чтения тела.
+func (s *Store) UpdateSnippet(ctx context.Context, messageID int64, snippet string, hasAttach bool) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE messages SET snippet = ?, has_attach = ? WHERE id = ?",
+			snippet, boolInt(hasAttach), messageID); err != nil {
+			return fmt.Errorf("store: сниппет: %w", err)
+		}
+		return nil
+	})
+}
+
 // ListMessagesWithoutSearch отдаёт письма, которых нет в индексе.
 func (s *Store) ListMessagesWithoutSearch(ctx context.Context, limit int) ([]Message, error) {
 	rows, err := s.read.QueryContext(ctx, `
@@ -100,7 +141,7 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 	for _, token := range splitSearchTokens(query) {
 		key, value, ok := strings.Cut(token, ":")
 		if !ok || value == "" {
-			if term := ftsFreeTerm(token); term != "" {
+			if term := ftsDefaultTerm(token); term != "" {
 				ftsParts = append(ftsParts, term)
 			}
 			continue
@@ -108,13 +149,20 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 		key = strings.ToLower(key)
 		switch key {
 		case "from":
-			term := ftsQuote(value)
-			ftsParts = append(ftsParts, "(from_addr:"+term+" OR from_name:"+term+")")
+			if term := ftsColumnsTerm([]string{"from_addr", "from_name"}, value); term != "" {
+				ftsParts = append(ftsParts, term)
+			}
 		case "to":
 			where = append(where, "m.to_addrs LIKE ? ESCAPE '\\'")
 			args = append(args, "%"+escapeLike(value)+"%")
 		case "subject":
-			ftsParts = append(ftsParts, "subject:"+ftsQuote(value))
+			if term := ftsColumnsTerm([]string{"subject"}, value); term != "" {
+				ftsParts = append(ftsParts, term)
+			}
+		case "body", "text":
+			if term := ftsColumnsTerm([]string{"body"}, value); term != "" {
+				ftsParts = append(ftsParts, term)
+			}
 		case "in":
 			where = append(where, "(f.name LIKE ? ESCAPE '\\' OR f.role = ?)")
 			args = append(args, "%"+escapeLike(value)+"%", strings.ToLower(value))
@@ -129,20 +177,20 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 			case "unflagged":
 				where = append(where, "m.flagged = 0")
 			default:
-				if term := ftsFreeTerm(token); term != "" {
+				if term := ftsDefaultTerm(token); term != "" {
 					ftsParts = append(ftsParts, term)
 				}
 			}
 		case "has":
 			if strings.ToLower(value) == "attachment" || strings.ToLower(value) == "attach" {
 				where = append(where, "m.has_attach = 1")
-			} else if term := ftsFreeTerm(token); term != "" {
+			} else if term := ftsDefaultTerm(token); term != "" {
 				ftsParts = append(ftsParts, term)
 			}
 		case "before", "after":
 			date, err := time.Parse("2006-01-02", value)
 			if err != nil {
-				if term := ftsFreeTerm(token); term != "" {
+				if term := ftsDefaultTerm(token); term != "" {
 					ftsParts = append(ftsParts, term)
 				}
 				continue
@@ -154,7 +202,7 @@ func parseSearchQuery(query string, folderID int64) (string, []string, []any) {
 			}
 			args = append(args, date.Unix())
 		default:
-			if term := ftsFreeTerm(token); term != "" {
+			if term := ftsDefaultTerm(token); term != "" {
 				ftsParts = append(ftsParts, term)
 			}
 		}
@@ -169,27 +217,54 @@ var russianEndings = []string{
 	"и", "у", "ю", "ь",
 }
 
-// ftsFreeTerm строит запрос по свободным словам: префикс после отсечения
-// частых русских окончаний и варианты с е/ё. Так «заказ» находит «заказы»,
-// «счет» находит «счёт», а кириллица ищется по словоформам.
-func ftsFreeTerm(value string) string {
+// ftsColumnsTerm строит запрос по словам в указанных колонках: каждое слово
+// ищется как префикс с учётом частых русских окончаний и вариантов е/ё.
+func ftsColumnsTerm(columns []string, value string) string {
 	words := strings.Fields(value)
 	if len(words) == 0 {
 		return ""
 	}
 	parts := make([]string, 0, len(words))
 	for _, word := range words {
-		if expr := ftsWordForms(word); expr != "" {
-			parts = append(parts, expr)
+		variants := ftsWordVariants(word)
+		if len(variants) == 0 {
+			continue
 		}
+		alternatives := make([]string, 0, len(variants))
+		for _, variant := range variants {
+			cols := make([]string, 0, len(columns))
+			for _, column := range columns {
+				cols = append(cols, column+":"+variant)
+			}
+			alternatives = append(alternatives, "("+strings.Join(cols, " OR ")+")")
+		}
+		parts = append(parts, "("+strings.Join(alternatives, " OR ")+")")
 	}
 	return strings.Join(parts, " AND ")
 }
 
+// ftsDefaultTerm — строгий свободный поиск: отправитель и тема. Тело письма
+// ищется только явным оператором body:. Так «face» находит письма от
+// Facebook, а не любое упоминание слова в рассылках и подписях.
+func ftsDefaultTerm(value string) string {
+	return ftsColumnsTerm([]string{"from_addr", "from_name", "subject"}, value)
+}
+
 func ftsWordForms(word string) string {
+	variants := ftsWordVariants(word)
+	if len(variants) == 0 {
+		return ""
+	}
+	if len(variants) == 1 {
+		return variants[0]
+	}
+	return "(" + strings.Join(variants, " OR ") + ")"
+}
+
+func ftsWordVariants(word string) []string {
 	lower := strings.ToLower(strings.TrimSpace(word))
 	if lower == "" {
-		return ""
+		return nil
 	}
 	stems := map[string]bool{lower: true}
 	if stem := stemRussian(lower); stem != "" && stem != lower {
@@ -212,10 +287,7 @@ func ftsWordForms(word string) string {
 		list = append(list, ftsQuote(variant)+"*")
 	}
 	sort.Strings(list)
-	if len(list) == 1 {
-		return list[0]
-	}
-	return "(" + strings.Join(list, " OR ") + ")"
+	return list
 }
 
 func stemRussian(word string) string {

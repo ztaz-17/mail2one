@@ -13,6 +13,36 @@ type BulkResult struct {
 	Errors  []string `json:"errors"`
 }
 
+// bulkMoveByRole переносит письмо в системную папку его ящика по роли.
+// Для «В спам» это junk, для «Не спам» — inbox; исходная папка не хранится.
+func (s *Service) bulkMoveByRole(ctx context.Context, messageID int64, role string) error {
+	message, err := s.st.GetMessage(ctx, messageID)
+	if err != nil {
+		return err
+	}
+	folders, err := s.st.ListFolders(ctx, message.AccountID)
+	if err != nil {
+		return err
+	}
+	var target int64
+	for _, folder := range folders {
+		if folder.Role == role {
+			target = folder.ID
+			break
+		}
+	}
+	if target == 0 {
+		if role == "junk" {
+			return fmt.Errorf("%w: в ящике нет папки спама", ErrInvalidBulkAction)
+		}
+		return fmt.Errorf("%w: в ящике нет папки входящих", ErrInvalidBulkAction)
+	}
+	if message.FolderID == target {
+		return nil
+	}
+	return s.moveMessage(ctx, messageID, target, false)
+}
+
 // ErrInvalidBulkAction неизвестное массовое действие.
 var ErrInvalidBulkAction = errors.New("core: неизвестное массовое действие")
 
@@ -50,6 +80,12 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 				return result, fmt.Errorf("%w: не выбрана папка", ErrInvalidBulkAction)
 			}
 			err = s.moveMessage(ctx, id, folderID, false)
+			moved = true
+		case "spam":
+			err = s.bulkMoveByRole(ctx, id, "junk")
+			moved = true
+		case "not_spam":
+			err = s.bulkMoveByRole(ctx, id, "inbox")
 			moved = true
 		default:
 			return result, ErrInvalidBulkAction

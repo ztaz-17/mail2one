@@ -197,7 +197,7 @@
   "density.spacious": "Spacious",
   "account.last": "Can't disconnect the last mailbox",
   "bulk.selected": "{count} selected",
-  "bulk.clear": "Clear selection",
+  "bulk.clear": "Clear all",
   "bulk.select_all": "Select all",
   "bulk.move": "Move",
   "read.recipients": "to",
@@ -496,5 +496,7 @@
   "settings.login_hint": "Latin letters, digits, dot, hyphen, underscore. Up to 32 characters. Default is admin.",
   "settings.login_save": "Save login",
   "settings.login_saved": "Login saved.",
-  "settings.password_subhead": "Change master password"
+  "settings.password_subhead": "Change master password",
+  "actions.spam": "Move to spam",
+  "actions.not_spam": "Not spam"
 }

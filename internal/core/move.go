@@ -61,6 +61,9 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
 		return err
 	}
+	// Исходная папка должна сразу потерять письмо в дереве; целевая
+	// доберёт его при синхронизации.
+	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 	_ = s.addJournal(ctx, "action", message.AccountID,
 		"Письмо перемещено в "+target.Name, message.Subject)
 	if triggerSync {

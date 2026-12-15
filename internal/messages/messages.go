@@ -13,6 +13,7 @@ import (
 
 	gem "github.com/emersion/go-message"
 	"github.com/emersion/go-message/mail"
+	"golang.org/x/net/html"
 
 	// Подключает декодеры распространённых кодировок писем (windows-1251 и т.п.).
 	_ "github.com/emersion/go-message/charset"
@@ -97,7 +98,7 @@ func Parse(raw []byte) (*Parsed, error) {
 		case *mail.InlineHeader:
 			switch {
 			case strings.HasPrefix(ctype, "text/plain") && out.Text == "":
-				out.Text = normalizeText(string(body))
+				out.Text = cleanText(string(body))
 			case strings.HasPrefix(ctype, "text/html") && out.HTML == "":
 				out.HTML = string(body)
 			case strings.HasPrefix(ctype, "image/"):
@@ -134,7 +135,7 @@ func ParseForIndex(raw []byte) (snippet string, bodyText string, hasAttach bool,
 			switch {
 			case strings.HasPrefix(ctype, "text/plain") && text == "":
 				body, _ := io.ReadAll(part.Body)
-				text = normalizeText(string(body))
+				text = cleanText(string(body))
 			case strings.HasPrefix(ctype, "text/html") && htmlBody == "":
 				body, _ := io.ReadAll(part.Body)
 				htmlBody = string(body)
@@ -149,11 +150,24 @@ func ParseForIndex(raw []byte) (snippet string, bodyText string, hasAttach bool,
 			_, _ = io.Copy(io.Discard, part.Body)
 		}
 	}
-	full := text
-	if strings.TrimSpace(full) == "" {
-		full = stripTags(htmlBody)
+	plain := cleanText(text)
+	htmlText := htmlToText(htmlBody)
+	if !usablePlain(plain) {
+		plain = ""
 	}
-	return cut(collapseSpace(text), 200), cut(full, 200000), hasAttach, nil
+	snippetSrc := plain
+	if snippetSrc == "" {
+		snippetSrc = htmlText
+	}
+	full := plain
+	if htmlText != "" {
+		if full != "" {
+			full += "\n" + htmlText
+		} else {
+			full = htmlText
+		}
+	}
+	return cut(collapseSpace(snippetSrc), 200), cut(full, 200000), hasAttach, nil
 }
 
 func (p *Parsed) addAttachment(header interface {
@@ -186,21 +200,23 @@ func (p *Parsed) addAttachment(header interface {
 	}
 }
 
-// Snippet короткая строка для списка писем.
+// Snippet короткая строка для списка писем. Если text/plain пустой или
+// состоит из пустых строк, берём читаемый текст HTML, а не теги и CSS.
 func (p *Parsed) Snippet() string {
-	src := p.Text
-	if strings.TrimSpace(src) == "" {
-		src = stripTags(p.HTML)
+	src := cleanText(p.Text)
+	if !usablePlain(src) {
+		src = htmlToText(p.HTML)
 	}
 	return cut(collapseSpace(src), 200)
 }
 
-// BodyForText отдаёт текст письма: сначала text/plain, иначе текст из HTML.
+// BodyForText отдаёт текст письма: сначала text/plain, иначе читаемый текст
+// из HTML. Пустые строки по краям убираются, лишние пустые строки схлопываются.
 func (p *Parsed) BodyForText() string {
-	if strings.TrimSpace(p.Text) != "" {
-		return p.Text
+	if text := cleanText(p.Text); usablePlain(text) {
+		return text
 	}
-	return stripTags(p.HTML)
+	return htmlToText(p.HTML)
 }
 
 func contentTypeOf(h mail.PartHeader) string {
@@ -225,20 +241,126 @@ func readHeaders(h mail.Header) []Header {
 	return out
 }
 
-var tagRe = regexp.MustCompile(`(?s)<[^>]*>`)
-
-func stripTags(s string) string {
-	return tagRe.ReplaceAllString(s, " ")
-}
-
 var spaceRe = regexp.MustCompile(`\s+`)
 
 func collapseSpace(s string) string {
 	return strings.TrimSpace(spaceRe.ReplaceAllString(s, " "))
 }
 
-func normalizeText(s string) string {
-	return strings.ReplaceAll(s, "\r\n", "\n")
+// cleanText убирает пустые строки по краям, схлопывает подряд идущие пустые
+// строки и хвостовые пробелы. Письма часто приходят с десятком пустых строк в
+// начале, из-за чего сниппет и текст выглядели пустыми.
+func cleanText(s string) string {
+	if s == "" {
+		return ""
+	}
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	for _, invisible := range []string{"\u200b", "\u200c", "\u200d", "\u200e", "\u200f", "\u2060", "\ufeff"} {
+		s = strings.ReplaceAll(s, invisible, "")
+	}
+	s = strings.ReplaceAll(s, "\u00a0", " ")
+	lines := strings.Split(s, "\n")
+	out := make([]string, 0, len(lines))
+	for _, line := range lines {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			if len(out) > 0 && out[len(out)-1] != "" {
+				out = append(out, "")
+			}
+			continue
+		}
+		out = append(out, line)
+	}
+	for len(out) > 0 && out[len(out)-1] == "" {
+		out = out[:len(out)-1]
+	}
+	return strings.Join(out, "\n")
+}
+
+// usablePlain отбраковывает text/plain, в который отправитель вставил
+// HTML/CSS (например, @font-face). Такой текст не показываем в сниппете и не
+// индексируем: иначе поиск находит «face» в каждом письме с веб-шрифтами.
+func usablePlain(text string) bool {
+	trimmed := strings.TrimSpace(text)
+	if trimmed == "" {
+		return false
+	}
+	lower := strings.ToLower(trimmed)
+	for _, marker := range []string{"@font-face", "@media", "<style", "<html", "<body", "<div", "<table", "font-family:"} {
+		if strings.Contains(lower, marker) {
+			return false
+		}
+	}
+	return true
+}
+
+var htmlSkipTags = map[string]bool{
+	"style": true, "script": true, "head": true, "title": true, "noscript": true,
+	"template": true, "svg": true, "math": true, "iframe": true, "object": true,
+}
+
+var htmlBlockTags = map[string]bool{
+	"p": true, "div": true, "section": true, "article": true, "header": true, "footer": true,
+	"main": true, "nav": true, "aside": true, "blockquote": true, "pre": true, "li": true,
+	"ul": true, "ol": true, "table": true, "tr": true, "h1": true, "h2": true, "h3": true,
+	"h4": true, "h5": true, "h6": true, "hr": true, "details": true, "summary": true,
+}
+
+// htmlToText достаёт читаемый текст из HTML письма: без тегов, CSS, скриптов
+// и служебных блоков, с сохранением границ абзацев. Нужен для поиска, сниппета
+// и текстового режима, чтобы @font-face и разметка не попадали в индекс.
+func htmlToText(src string) string {
+	if strings.TrimSpace(src) == "" {
+		return ""
+	}
+	tokenizer := html.NewTokenizer(strings.NewReader(src))
+	var out strings.Builder
+	skipDepth := 0
+	for {
+		tt := tokenizer.Next()
+		if tt == html.ErrorToken {
+			return cleanText(out.String())
+		}
+		switch tt {
+		case html.TextToken:
+			if skipDepth == 0 {
+				out.Write(tokenizer.Text())
+			}
+		case html.StartTagToken, html.SelfClosingTagToken:
+			name, _ := tokenizer.TagName()
+			tag := string(name)
+			if htmlSkipTags[tag] {
+				if tt == html.StartTagToken {
+					skipDepth++
+				}
+				continue
+			}
+			if skipDepth > 0 {
+				continue
+			}
+			switch {
+			case tag == "br":
+				out.WriteByte('\n')
+			case tag == "td" || tag == "th":
+				out.WriteByte(' ')
+			case htmlBlockTags[tag]:
+				out.WriteByte('\n')
+			}
+		case html.EndTagToken:
+			name, _ := tokenizer.TagName()
+			tag := string(name)
+			if htmlSkipTags[tag] {
+				if skipDepth > 0 {
+					skipDepth--
+				}
+				continue
+			}
+			if skipDepth == 0 && htmlBlockTags[tag] {
+				out.WriteByte('\n')
+			}
+		}
+	}
 }
 
 func cut(s string, n int) string {

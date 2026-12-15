@@ -1,6 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useI18n } from '../../i18n'
 import { Icon } from '../../components/icons'
+import type { IconName } from '../../components/icons'
 import { useAppShell } from '../../components/layout/AppShell'
 import type { Account, Folder, MessageSummary, SyncStatus } from '../../lib/api'
 import { formatListDate } from '../../lib/format'
@@ -36,30 +37,9 @@ interface MessageListProps {
   onDelete: (message: MessageSummary) => void
   onToggleSelect: (id: number) => void
   onToggleAll: () => void
+  junkFolder: boolean
   onBulkAction: (action: string, folderId?: number) => void
   onLoadMore: () => void
-}
-
-function SelectAllCheckbox({ checked, indeterminate, onChange, label }: {
-  checked: boolean
-  indeterminate: boolean
-  onChange: () => void
-  label: string
-}) {
-  const ref = useRef<HTMLInputElement>(null)
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = indeterminate
-  }, [indeterminate])
-  return (
-    <input
-      ref={ref}
-      type="checkbox"
-      className="row-check list-check"
-      checked={checked}
-      onChange={onChange}
-      aria-label={label}
-    />
-  )
 }
 
 /**
@@ -98,6 +78,7 @@ export function MessageList({
   onDelete,
   onToggleSelect,
   onToggleAll,
+  junkFolder,
   onBulkAction,
   onLoadMore
 }: MessageListProps) {
@@ -105,9 +86,61 @@ export function MessageList({
   const { templates } = useTheme()
   const { openSidebar } = useAppShell()
   const inputRef = useRef<HTMLInputElement>(null)
+  const [moveOpen, setMoveOpen] = useState(false)
   const allSelected = messages.length > 0 && selectedIds.size === messages.length
   const selectedCount = selectedIds.size
   const hasSelection = selectedCount > 0
+  const selectedMessages = hasSelection ? messages.filter((item) => selectedIds.has(item.id)) : []
+  const selectedText = t('bulk.selected', { count: selectedCount })
+  // Одна сущность выбора: «Выбрать все» → «Выбрано: N» → «Снять все».
+  // Клик из первых двух состояний выбирает все загруженные письма, из
+  // последнего — снимает выбор.
+  const selectLabel = !hasSelection ? t('bulk.select_all') : allSelected ? t('bulk.clear') : selectedText
+  const selectTitle = selectLabel
+  const selectBoxClass = hasSelection ? 'is-checked' : ''
+  const hasUnreadSelected = selectedMessages.some((item) => !item.seen)
+  const hasUnflaggedSelected = selectedMessages.some((item) => !item.flagged)
+  const readAction = hasUnreadSelected ? 'mark_read' : 'mark_unread'
+  const readTitle = t(hasSelection && !hasUnreadSelected ? 'actions.mark_unread' : 'actions.mark_read')
+  const readIcon: IconName = hasSelection && !hasUnreadSelected ? 'circle' : 'inbox'
+  const favAction = hasUnflaggedSelected ? 'star' : 'unstar'
+  const favTitle = t(hasSelection && !hasUnflaggedSelected ? 'actions.unstar' : 'actions.star')
+  const favFilled = hasSelection && !hasUnflaggedSelected
+  const spamAction = junkFolder ? 'not_spam' : 'spam'
+  const spamTitle = t(junkFolder ? 'actions.not_spam' : 'actions.spam')
+  const spamIcon: IconName = junkFolder ? 'inbox' : 'alert'
+  const moveGroups = Array.from(accounts.values())
+    .map((account) => ({
+      account: account.email,
+      email: account.email,
+      folders: folders
+        .filter((folder) => folder.account_id === account.id)
+        .map((folder) => ({ id: folder.id, name: folder.name }))
+    }))
+    .filter((group) => group.folders.length > 0)
+
+  // Меню перемещения закрывается по клику вне него, Escape, смене папки,
+  // изменению выбора и после переноса. Раньше <details> висело открытым.
+  useEffect(() => {
+    setMoveOpen(false)
+  }, [selectedIds, title])
+
+  useEffect(() => {
+    if (!moveOpen) return
+    const onPointer = (event: PointerEvent) => {
+      const menu = document.querySelector('[data-menu="move"]')
+      if (menu && !menu.contains(event.target as Node)) setMoveOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMoveOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [moveOpen])
 
   let statusText = t('sync.never')
   if (sync.last_error) statusText = t('sync.failed', { error: sync.last_error })
@@ -183,7 +216,18 @@ export function MessageList({
       allSelected,
       hasSelection,
       noSelection: !hasSelection,
-      selectedText: t('bulk.selected', { count: selectedCount }),
+      selectedText,
+      selectLabel,
+      selectTitle,
+      selectBoxClass,
+      readTitle,
+      readIcon,
+      favTitle,
+      favFilled,
+      spamTitle,
+      spamIcon,
+      moveOpen,
+      moveGroups,
       folderBulk,
       canEmptyFolder,
       busy,
@@ -203,6 +247,15 @@ export function MessageList({
           openSidebar: () => openSidebar(),
           compose: () => onCompose(),
           toggleAll: () => onToggleAll(),
+          toggleSelection: () => onToggleAll(),
+          toggleRead: () => onBulkAction(readAction),
+          toggleFavorite: () => onBulkAction(favAction),
+          toggleSpam: () => onBulkAction(spamAction),
+          toggleMove: () => setMoveOpen((open) => !open),
+          moveTo: (_event, arg) => {
+            setMoveOpen(false)
+            onBulkAction('move', Number(arg))
+          },
           markRead: () => onBulkAction('mark_read'),
           markUnread: () => onBulkAction('mark_unread'),
           star: () => onBulkAction('star'),
@@ -256,56 +309,93 @@ export function MessageList({
           </button>
         </div>
         <div className="list-toolbar">
-          <SelectAllCheckbox
-            checked={allSelected}
-            indeterminate={hasSelection && !allSelected}
-            onChange={onToggleAll}
-            label={t('bulk.select_all')}
-          />
-          {hasSelection ? <span className="list-toolbar-count">{t('bulk.selected', { count: selectedCount })}</span> : null}
+          <button
+            type="button"
+            className="list-select"
+            onClick={onToggleAll}
+            title={selectLabel}
+            aria-label={selectTitle}
+            aria-pressed={hasSelection}
+          >
+            <span className={'row-check list-check' + (selectBoxClass ? ' ' + selectBoxClass : '')} aria-hidden="true" />
+            <span className="list-select-label">{selectLabel}</span>
+          </button>
           <div className="list-toolbar-actions">
-            {folderBulk ? (
-              <button type="button" className="icon-button" title={t('bulk.mark_all_read')} onClick={onMarkAllRead}>
-                <Icon name="check" size={15} />
+            <button
+              type="button"
+              className="icon-button"
+              title={readTitle}
+              aria-label={readTitle}
+              disabled={!hasSelection}
+              onClick={() => onBulkAction(readAction)}
+            >
+              <Icon name={readIcon} size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title={favTitle}
+              aria-label={favTitle}
+              disabled={!hasSelection}
+              onClick={() => onBulkAction(favAction)}
+            >
+              <Icon name="star" size={16} filled={favFilled} />
+            </button>
+            <button
+              type="button"
+              className="icon-button"
+              title={spamTitle}
+              aria-label={spamTitle}
+              disabled={!hasSelection}
+              onClick={() => onBulkAction(spamAction)}
+            >
+              <Icon name={spamIcon} size={16} />
+            </button>
+            <div className="bulk-move" data-menu="move">
+              <button
+                type="button"
+                className="icon-button"
+                title={t('bulk.move')}
+                aria-label={t('bulk.move')}
+                aria-expanded={moveOpen}
+                disabled={!hasSelection}
+                onClick={() => setMoveOpen((open) => !open)}
+              >
+                <Icon name="folder" size={16} />
               </button>
-            ) : null}
-            {canEmptyFolder ? (
-              <button type="button" className="icon-button row-action-danger" title={t('bulk.empty_folder')} onClick={onEmptyFolder}>
-                <Icon name="trash" size={15} />
-              </button>
-            ) : null}
-            <button type="button" className="icon-button" title={t('actions.mark_read')} disabled={!hasSelection} onClick={() => onBulkAction('mark_read')}>
-              <Icon name="inbox" size={15} />
-            </button>
-            <button type="button" className="icon-button" title={t('actions.mark_unread')} disabled={!hasSelection} onClick={() => onBulkAction('mark_unread')}>
-              <Icon name="circle" size={15} />
-            </button>
-            <button type="button" className="icon-button" title={t('actions.star')} disabled={!hasSelection} onClick={() => onBulkAction('star')}>
-              <Icon name="star" size={15} />
-            </button>
-            <button type="button" className="icon-button" title={t('actions.unstar')} disabled={!hasSelection} onClick={() => onBulkAction('unstar')}>
-              <Icon name="star" size={15} filled />
-            </button>
-            <details className={'bulk-move' + (hasSelection ? '' : ' is-disabled')}>
-              <summary className="icon-button" title={t('bulk.move')} aria-label={t('bulk.move')} aria-disabled={!hasSelection}>
-                <Icon name="folder" size={15} />
-              </summary>
-              <div className="label-picker-list">
-                {folders.map((folder) => (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    className="label-picker-item"
-                    onClick={() => onBulkAction('move', folder.id)}
-                  >
-                    <Icon name="folder" size={14} />
-                    <span>{folder.name}</span>
-                  </button>
-                ))}
-              </div>
-            </details>
-            <button type="button" className="icon-button" title={t('actions.delete')} disabled={!hasSelection} onClick={() => onBulkAction('trash')}>
-              <Icon name="trash" size={15} />
+              {moveOpen ? (
+                <div className="bulk-move-menu">
+                  {moveGroups.map((group) => (
+                    <div key={group.email} className="bulk-move-group">
+                      <div className="bulk-move-account">{group.account}</div>
+                      {group.folders.map((folder) => (
+                        <button
+                          key={folder.id}
+                          type="button"
+                          className="label-picker-item"
+                          onClick={() => {
+                            setMoveOpen(false)
+                            onBulkAction('move', folder.id)
+                          }}
+                        >
+                          <Icon name="folder" size={14} />
+                          <span>{folder.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="icon-button"
+              title={t('actions.delete')}
+              aria-label={t('actions.delete')}
+              disabled={!hasSelection}
+              onClick={() => onBulkAction('trash')}
+            >
+              <Icon name="trash" size={16} />
             </button>
           </div>
           <span className={'sync-state' + (sync.last_error ? ' is-error' : busy || sync.running ? ' is-busy' : '')} title={statusText} role="status" aria-label={statusText}>

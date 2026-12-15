@@ -53,6 +53,9 @@ export function MessageRow({
       accountEmail: account?.email ?? '',
       time,
       hasAttach: message.has_attach,
+      flagged: message.flagged,
+      starFilled: message.flagged,
+      accountColor: account?.color || 'var(--color-primary)',
       threadCount: message.thread_count && message.thread_count > 1 ? message.thread_count : 0,
       threadLabel: message.thread_count && message.thread_count > 1 ? t('list.thread_count', { count: message.thread_count }) : '',
       labels: message.labels.map((item) => ({ id: item.id, name: labelDisplayName(item, t), colorClass: 'color-' + item.color })),
@@ -65,8 +68,14 @@ export function MessageRow({
     }
     const actions = {
       select: () => onSelect(message.id),
-      toggleSelect: () => onToggleSelect(message.id),
-      toggleStar: () => onToggleStar(message),
+      toggleSelect: (event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.()
+        onToggleSelect(message.id)
+      },
+      toggleStar: (event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.()
+        onToggleStar(message)
+      },
       toggleSeen: () => onToggleSeen(message),
       delete: () => onDelete(message)
     }

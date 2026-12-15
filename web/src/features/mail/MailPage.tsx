@@ -405,6 +405,50 @@ export function MailPage() {
     }
   }
 
+  const updateMessageEverywhere = (updated: MessageSummary) => {
+    setMessages((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
+    setSearchResults((current) =>
+      current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current
+    )
+  }
+
+  // Локальный патч списка/поиска: интерфейс меняется сразу, запрос уходит в фон.
+  const patchMessages = (ids: ReadonlySet<number>, patch: (message: MessageSummary) => MessageSummary | null) => {
+    const apply = (list: MessageSummary[]) =>
+      list.flatMap((item) => {
+        if (!ids.has(item.id)) return [item]
+        const next = patch(item)
+        return next ? [next] : []
+      })
+    setMessages(apply)
+    setSearchResults((current) => (current ? apply(current) : current))
+  }
+
+  // Ошибка фонового действия: сообщаем и перечитываем письмо, список и дерево,
+  // чтобы интерфейс не остался с оптимистичным, но неверным состоянием.
+  const resyncAfterFailure = async (messageID: number | null) => {
+    if (messageID !== null) {
+      try {
+        const refreshed = await api.message(messageID)
+        setFull(refreshed)
+        updateMessageEverywhere({ ...refreshed })
+      } catch {
+        setFull(null)
+      }
+    }
+    if (selection) {
+      try {
+        await loadPage(selection, 0)
+      } catch {
+        // список обновится при следующем опросе
+      }
+    }
+    void loadFolders()
+    void loadLabels()
+    void loadVirtual()
+    if (searching) void refreshSearch()
+  }
+
   const refreshAfterAction = async () => {
     if (!full) return
     try {
@@ -427,24 +471,37 @@ export function MailPage() {
     }
   }
 
-  const toggleSeen = async (seen: boolean) => {
+  const toggleSeen = (seen: boolean) => {
     if (!full) return
-    try {
-      await api.setFlags(full.id, { seen })
-      await refreshAfterAction()
-    } catch {
-      showToast(t('common.error'))
-    }
+    const current = full
+    setFull({ ...current, seen })
+    updateMessageEverywhere({ ...current, seen })
+    void api
+      .setFlags(current.id, { seen })
+      .then(() => {
+        void loadFolders()
+        void loadVirtual()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        void resyncAfterFailure(current.id)
+      })
   }
 
-  const toggleFlagged = async (flagged: boolean) => {
+  const toggleFlagged = (flagged: boolean) => {
     if (!full) return
-    try {
-      await api.setFlags(full.id, { flagged })
-      await refreshAfterAction()
-    } catch {
-      showToast(t('common.error'))
-    }
+    const current = full
+    setFull({ ...current, flagged })
+    updateMessageEverywhere({ ...current, flagged })
+    void api
+      .setFlags(current.id, { flagged })
+      .then(() => {
+        void loadLabels()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        void resyncAfterFailure(current.id)
+      })
   }
 
   const applyLabels = async (add: number[], remove: number[]) => {
@@ -464,42 +521,53 @@ export function MailPage() {
     return (list[index + 1] ?? list[index - 1] ?? null)?.id ?? null
   }
 
-  const moveMessage = async (folderId: number) => {
+  const moveMessage = (folderId: number) => {
     if (!full) return
-    try {
-      const next = pickNextAfter(full.id)
-      await api.moveMessage(full.id, folderId)
-      showToast(t('actions.moved'))
-      selectMessage(next, { replace: true })
-      setFull(null)
-      setBusy(true)
-      setSync((previous) => ({ ...previous, running: true }))
-      await loadFolders()
-      if (selection) await loadPage(selection, 0)
-      if (searching) await refreshSearch()
-    } catch {
-      showToast(t('common.error'))
-    }
+    const current = full
+    const next = pickNextAfter(current.id)
+    patchMessages(new Set([current.id]), () => null)
+    selectMessage(next, { replace: true })
+    setFull(null)
+    void api
+      .moveMessage(current.id, folderId)
+      .then(() => {
+        showToast(t('actions.moved'))
+        void loadFolders()
+        void loadVirtual()
+        void loadLabels()
+        if (searching) void refreshSearch()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        selectMessage(current.id, { replace: true })
+        void resyncAfterFailure(current.id)
+        if (searching) void refreshSearch()
+      })
   }
 
-  const deleteMessage = async (permanent: boolean) => {
+  const deleteMessage = (permanent: boolean) => {
     if (!full) return
     const question = permanent ? t('confirm.delete_forever') : t('confirm.delete')
     if (!window.confirm(question)) return
-    try {
-      const next = pickNextAfter(full.id)
-      await api.deleteMessage(full.id, permanent)
-      showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
-      selectMessage(next, { replace: true })
-      setFull(null)
-      setBusy(true)
-      setSync((previous) => ({ ...previous, running: true }))
-      await loadFolders()
-      if (selection) await loadPage(selection, 0)
-      if (searching) await refreshSearch()
-    } catch {
-      showToast(t('common.error'))
-    }
+    const current = full
+    const next = pickNextAfter(current.id)
+    patchMessages(new Set([current.id]), () => null)
+    selectMessage(next, { replace: true })
+    setFull(null)
+    void api
+      .deleteMessage(current.id, permanent)
+      .then(() => {
+        showToast(permanent ? t('actions.deleted_forever') : t('actions.deleted'))
+        void loadFolders()
+        void loadVirtual()
+        if (searching) void refreshSearch()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        selectMessage(current.id, { replace: true })
+        void resyncAfterFailure(current.id)
+        if (searching) void refreshSearch()
+      })
   }
 
   const markAllRead = async () => {
@@ -576,31 +644,36 @@ export function MailPage() {
     () => new Map(accounts.map((item) => [item.id, item])),
     [accounts]
   )
-  const updateMessageEverywhere = (updated: MessageSummary) => {
-    setMessages((current) => current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)))
-    setSearchResults((current) =>
-      current ? current.map((item) => (item.id === updated.id ? { ...item, ...updated } : item)) : current
-    )
+  const junkFolder = selection?.kind === 'folder' && folders.find((item) => item.id === selection.id)?.role === 'junk'
+
+  const quickToggleStar = (message: MessageSummary) => {
+    const flagged = !message.flagged
+    updateMessageEverywhere({ ...message, flagged })
+    if (full?.id === message.id) setFull({ ...full, flagged })
+    void api
+      .setFlags(message.id, { flagged })
+      .catch(() => {
+        showToast(t('common.error'))
+        void resyncAfterFailure(message.id)
+      })
   }
-  const quickToggleStar = async (message: MessageSummary) => {
-    try {
-      const flagged = !message.flagged
-      await api.setFlags(message.id, { flagged })
-      updateMessageEverywhere({ ...message, flagged })
-    } catch {
-      showToast(t('common.error'))
-    }
+
+  const quickToggleSeen = (message: MessageSummary) => {
+    const seen = !message.seen
+    updateMessageEverywhere({ ...message, seen })
+    if (full?.id === message.id) setFull({ ...full, seen })
+    void api
+      .setFlags(message.id, { seen })
+      .then(() => {
+        void loadFolders()
+        void loadVirtual()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        void resyncAfterFailure(message.id)
+      })
   }
-  const quickToggleSeen = async (message: MessageSummary) => {
-    try {
-      const seen = !message.seen
-      await api.setFlags(message.id, { seen })
-      updateMessageEverywhere({ ...message, seen })
-      void loadFolders()
-    } catch {
-      showToast(t('common.error'))
-    }
-  }
+
   const toggleSelect = (id: number) => {
     setSelectedIds((current) => {
       const next = new Set(current)
@@ -610,6 +683,7 @@ export function MailPage() {
     })
   }
 
+  // Совместимость со старым шаблоном списка: клик по галочке переключает выбор.
   const toggleSelectAll = () => {
     setSelectedIds((current) => {
       if (current.size === listMessages.length) return new Set()
@@ -617,34 +691,74 @@ export function MailPage() {
     })
   }
 
-  const bulkAction = async (action: string, folderId = 0) => {
+  // Массовые действия: сначала меняем кэш/экран, потом отправляем в API по
+  // частям (бэкенд принимает не больше 200 id за раз). При ошибке сообщаем и
+  // перечитываем список, письмо и дерево.
+  const bulkAction = (action: string, folderId = 0) => {
     const ids = [...selectedIds]
     if (ids.length === 0) return
-    if (action === 'trash' && !window.confirm(t('confirm.delete') + ' (' + ids.length + ')')) return
-    try {
-      const result = await api.bulkAction(ids, action, folderId)
-      showToast(t('rules.applied', { count: result.updated }))
-      setSelectedIds(new Set())
-      await loadFolders()
-      if (selection) await loadPage(selection, 0)
-      if (searching) await refreshSearch()
-    } catch {
-      showToast(t('common.error'))
+    const idSet = new Set(ids)
+    const removes = action === 'trash' || action === 'move' || action === 'spam' || action === 'not_spam'
+    if (removes) {
+      patchMessages(idSet, () => null)
+      if (full && idSet.has(full.id)) {
+        selectMessage(null, { replace: true })
+        setFull(null)
+      }
+    } else if (action === 'mark_read' || action === 'mark_unread') {
+      const seen = action === 'mark_read'
+      patchMessages(idSet, (item) => ({ ...item, seen }))
+      if (full && idSet.has(full.id)) setFull({ ...full, seen })
+    } else if (action === 'star' || action === 'unstar') {
+      const flagged = action === 'star'
+      patchMessages(idSet, (item) => ({ ...item, flagged }))
+      if (full && idSet.has(full.id)) setFull({ ...full, flagged })
     }
+    setSelectedIds(new Set())
+
+    void (async () => {
+      let failed = 0
+      for (let offset = 0; offset < ids.length; offset += 200) {
+        try {
+          const result = await api.bulkAction(ids.slice(offset, offset + 200), action, folderId)
+          failed += result.failed
+        } catch {
+          failed += Math.min(200, ids.length - offset)
+        }
+      }
+      if (failed > 0) {
+        showToast(t('common.error'))
+        await resyncAfterFailure(full && idSet.has(full.id) ? null : selectedId)
+        if (searching) void refreshSearch()
+        return
+      }
+      void loadFolders()
+      void loadLabels()
+      void loadVirtual()
+      if (searching) void refreshSearch()
+    })()
   }
 
-  const quickDelete = async (message: MessageSummary) => {
-    try {
-      const next = pickNextAfter(message.id)
-      await api.deleteMessage(message.id, false)
-      showToast(t('actions.deleted'))
-      if (selectedId === message.id) selectMessage(next, { replace: true })
-      setMessages((current) => current.filter((item) => item.id !== message.id))
-      setSearchResults((current) => (current ? current.filter((item) => item.id !== message.id) : current))
-      void loadFolders()
-    } catch {
-      showToast(t('common.error'))
+  const quickDelete = (message: MessageSummary) => {
+    const next = pickNextAfter(message.id)
+    if (selectedId === message.id) {
+      selectMessage(next, { replace: true })
+      setFull(null)
     }
+    patchMessages(new Set([message.id]), () => null)
+    void api
+      .deleteMessage(message.id, false)
+      .then(() => {
+        showToast(t('actions.deleted'))
+        void loadFolders()
+        void loadVirtual()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        selectMessage(message.id, { replace: true })
+        void resyncAfterFailure(message.id)
+        if (searching) void refreshSearch()
+      })
   }
 
   const hotkeys = useRef({
@@ -790,20 +904,24 @@ export function MailPage() {
     }
   }
 
-  const snoozeMessage = async (message: MessageFull, until: number) => {
-    try {
-      const next = pickNextAfter(message.id)
-      await api.snoozeMessage(message.id, until)
-      showToast(t('read.snoozed'))
-      selectMessage(next, { replace: true })
-      setMessages((prev) => prev.filter((item) => item.id !== message.id))
-      setSearchResults((prev) => (prev ? prev.filter((item) => item.id !== message.id) : prev))
-      if (selection) await loadPage(selection, 0)
-      await loadVirtual()
-      await loadFolders()
-    } catch {
-      showToast(t('common.error'))
-    }
+  const snoozeMessage = (message: MessageFull, until: number) => {
+    const next = pickNextAfter(message.id)
+    patchMessages(new Set([message.id]), () => null)
+    selectMessage(next, { replace: true })
+    setFull(null)
+    void api
+      .snoozeMessage(message.id, until)
+      .then(() => {
+        showToast(t('read.snoozed'))
+        void loadVirtual()
+        void loadFolders()
+      })
+      .catch(() => {
+        showToast(t('common.error'))
+        selectMessage(message.id, { replace: true })
+        void resyncAfterFailure(message.id)
+        if (searching) void refreshSearch()
+      })
   }
 
   const saveAsTemplate = async (message: MessageFull) => {
@@ -1102,6 +1220,7 @@ export function MailPage() {
           onDelete={(message) => void quickDelete(message)}
           onToggleSelect={toggleSelect}
           onToggleAll={toggleSelectAll}
+          junkFolder={junkFolder}
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
           onLoadMore={() => void loadMore()}
         />

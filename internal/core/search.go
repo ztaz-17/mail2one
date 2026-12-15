@@ -7,6 +7,11 @@ import (
 	"mail2one/internal/messages"
 )
 
+// Версия правил извлечения текста и индексации. При смене версии индекс и
+// сниппеты пересобираются из сохранённых тел писем один раз при старте.
+const searchIndexVersion = "4"
+const metaSearchIndexVersion = "search_index_version"
+
 // Search ищет письма по локальному индексу FTS5 с операторами.
 func (s *Service) Search(ctx context.Context, query string, folderID int64, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 200 {
@@ -22,9 +27,59 @@ func (s *Service) Search(ctx context.Context, query string, folderID int64, limi
 	return s.attachLabels(ctx, list)
 }
 
-// backfillSearch индексирует уже загруженные письма, у которых ещё нет записи
-// в полнотекстовом индексе. Нужен после включения поиска на существующей базе.
+// reindexSearch заново разбирает тела всех писем: обновляет сниппеты,
+// признак вложения и очищает полнотекстовый индекс от HTML/CSS (например,
+// @font-face), из-за которого свободный поиск находил лишние письма.
+func (s *Service) reindexSearch(ctx context.Context) error {
+	ids, err := s.st.ListMessagesWithBodies(ctx)
+	if err != nil {
+		return err
+	}
+	if err := s.st.ResetSearchIndex(ctx); err != nil {
+		return err
+	}
+	s.log.Info("переиндексация поиска", "messages", len(ids))
+	for _, id := range ids {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		raw, err := s.st.GetBody(ctx, id)
+		if err != nil {
+			continue
+		}
+		snippet, bodyText, hasAttach, perr := messages.ParseForIndex(raw)
+		if perr != nil {
+			s.log.Warn("разбор письма при переиндексации", "message_id", id, "error", perr)
+			snippet, bodyText, hasAttach = "", "", false
+		}
+		if err := s.st.UpdateSnippet(ctx, id, snippet, hasAttach); err != nil {
+			s.log.Warn("сниппет при переиндексации", "message_id", id, "error", err)
+		}
+		meta, err := s.st.GetMessage(ctx, id)
+		if err != nil {
+			continue
+		}
+		if err := s.st.IndexMessage(ctx, meta.ID, meta.Subject, bodyText, meta.FromName, meta.FromAddr); err != nil {
+			s.log.Warn("индекс при переиндексации", "message_id", id, "error", err)
+		}
+	}
+	if err := s.st.SetMeta(ctx, metaSearchIndexVersion, searchIndexVersion); err != nil {
+		return err
+	}
+	s.log.Info("переиндексация поиска завершена", "messages", len(ids))
+	return nil
+}
+
+// backfillSearch пересобирает индекс и сниппеты при смене правил извлечения
+// текста, затем индексирует письма, у которых ещё нет записи в индексе.
 func (s *Service) backfillSearch(ctx context.Context) {
+	if version, _, err := s.st.GetMeta(ctx, metaSearchIndexVersion); err != nil {
+		s.log.Warn("версия индекса поиска", "error", err)
+	} else if strings.TrimSpace(version) != searchIndexVersion {
+		if err := s.reindexSearch(ctx); err != nil {
+			s.log.Warn("переиндексация поиска", "error", err)
+		}
+	}
 	for {
 		if ctx.Err() != nil {
 			return

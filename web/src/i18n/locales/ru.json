@@ -197,7 +197,7 @@
   "density.spacious": "Просторная",
   "account.last": "Нельзя отключить последний ящик",
   "bulk.selected": "Выбрано: {count}",
-  "bulk.clear": "Снять выделение",
+  "bulk.clear": "Снять все",
   "bulk.select_all": "Выбрать все",
   "bulk.move": "Переместить",
   "read.recipients": "кому",
@@ -496,5 +496,7 @@
   "settings.login_hint": "Латиница, цифры, точка, дефис, подчёркивание. До 32 символов. По умолчанию admin.",
   "settings.login_save": "Сохранить логин",
   "settings.login_saved": "Логин сохранён.",
-  "settings.password_subhead": "Смена мастер-пароля"
+  "settings.password_subhead": "Смена мастер-пароля",
+  "actions.spam": "В спам",
+  "actions.not_spam": "Не СПАМ"
 }

@@ -1082,6 +1082,7 @@ export function MailPage() {
         cc: content.cc_addrs ?? '',
         subject: content.subject,
         text: content.text,
+        html: content.html,
         attachments: (content.attachments ?? []).map((item) => ({
           filename: item.filename,
           url: item.url,

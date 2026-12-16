@@ -43,10 +43,10 @@
       <span data-i18n="compose.subject"></span>
       <input data-model="subject" />
     </label>
-    <label class="field field-text">
+    <div class="field field-text">
       <span data-i18n="compose.body"></span>
-      <textarea rows="12" data-model="text"></textarea>
-    </label>
+      <div data-slot="editor"></div>
+    </div>
     <label class="field" data-if="hasTemplates">
       <span data-i18n="compose.template"></span>
       <select data-model="templateID">

@@ -215,6 +215,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     if (method === 'GET' && p === '/reminders') { await json({ reminders: [] }); return }
     if (method === 'GET' && p === '/templates') { await json({ templates: [] }); return }
     if (method === 'GET' && p === '/signatures') { await json({ signatures: [] }); return }
+    if (method === 'GET' && p === '/contacts') { await json({ contacts: [] }); return }
     if (method === 'GET' && p === '/drafts') {
       const hasDraft = state.messages.some((message) => message.folder_id === 3)
       await json({ drafts: hasDraft ? [{ message_id: 'draft-1@test', account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', subject: 'Черновик с файлом', updated_at: '2026-01-01T10:00:00Z', status: 'saved', attempts: 0 }] : [] })
@@ -226,6 +227,14 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     }
     if (method === 'GET' && p === '/drafts/draft-1@test/attachments/0') {
       await route.fulfill({ status: 200, contentType: 'text/plain', body: 'данные' })
+      return
+    }
+    if (method === 'POST' && p === '/drafts/save') {
+      await json({ message_id: 'draft-new@test', account_id: 1, from_name: 'Test', from_addr: 'test@example.org', to: 'to@example.org', subject: 'HTML тест', updated_at: '2026-01-01T10:00:00Z', status: '', attempts: 0 })
+      return
+    }
+    if (method === 'POST' && p === '/drafts/draft-new@test/send') {
+      await json({ message_id: 'draft-new@test', account_id: 1, from_name: 'Test', from_addr: 'test@example.org', to: 'to@example.org', subject: 'HTML тест', updated_at: '2026-01-01T10:00:00Z', status: 'pending', attempts: 0 })
       return
     }
     if (method === 'GET' && p === '/messages') {
@@ -472,4 +481,35 @@ test('черновик с вложением открывается в комп�
   await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
   await expect(composer.locator('.compose-file-size')).not.toHaveText('')
   expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
+})
+
+test('HTML-композер: форматирование и HTML в черновике', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1, subject: 'Письмо' }])
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  await field('Кому').fill('to@example.org')
+  await field('Тема').fill('HTML тест')
+  const editor = composer.locator('.rich-editor')
+  await editor.click()
+  await editor.pressSequentially('Привет, мир')
+  await page.evaluate(() => {
+    const node = document.querySelector<HTMLElement>('.rich-editor')
+    if (!node) return
+    node.focus()
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    const selection = window.getSelection()
+    selection?.removeAllRanges()
+    selection?.addRange(range)
+  })
+  await composer.locator('.rich-editor-button[title="Жирный"]').click()
+  const formatted = await editor.innerHTML()
+  expect(formatted).toMatch(/<(b|strong)|font-weight/)
+  await composer.locator('.compose-pane-foot button[type="submit"]').click()
+  await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
+  const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
+  expect(saved?.body).toContain('name="html"')
+  expect(saved?.body).toMatch(/<b>|<strong>|font-weight/)
 })

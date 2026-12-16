@@ -44,6 +44,7 @@ type DraftAttachmentView struct {
 type DraftContent struct {
 	DraftView
 	Text           string                `json:"text"`
+	HTML           string                `json:"html"`
 	HasAttachments bool                  `json:"has_attachments"`
 	Attachments    []DraftAttachmentView `json:"attachments"`
 }
@@ -61,6 +62,7 @@ type DraftInput struct {
 	Cc          string
 	Subject     string
 	Text        string
+	HTML        string
 	Attachments []SendAttachment
 }
 
@@ -111,7 +113,7 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 		}
 	}
 	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, SendInput{
-		AccountID: in.AccountID, Subject: in.Subject, Text: in.Text, Attachments: in.Attachments,
+		AccountID: in.AccountID, Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments,
 	}, messageID)
 	if err != nil {
 		return DraftView{}, err
@@ -153,6 +155,9 @@ func (s *Service) GetDraftContent(ctx context.Context, messageID string) (DraftC
 	content := DraftContent{DraftView: view, Attachments: []DraftAttachmentView{}}
 	if parsed, perr := messages.Parse(draft.Raw); perr == nil {
 		content.Text = parsed.Text
+		if cleanHTML, herr := sanitizeOutgoingHTML(parsed.HTML); herr == nil {
+			content.HTML = cleanHTML
+		}
 		content.HasAttachments = len(parsed.Attachments) > 0
 		for _, a := range parsed.Attachments {
 			content.Attachments = append(content.Attachments, DraftAttachmentView{

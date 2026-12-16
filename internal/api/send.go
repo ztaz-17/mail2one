@@ -28,6 +28,7 @@ func (s *Server) handleSend(w http.ResponseWriter, r *http.Request) error {
 		Cc:        r.FormValue("cc"),
 		Subject:   r.FormValue("subject"),
 		Text:      r.FormValue("text"),
+		HTML:      r.FormValue("html"),
 	}
 	if files := r.MultipartForm.File["files"]; len(files) > 0 {
 		for _, fh := range files {

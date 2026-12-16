@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/emersion/go-message/mail"
+
+	"mail2one/internal/security"
 )
 
 // MaxAttachmentBytes общий лимит вложений в одном письме.
@@ -31,6 +33,7 @@ type SendInput struct {
 	Cc          string
 	Subject     string
 	Text        string
+	HTML        string
 	Attachments []SendAttachment
 }
 
@@ -189,19 +192,45 @@ func buildMessageWithID(fromName, fromAddr string, recipients, cc []string, in S
 		return nil, fmt.Errorf("core: начало письма: %w", err)
 	}
 
+	htmlBody, err := sanitizeOutgoingHTML(in.HTML)
+	if err != nil {
+		return nil, fmt.Errorf("core: HTML письма: %w", err)
+	}
 	inline, err := writer.CreateInline()
 	if err != nil {
 		return nil, fmt.Errorf("core: текст письма: %w", err)
 	}
-	part, err := inline.CreatePart(mail.InlineHeader{})
-	if err != nil {
-		return nil, fmt.Errorf("core: часть текста: %w", err)
+	writePart := func(contentType, body string) error {
+		var h mail.InlineHeader
+		if contentType != "" {
+			h.Set("Content-Type", contentType)
+		}
+		part, err := inline.CreatePart(h)
+		if err != nil {
+			return fmt.Errorf("core: часть текста: %w", err)
+		}
+		if _, err := part.Write([]byte(body)); err != nil {
+			return fmt.Errorf("core: запись текста: %w", err)
+		}
+		if err := part.Close(); err != nil {
+			return fmt.Errorf("core: текст: %w", err)
+		}
+		return nil
 	}
-	if _, err := part.Write([]byte(in.Text)); err != nil {
-		return nil, fmt.Errorf("core: запись текста: %w", err)
-	}
-	if err := part.Close(); err != nil {
-		return nil, fmt.Errorf("core: текст: %w", err)
+	// Без HTML оставляем ровно один текстовый part, как раньше: старые
+	// тесты и письма не меняются. С HTML собираем multipart/alternative:
+	// сначала text/plain, затем text/html.
+	if htmlBody == "" {
+		if err := writePart("", in.Text); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := writePart("text/plain; charset=utf-8", in.Text); err != nil {
+			return nil, err
+		}
+		if err := writePart("text/html; charset=utf-8", htmlBody); err != nil {
+			return nil, err
+		}
 	}
 	if err := inline.Close(); err != nil {
 		return nil, fmt.Errorf("core: конец текста: %w", err)
@@ -230,6 +259,20 @@ func buildMessageWithID(fromName, fromAddr string, recipients, cc []string, in S
 		return nil, fmt.Errorf("core: конец письма: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// sanitizeOutgoingHTML очищает HTML композера перед отправкой и сохранением
+// черновика: скрипты, обработчики и опасные ссылки вырезаются, базовое
+// форматирование и картинки сохраняются.
+func sanitizeOutgoingHTML(body string) (string, error) {
+	if strings.TrimSpace(body) == "" {
+		return "", nil
+	}
+	clean, err := security.SanitizeHTML(body, security.SanitizeOptions{AllowRemoteImages: true})
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(clean), nil
 }
 
 func sanitizeFilename(name string) string {

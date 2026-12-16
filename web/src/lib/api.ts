@@ -304,6 +304,7 @@ export interface DraftAttachment {
 
 export interface DraftContent extends Draft {
   text: string
+  html?: string
   has_attachments: boolean
   attachments: DraftAttachment[]
 }

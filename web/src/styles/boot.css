@@ -22,3 +22,90 @@ body,
   background: #0f1115;
   color: #e6e9ef;
 }
+
+/* Форматированный композер (F-052). Стили общие для всех тем: в fallback и в
+   шаблонах используется один и тот же React-редактор. */
+.rich-editor-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rich-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.rich-editor-button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--color-border, #d5d9e0);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--color-surface, transparent);
+  color: var(--color-text, #1c2028);
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.rich-editor-button:hover {
+  background: var(--color-surface-hover, rgba(127, 127, 127, 0.12));
+}
+
+.rich-editor-button:focus-visible {
+  outline: 2px solid var(--color-primary, #1463d6);
+  outline-offset: 1px;
+}
+
+.rich-editor {
+  min-height: 220px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong, var(--color-border, #c7ccd5));
+  border-radius: var(--radius-sm, 8px);
+  background: var(--color-field-bg, var(--color-bg, #fff));
+  color: var(--color-text, #1c2028);
+  font: inherit;
+  font-size: var(--font-size-sm, 14px);
+  line-height: 1.5;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+
+.rich-editor:focus {
+  border-color: var(--color-primary, #1463d6);
+  box-shadow: 0 0 0 2px rgba(20, 99, 214, 0.16);
+}
+
+.rich-editor:empty::before {
+  content: attr(data-placeholder);
+  color: var(--color-text-muted, #7b8390);
+  pointer-events: none;
+}
+
+.rich-editor div {
+  min-height: 1.5em;
+}
+
+.rich-editor ul,
+.rich-editor ol {
+  margin: 4px 0;
+  padding-left: 22px;
+}
+
+.rich-editor blockquote {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--color-border, #d5d9e0);
+  color: var(--color-text-muted, #6b7280);
+}
+
+.rich-editor a {
+  color: var(--color-primary, #1463d6);
+  text-decoration: underline;
+}

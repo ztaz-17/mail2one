@@ -6,6 +6,7 @@ import type { Account, Contact, Draft, MailTemplate, Signature } from '../../lib
 import { readSendDelay, readSendShortcut } from '../../lib/preferences'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
+import { RichTextEditor, appendPlainHTML, plainTextToHTML, removePlainHTMLSuffix } from './RichTextEditor'
 
 export interface ComposerInitial {
   message_id: string
@@ -16,6 +17,7 @@ export interface ComposerInitial {
   cc?: string
   subject: string
   text: string
+  html?: string
   attachments?: { filename: string; url: string; content_type: string }[]
 }
 
@@ -39,6 +41,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const [cc, setCc] = useState(initial?.cc ?? '')
   const [subject, setSubject] = useState(initial?.subject ?? '')
   const [text, setText] = useState(initial?.text ?? '')
+  const [html, setHTML] = useState(initial?.html ?? plainTextToHTML(initial?.text ?? ''))
   const [files, setFiles] = useState<File[]>([])
   const [draftID, setDraftID] = useState(initial?.message_id ?? '')
   const [busy, setBusy] = useState(false)
@@ -56,8 +59,8 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
   const appliedSignatureRef = useRef('')
   const contactsTimer = useRef<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const stateRef = useRef({ accountID, fromName, fromAddr, to, cc, subject, text, files, draftID })
-  stateRef.current = { accountID, fromName, fromAddr, to, cc, subject, text, files, draftID }
+  const stateRef = useRef({ accountID, fromName, fromAddr, to, cc, subject, text, html, files, draftID })
+  stateRef.current = { accountID, fromName, fromAddr, to, cc, subject, text, html, files, draftID }
   const dirtyRef = useRef(false)
 
   const markDirty = () => {
@@ -65,7 +68,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     setSavedAt('')
   }
 
-  const hasContent = (subject !== '' || text !== '' || to !== '' || cc !== '' || files.length > 0)
+  const hasContent = (subject !== '' || text !== '' || html !== '' || to !== '' || cc !== '' || files.length > 0)
 
   const saveNow = async (): Promise<string> => {
     const current = stateRef.current
@@ -81,6 +84,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     form.append('cc', current.cc)
     form.append('subject', current.subject)
     form.append('text', current.text)
+    form.append('html', current.html)
     if (current.draftID) form.append('draft_id', current.draftID)
     for (const file of current.files) form.append('files', file)
     try {
@@ -145,6 +149,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
         appliedSignatureRef.current = chosen.body
         setSignatureID(chosen.id)
         setText((current) => (current ? current + '\n\n' + chosen.body : chosen.body))
+        setHTML((current) => appendPlainHTML(current, chosen.body))
       })
       .catch(() => undefined)
     return () => {
@@ -219,6 +224,7 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     const chosen = mailTemplates.find((item) => item.id === id)
     if (!chosen) return
     setText((current) => (current ? current + '\n\n' + chosen.body : chosen.body))
+    setHTML((current) => appendPlainHTML(current, chosen.body))
     markDirty()
   }
 
@@ -236,6 +242,10 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
       }
       if (nextBody) next = next ? next + '\n\n' + nextBody : nextBody
       return next
+    })
+    setHTML((current) => {
+      const withoutPrevious = removePlainHTMLSuffix(current, previous)
+      return appendPlainHTML(withoutPrevious, nextBody)
     })
     appliedSignatureRef.current = nextBody
     markDirty()
@@ -294,7 +304,10 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Enter' || event.isComposing) return
       const target = event.target as HTMLElement | null
-      if (!target || target.tagName !== 'TEXTAREA' || !target.closest('.compose-pane')) return
+      if (!target || !target.closest('.compose-pane')) return
+      const isTextarea = target.tagName === 'TEXTAREA'
+      const isEditor = Boolean(target.closest('[data-rich-editor]'))
+      if (!isTextarea && !isEditor) return
       const shortcut = readSendShortcut()
       const modifier = event.ctrlKey || event.metaKey
       if (shortcut === 'enter') {
@@ -400,6 +413,19 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
           sendLater: () => void sendAt(),
           pickContact: (_event, address) => pickContact(address)
         }}
+        slots={{
+          editor: (
+            <RichTextEditor
+              value={html}
+              onChange={(nextHtml, nextText) => {
+                setHTML(nextHtml)
+                setText(nextText)
+                markDirty()
+              }}
+              placeholder={t('compose.body')}
+            />
+          )
+        }}
       />
     )
   }
@@ -458,10 +484,18 @@ export function ComposerPane({ accounts, initial, onClose, onScheduled }: Compos
           <span>{t('compose.subject')}</span>
           <input value={subject} onChange={(event) => { setSubject(event.target.value); markDirty() }} />
         </label>
-        <label className="field field-text">
+        <div className="field field-text">
           <span>{t('compose.body')}</span>
-          <textarea rows={12} value={text} onChange={(event) => { setText(event.target.value); markDirty() }} />
-        </label>
+          <RichTextEditor
+            value={html}
+            onChange={(nextHtml, nextText) => {
+              setHTML(nextHtml)
+              setText(nextText)
+              markDirty()
+            }}
+            placeholder={t('compose.body')}
+          />
+        </div>
         {signatures.length > 0 ? (
           <label className="field">
             <span>{t('compose.signature')}</span>

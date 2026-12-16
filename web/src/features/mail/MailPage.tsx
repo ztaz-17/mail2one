@@ -18,6 +18,10 @@ import type {
 } from '../../lib/api'
 import { MessageList } from './MessageList'
 import { useMailList } from './useMailList'
+import { useEmailExternalLink } from './useEmailExternalLink'
+import { useMailPullGesture } from './useMailPullGesture'
+import { useMailKeyboard } from './useMailKeyboard'
+import type { NavLevel } from './useMailKeyboard'
 import { readPageSize, readReadingAction, readSendDelay } from '../../lib/preferences'
 import { applyMailCacheMutation } from './mailCache'
 import type { MailAction, MailCacheSlice, MailView, MailMutationResult } from './mailCache'
@@ -46,20 +50,6 @@ function threadKey(subject: string): string {
     value = value.replace(/^(re|fwd?|fw|ответ|пересл)\s*(\[\d+\])?\s*:\s*/, '')
   }
   return value.replace(/\s+/g, ' ').trim()
-}
-
-type NavLevel = 'tree' | 'list' | 'reading'
-
-// Видимые пункты дерева в порядке отображения: общие папки, метки, ящики и
-// раскрытые папки. Скрытые (свёрнутый ящик или свёрнутый сайдбар) не попадают.
-function sidebarTreeItems(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(
-    '.app-sidebar .nav-item:not(.folder-item), .app-sidebar .label-nav, .app-sidebar .account-header, .app-sidebar .folder-item'
-  )).filter((element) => element.offsetParent !== null)
-}
-
-function isThreePaneLayout(): boolean {
-  return document.documentElement.dataset.layout === 'three-panes'
 }
 
 /** Экран почты: папки и метки слева, список писем и чтение справа. */
@@ -99,13 +89,12 @@ export function MailPage() {
   const [navLevel, setNavLevel] = useState<NavLevel>(() =>
     isMobileViewport() ? 'list' : selectedId !== null ? 'reading' : 'tree'
   )
-  const navLevelRef = useRef<NavLevel>(navLevel)
-  navLevelRef.current = navLevel
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
   const [toast, setToast] = useState('')
   const showToast = useCallback((message: string) => setToast(message), [])
   const showError = useCallback(() => showToast(t('common.error')), [showToast, t])
+  const { externalLink, closeExternalLink } = useEmailExternalLink()
 
   // Единый слой списка: строки, поиск, выделение, пагинация и автоподгрузка.
   const {
@@ -117,6 +106,7 @@ export function MailPage() {
     setSelectedIds,
     hasMore,
     loadingList,
+    loadingListRef,
     loadingMore,
     autoLoadFailed,
     setListEndEl,
@@ -149,21 +139,11 @@ export function MailPage() {
   const cacheRef = useRef<MailCacheSlice>({ folders, labels, virtualFolders, messages, searchResults, full })
   cacheRef.current = { folders, labels, virtualFolders, messages, searchResults, full }
 
-  const [listFocusId, setListFocusId] = useState<number | null>(selectedId)
-  const [listFocusTick, setListFocusTick] = useState(0)
-  const listFocusIdRef = useRef<number | null>(selectedId)
-  listFocusIdRef.current = listFocusId
-  const listFocusPendingRef = useRef(false)
-  const listFocusKeyRef = useRef<string | null>(null)
-  const lastListIndexRef = useRef(0)
-  const [pullHint, setPullHint] = useState<{ kind: 'refresh' | 'next'; visible: boolean; ready: boolean; busy: boolean; hasNext: boolean } | null>(null)
-  const pullHintRef = useRef<HTMLDivElement>(null)
   const nextSlideRef = useRef<number | null>(null)
   const [pendingSend, setPendingSend] = useState<Draft | null>(null)
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [composerInitial, setComposerInitial] = useState<ComposerInitial | null>(null)
   const [helpOpen, setHelpOpen] = useState(false)
-  const [externalLink, setExternalLink] = useState<{ url: string; host: string } | null>(null)
   const [sync, setSync] = useState<SyncStatus>(emptySync)
   const [busy, setBusy] = useState(false)
   const [composeOpen, setComposeOpen] = useState(false)
@@ -873,540 +853,32 @@ export function MailPage() {
     })
   }
 
-  // Ссылки в HTML-письме (Shadow DOM): не пускаем переход сразу. Показываем
-  // модалку с настоящим доменом, даже если текст ссылки выглядит безобидно.
-  useEffect(() => {
-    const onEmailLink = (event: MouseEvent) => {
-      if (event.type === 'auxclick' && event.button !== 1) return
-      const path = event.composedPath()
-      let anchor: HTMLAnchorElement | null = null
-      for (const node of path) {
-        if (node instanceof HTMLAnchorElement) {
-          anchor = node
-          break
-        }
-      }
-      if (!anchor) return
-      const root = anchor.getRootNode()
-      const host = root instanceof ShadowRoot ? root.host : null
-      if (!(host instanceof HTMLElement) || !host.classList.contains('mail-html')) return
-      const raw = (anchor.getAttribute('href') || '').trim()
-      if (!raw || raw.startsWith('#')) return
-      let target: URL
-      try {
-        target = new URL(anchor.href, window.location.href)
-      } catch {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        return
-      }
-      const scheme = target.protocol.toLowerCase()
-      if (scheme !== 'http:' && scheme !== 'https:') {
-        // mailto:/tel: не открывают сайт; остальные схемы (javascript:, data:,
-        // vbscript: и т.п.) не пускаем совсем.
-        if (scheme !== 'mailto:' && scheme !== 'tel:') {
-          event.preventDefault()
-          event.stopImmediatePropagation()
-        }
-        return
-      }
-      if (!target.hostname) {
-        event.preventDefault()
-        event.stopImmediatePropagation()
-        return
-      }
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      setExternalLink({ url: target.href, host: target.hostname })
-    }
-    window.addEventListener('click', onEmailLink, true)
-    window.addEventListener('auxclick', onEmailLink, true)
-    return () => {
-      window.removeEventListener('click', onEmailLink, true)
-      window.removeEventListener('auxclick', onEmailLink, true)
-    }
-  }, [])
-
-  // ------------------------------------------------------------------------
-  // Клавиатурная навигация на десктопе: дерево -> список -> письмо.
-  // Уровень хранится явно, а фокус ставится на реальные кнопки дерева,
-  // строки списка и элементы письма. На мобильном старое поведение не трогаем.
-  // ------------------------------------------------------------------------
-
-  const focusTreeIndex = (index: number) => {
-    const items = sidebarTreeItems()
-    if (items.length === 0) return
-    const next = Math.max(0, Math.min(index, items.length - 1))
-    items[next].focus({ preventScroll: true })
-    items[next].scrollIntoView({ block: 'nearest' })
-  }
-
-  // Индекс активного пункта дерева: выбранная папка/метка/общая папка, а если
-  // папка скрыта в свёрнутом ящике — сам ящик.
-  const activeTreeIndex = (items: HTMLElement[]) => {
-    const active = items.findIndex((item) => item.classList.contains('is-active'))
-    if (active >= 0) return active
-    if (selection?.kind === 'folder') {
-      const folder = folders.find((item) => item.id === selection.id)
-      const account = accounts.find((item) => item.id === folder?.account_id)
-      if (account) {
-        const index = items.findIndex((item) =>
-          item.classList.contains('account-header') &&
-          (item.querySelector('.account-name')?.textContent || '').trim() === account.email
-        )
-        if (index >= 0) return index
-      }
-    }
-    return 0
-  }
-
-  const currentTreeIndex = (items: HTMLElement[]) => {
-    const focused = document.activeElement as HTMLElement | null
-    const index = focused ? items.indexOf(focused) : -1
-    return index >= 0 ? index : activeTreeIndex(items)
-  }
-
-  const sidebarIsCollapsed = () => Boolean(document.querySelector('.app-shell.is-sidebar-collapsed'))
-
-  const focusTreeForSelection = (delay = 0) => {
-    const run = () => {
-      const items = sidebarTreeItems()
-      if (items.length === 0) return
-      focusTreeIndex(activeTreeIndex(items))
-    }
-    if (delay > 0) window.setTimeout(run, delay)
-    else run()
-  }
-
-  const enterTree = () => {
-    if (isMobileViewport()) return
-    setNavLevel('tree')
-    listFocusPendingRef.current = false
-    listFocusKeyRef.current = null
-    if (sidebarIsCollapsed()) {
-      document.querySelector<HTMLElement>('.sidebar-toggle')?.click()
-      focusTreeForSelection(120)
-      return
-    }
-    focusTreeForSelection()
-  }
-
-  const moveTree = (delta: number) => {
-    const items = sidebarTreeItems()
-    if (items.length === 0) {
-      if (sidebarIsCollapsed()) {
-        document.querySelector<HTMLElement>('.sidebar-toggle')?.click()
-        focusTreeForSelection(120)
-      }
-      return
-    }
-    focusTreeIndex(currentTreeIndex(items) + delta)
-  }
-
-  const treeLeft = () => {
-    const items = sidebarTreeItems()
-    if (items.length === 0) return
-    const item = items[currentTreeIndex(items)]
-    if (item.classList.contains('account-header')) {
-      const open = Boolean(item.querySelector('.account-chevron.is-open')) || item.getAttribute('aria-expanded') === 'true'
-      if (open) {
-        item.click()
-        requestAnimationFrame(() => { if (item.isConnected) item.focus({ preventScroll: true }) })
-      }
-      return
-    }
-    if (item.classList.contains('folder-item')) {
-      const parent = item.closest('.account-group')?.querySelector<HTMLElement>('.account-header')
-      if (parent) {
-        parent.focus({ preventScroll: true })
-        parent.scrollIntoView({ block: 'nearest' })
-      }
-    }
-  }
-
-  // Enter/вправо по дереву: ящик раскрывается/сворачивается и остаётся на
-  // уровне дерева; папка, метка или общая папка открывают список (уровень 2).
-  const activateTreeItem = (item: HTMLElement, key: 'enter' | 'right') => {
-    if (!item.classList.contains('account-header')) {
-      item.click()
-      return
-    }
-    const open = Boolean(item.querySelector('.account-chevron.is-open')) || item.getAttribute('aria-expanded') === 'true'
-    if (key === 'right' && open) {
-      const first = item.closest('.account-group')?.querySelector<HTMLElement>('.folder-item')
-      if (first) {
-        first.focus({ preventScroll: true })
-        first.scrollIntoView({ block: 'nearest' })
-      }
-      return
-    }
-    item.click()
-    requestAnimationFrame(() => { if (item.isConnected) item.focus({ preventScroll: true }) })
-  }
-
-  const enterListView = (preferredId: number | null = null, expectedKey: string | null = null, resetIndex = true) => {
-    if (isMobileViewport()) return
-    setNavLevel('list')
-    setListFocusId(preferredId)
-    listFocusIdRef.current = preferredId
-    if (resetIndex) lastListIndexRef.current = 0
-    listFocusPendingRef.current = true
-    listFocusKeyRef.current = expectedKey
-    setListFocusTick((value) => value + 1)
-  }
-
-  const markListFocusPending = () => {
-    listFocusPendingRef.current = true
-    listFocusKeyRef.current = selectionKey
-    setListFocusTick((value) => value + 1)
-  }
-
-  const moveListFocus = (delta: number) => {
-    const list = cacheRef.current.searchResults ?? cacheRef.current.messages
-    if (list.length === 0) return
-    const focusedRow = document.activeElement?.closest?.('.mail-row') as HTMLElement | null
-    const focusedID = focusedRow ? Number(focusedRow.getAttribute('data-message-id')) : null
-    let current = listFocusIdRef.current
-    if (focusedID !== null && Number.isFinite(focusedID) && list.some((item) => item.id === focusedID)) {
-      current = focusedID
-    }
-    if (current === null || !list.some((item) => item.id === current)) {
-      current = selectedId !== null && list.some((item) => item.id === selectedId) ? selectedId : null
-    }
-    let index = current === null ? -1 : list.findIndex((item) => item.id === current)
-    if (index < 0) index = delta > 0 ? -1 : list.length
-    const next = list[index + delta]
-    if (!next) return
-    lastListIndexRef.current = list.findIndex((item) => item.id === next.id)
-    listFocusIdRef.current = next.id
-    setListFocusId(next.id)
-    listFocusPendingRef.current = true
-    listFocusKeyRef.current = selectionKey
-    setListFocusTick((value) => value + 1)
-  }
-
-  const openMessage = (id: number) => {
-    const list = cacheRef.current.searchResults ?? cacheRef.current.messages
-    const index = list.findIndex((item) => item.id === id)
-    if (index >= 0) {
-      lastListIndexRef.current = index
-      listFocusIdRef.current = id
-      setListFocusId(id)
-    }
-    listFocusPendingRef.current = false
-    listFocusKeyRef.current = null
-    setNavLevel('reading')
-    selectMessage(id)
-  }
-
-  const openFocusedListMessage = () => {
-    const list = cacheRef.current.searchResults ?? cacheRef.current.messages
-    const focusedRow = document.activeElement?.closest?.('.mail-row') as HTMLElement | null
-    const focusedID = focusedRow ? Number(focusedRow.getAttribute('data-message-id')) : null
-    let target: number | null = null
-    if (focusedID !== null && Number.isFinite(focusedID) && list.some((item) => item.id === focusedID)) {
-      target = focusedID
-    }
-    if (target === null && listFocusIdRef.current !== null && list.some((item) => item.id === listFocusIdRef.current)) {
-      target = listFocusIdRef.current
-    }
-    if (target === null && selectedId !== null && list.some((item) => item.id === selectedId)) {
-      target = selectedId
-    }
-    if (target === null && list.length > 0) target = list[0].id
-    if (target === null) return
-    openMessage(target)
-  }
-
-  const backToListFromReading = () => {
-    if (isMobileViewport()) {
-      // На телефоне письмо занимает весь экран: «назад» просто закрывает его.
-      selectMessage(null, { replace: true })
-      return
-    }
-    const preferred = selectedId ?? listFocusIdRef.current
-    if (!isThreePaneLayout()) {
-      // В 12+3 список и письмо занимают одно место, поэтому возвращаем список.
-      selectMessage(null, { replace: true })
-    }
-    setNavLevel('list')
-    listFocusIdRef.current = preferred
-    setListFocusId(preferred)
-    listFocusPendingRef.current = true
-    listFocusKeyRef.current = selectionKey
-    setListFocusTick((value) => value + 1)
-  }
-
-  const focusedListMessage = (): MessageSummary | null => {
-    const list = cacheRef.current.searchResults ?? cacheRef.current.messages
-    const row = document.activeElement?.closest?.('.mail-row') as HTMLElement | null
-    const rowID = row ? Number(row.getAttribute('data-message-id')) : null
-    const candidates: (number | null)[] = [rowID, listFocusIdRef.current, selectedId]
-    for (const id of candidates) {
-      if (id === null || !Number.isFinite(id)) continue
-      const found = list.find((item) => item.id === id)
-      if (found) return found
-    }
-    const current = cacheRef.current.full
-    if (current && selectedId !== null && current.id === selectedId) return current
-    return null
-  }
-
-  const moveReading = (delta: number) => {
-    const list = cacheRef.current.searchResults ?? cacheRef.current.messages
-    if (list.length === 0) return
-    let index = selectedId === null ? -1 : list.findIndex((item) => item.id === selectedId)
-    if (index < 0) index = delta > 0 ? -1 : list.length
-    const next = list[index + delta]
-    if (!next) return
-    lastListIndexRef.current = list.findIndex((item) => item.id === next.id)
-    listFocusIdRef.current = next.id
-    setListFocusId(next.id)
-    listFocusPendingRef.current = false
-    listFocusKeyRef.current = null
-    setNavLevel('reading')
-    selectMessage(next.id)
-  }
-
-  // Фокус в списке ставим после загрузки страницы или после возврата из письма.
-  useEffect(() => {
-    if (isMobileViewport()) return
-    if (navLevel !== 'list') {
-      if (navLevel === 'reading') {
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-      }
-      return
-    }
-    if (!listFocusPendingRef.current) return
-    if (loadingList) return
-    if (listFocusKeyRef.current !== null && listFocusKeyRef.current !== selectionKey) return
-    const active = document.activeElement as HTMLElement | null
-    if (active && active !== document.body) {
-      if (active.closest('input, textarea, select, [contenteditable="true"], .settings-page, .dialog, .compose-pane')) {
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-        return
-      }
-      if (active.closest('.mail-list-pane') && !active.closest('.mail-row')) {
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-        return
-      }
-    }
-    let target = listFocusIdRef.current
-    if (target === null || !listMessages.some((item) => item.id === target)) {
-      target = null
-      if (listMessages.length > 0) {
-        const index = Math.max(0, Math.min(lastListIndexRef.current, listMessages.length - 1))
-        target = listMessages[index]?.id ?? null
-      }
-      if (target === null && selectedId !== null && listMessages.some((item) => item.id === selectedId)) {
-        target = selectedId
-      }
-      if (target === null) target = listMessages[0]?.id ?? null
-    }
-    if (target === null) {
-      // Список опустел после удаления, но сервер ещё может отдать следующую
-      // страницу: дождёмся автоподгрузки, чтобы фокус перешёл на её первую строку.
-      if (hasMore && !searching) return
-      listFocusPendingRef.current = false
-      listFocusKeyRef.current = null
-      return
-    }
-    const row = document.querySelector<HTMLElement>('.mail-list-pane .mail-row[data-message-id="' + target + '"]')
-    const button = row?.querySelector<HTMLElement>('.row-main')
-    if (!button) return
-    const index = listMessages.findIndex((item) => item.id === target)
-    if (index >= 0) lastListIndexRef.current = index
-    listFocusIdRef.current = target
-    setListFocusId(target)
-    button.focus({ preventScroll: true })
-    row?.scrollIntoView({ block: 'nearest' })
-    listFocusPendingRef.current = false
-    listFocusKeyRef.current = null
-  }, [listMessages, loadingList, navLevel, selectionKey, selectedId, listFocusTick, listFocusId, hasMore, searching])
-
-  // Если письмо закрыли (последнее удалили, нажали «К списку», назад в
-  // браузере), на десктопе возвращаемся на уровень списка.
-  useEffect(() => {
-    if (isMobileViewport()) return
-    if (selectedId !== null) return
-    if (navLevelRef.current !== 'reading') return
-    setNavLevel('list')
-    listFocusPendingRef.current = true
-    listFocusKeyRef.current = selectionKey
-    setListFocusTick((value) => value + 1)
-  }, [selectedId, selectionKey])
-
-  // Клик мышью тоже выбирает уровень: по дереву ходим стрелками, по списку —
-  // стрелками, внутри письма — стрелками.
-  useEffect(() => {
-    const onPointerDown = (event: PointerEvent) => {
-      if (isMobileViewport()) return
-      const target = event.target as HTMLElement | null
-      if (!target) return
-      if (target.closest('.settings-page, .dialog, .compose-pane')) return
-      if (target.closest('.app-sidebar')) {
-        if (target.closest('.account-header')) {
-          setNavLevel('tree')
-          listFocusPendingRef.current = false
-          listFocusKeyRef.current = null
-        }
-        return
-      }
-      if (target.closest('.mail-list-pane')) {
-        if (target.closest('.row-main')) return
-        setNavLevel('list')
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-        return
-      }
-      if (target.closest('.reading-pane')) {
-        setNavLevel('reading')
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-      }
-    }
-    window.addEventListener('pointerdown', onPointerDown, true)
-    return () => window.removeEventListener('pointerdown', onPointerDown, true)
-  }, [])
-
-  const keyNavRef = useRef<(event: KeyboardEvent) => void>(() => undefined)
-  keyNavRef.current = (event: KeyboardEvent) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return
-    const target = event.target as HTMLElement | null
-    const inputType = (target as HTMLInputElement | null)?.type
-    const typing = Boolean(target && (
-      target.isContentEditable ||
-      target.tagName === 'TEXTAREA' ||
-      target.tagName === 'SELECT' ||
-      (target.tagName === 'INPUT' && inputType !== 'checkbox' && inputType !== 'radio' && inputType !== 'button' && inputType !== 'submit')
-    ))
-    const dialogOpen = settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || pendingSend !== null || externalLink !== null
-    if (event.key === '?' && !typing && !dialogOpen) {
-      event.preventDefault()
-      setHelpOpen(true)
-      return
-    }
-    if (event.key === 'Escape' && helpOpen) {
-      event.preventDefault()
-      setHelpOpen(false)
-      return
-    }
-    if (typing || dialogOpen) {
-      if (event.key === 'Escape' && target?.closest('.list-search')) {
-        event.preventDefault()
-        target.blur()
-        setNavLevel('list')
-        listFocusPendingRef.current = true
-        listFocusKeyRef.current = selectionKey
-        setListFocusTick((value) => value + 1)
-      }
-      return
-    }
-    if (isMobileViewport()) return
-
-    if (event.key === '/') {
-      // Поиск живёт на уровне списка; из письма в 12+3 он скрыт.
-      if (navLevelRef.current !== 'reading' || isThreePaneLayout()) {
-        setNavLevel('list')
-        listFocusPendingRef.current = false
-        listFocusKeyRef.current = null
-      }
-      return
-    }
-
-    const level = navLevelRef.current
-    const key = event.key
-    const down = key === 'ArrowDown' || key === 'j'
-    const up = key === 'ArrowUp' || key === 'k'
-    if (down || up) {
-      event.preventDefault()
-      if (level === 'tree') moveTree(down ? 1 : -1)
-      else if (level === 'list') moveListFocus(down ? 1 : -1)
-      else moveReading(down ? 1 : -1)
-      return
-    }
-
-    if (key === 'ArrowRight' || key === 'Enter') {
-      const navItem = target?.closest('.app-sidebar .nav-item, .app-sidebar .label-nav, .app-sidebar .account-header, .app-sidebar .folder-item, .mail-row .row-main')
-      const interactive = target?.closest('button, a, summary, input, select, textarea, [role="button"], [role="menuitem"], [role="checkbox"]')
-      if (level === 'tree') {
-        // Enter на посторонней кнопке (тема, настройки) не перехватываем.
-        if (key === 'Enter' && interactive && !navItem) return
-        event.preventDefault()
-        const items = sidebarTreeItems()
-        if (items.length === 0) return
-        const item = items[currentTreeIndex(items)]
-        if (item) activateTreeItem(item, key === 'Enter' ? 'enter' : 'right')
-      } else if (level === 'list') {
-        if (key === 'Enter' && interactive && !navItem) return
-        event.preventDefault()
-        openFocusedListMessage()
-      }
-      // На уровне письма Enter оставляем браузеру: это кнопки, ссылки, меню.
-      return
-    }
-
-    if (key === 'ArrowLeft' || key === 'Backspace') {
-      event.preventDefault()
-      if (level === 'tree') treeLeft()
-      else if (level === 'list') enterTree()
-      else backToListFromReading()
-      return
-    }
-
-    if (key === 's' || key === 'u') {
-      if (level === 'reading') {
-        const current = cacheRef.current.full
-        if (!current) return
-        event.preventDefault()
-        if (key === 's') toggleFlagged(!current.flagged)
-        else toggleSeen(!current.seen)
-      } else if (level === 'list') {
-        const message = focusedListMessage()
-        if (!message) return
-        event.preventDefault()
-        markListFocusPending()
-        if (key === 's') quickToggleStar(message)
-        else quickToggleSeen(message)
-      }
-      return
-    }
-
-    if (key === 'Delete') {
-      if (level === 'reading') {
-        const current = cacheRef.current.full
-        if (!current) return
-        event.preventDefault()
-        deleteMessage()
-      } else if (level === 'list') {
-        const message = focusedListMessage()
-        if (!message) return
-        event.preventDefault()
-        markListFocusPending()
-        quickDelete(message)
-      }
-      return
-    }
-
-    if (key === 'Escape') {
-      if (level === 'reading') {
-        event.preventDefault()
-        backToListFromReading()
-      } else if (level === 'list') {
-        event.preventDefault()
-        enterTree()
-      }
-    }
-  }
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => keyNavRef.current(event)
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  const dialogsOpen = settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || pendingSend !== null || externalLink !== null
+  const { enterListView, openMessage, backToListFromReading } = useMailKeyboard({
+    navLevel,
+    setNavLevel,
+    selection,
+    selectionKey,
+    selectedId,
+    folders,
+    accounts,
+    listMessages,
+    hasMore,
+    searching,
+    loadingList,
+    loadingListRef,
+    cache: cacheRef,
+    dialogOpen: dialogsOpen,
+    helpOpen,
+    setHelpOpen,
+    selectMessage,
+    toggleFlagged,
+    toggleSeen,
+    quickToggleStar,
+    quickToggleSeen,
+    deleteMessage,
+    quickDelete
+  })
 
   const threadMessages = useMemo(() => {
     if (!full) return []
@@ -1693,37 +1165,18 @@ export function MailPage() {
     return () => window.clearTimeout(timer)
   }, [full?.id])
 
-  const pullBusyRef = useRef(false)
-
-  const releasePull = (pane: HTMLElement | null) => {
-    if (!pane) return
-    pane.classList.remove('is-pulling')
-    pane.style.setProperty('--pull-offset', '0px')
-  }
-
-  const refreshByPull = async (pane: HTMLElement | null) => {
-    if (pullBusyRef.current) return
-    pullBusyRef.current = true
-    try {
-      if (pendingActionsRef.current > 0) {
-        deferredRefreshRef.current = true
-      } else {
-        await Promise.all([loadFolders(), loadLabels(), loadVirtual()])
-        const routeNow = parseMailRoute(window.location.search)
-        if (routeNow.selection) await loadPage(routeNow.selection, 0)
-      }
-      void startSync()
-    } catch {
-      showToast(t('common.error'))
-    } finally {
-      pullBusyRef.current = false
-      releasePull(pane)
-      setPullHint(null)
+  const refreshByPull = async (_pane: HTMLElement | null) => {
+    if (pendingActionsRef.current > 0) {
+      deferredRefreshRef.current = true
+    } else {
+      await Promise.all([loadFolders(), loadLabels(), loadVirtual()])
+      const routeNow = parseMailRoute(window.location.search)
+      if (routeNow.selection) await loadPage(routeNow.selection, 0)
     }
+    void startSync()
   }
 
   const openNextByPull = (id: number, pane: HTMLElement | null) => {
-    setPullHint(null)
     nextSlideRef.current = id
     if (pane) {
       pane.classList.remove('is-pulling')
@@ -1734,214 +1187,12 @@ export function MailPage() {
     selectMessage(id, { replace: true })
   }
 
-  const pullRef = useRef({
-    nextId: null as number | null,
-    refresh: (_pane: HTMLElement | null) => undefined as void,
-    openNext: (_id: number, _pane: HTMLElement | null) => undefined as void
+  const { pullHint, pullHintRef, pullHintText } = useMailPullGesture({
+    nextMessageId,
+    onRefresh: refreshByPull,
+    onOpenNext: openNextByPull,
+    onError: showError
   })
-  pullRef.current.nextId = nextMessageId
-  pullRef.current.refresh = (pane) => void refreshByPull(pane)
-  pullRef.current.openNext = (id, pane) => openNextByPull(id, pane)
-
-  useEffect(() => {
-    const TRIGGER = 72
-    const HOLD = 46
-    let kind: 'refresh' | 'next' | null = null
-    let pane: HTMLElement | null = null
-    let startX = 0
-    let startY = 0
-    let pull = 0
-    let active = false
-    let phase = { kind: null as 'refresh' | 'next' | null, visible: false, ready: false, hasNext: false }
-
-    const setPhase = (next: typeof phase, busy = false) => {
-      if (!next.kind) return
-      if (phase.kind === next.kind && phase.visible === next.visible && phase.ready === next.ready && phase.hasNext === next.hasNext && !busy) return
-      phase = next
-      setPullHint({ kind: next.kind, visible: next.visible, ready: next.ready, busy, hasNext: next.hasNext })
-    }
-
-    const positionHint = (target: HTMLElement, targetKind: 'refresh' | 'next', abs: number) => {
-      const el = pullHintRef.current
-      if (!el) return
-      const h = el.offsetHeight || 18
-      const pr = target.getBoundingClientRect()
-      if (targetKind === 'next') {
-        el.style.top = 'auto'
-        el.style.bottom = `${Math.max(8, window.innerHeight - pr.bottom + Math.max(0, (abs - h) / 2))}px`
-        return
-      }
-      el.style.bottom = 'auto'
-      if (target.classList.contains('mail-list-pane')) {
-        const head = target.querySelector('.list-pane-head')?.getBoundingClientRect()
-        const top = head ? head.bottom : pr.top
-        el.style.top = `${top + Math.max(2, (abs - h) / 2)}px`
-      } else {
-        el.style.top = `${pr.top + Math.max(2, (abs - h) / 2)}px`
-      }
-    }
-
-    const applyPull = (target: HTMLElement, targetKind: 'refresh' | 'next', px: number) => {
-      target.classList.add('is-pulling')
-      target.style.setProperty('--pull-offset', `${targetKind === 'next' ? -px : px}px`)
-      positionHint(target, targetKind, px)
-    }
-
-    const cancelGesture = () => {
-      releasePull(pane)
-      active = false
-      kind = null
-      pane = null
-      pull = 0
-      phase = { kind: null, visible: false, ready: false, hasNext: false }
-      setPullHint(null)
-    }
-
-    const isInteractive = (event: TouchEvent) => {
-      const path = typeof event.composedPath === 'function' ? event.composedPath() : []
-      for (const node of path) {
-        if (!(node instanceof Element)) continue
-        if (node.matches('a, button, input, textarea, select, summary, label')) return true
-      }
-      return false
-    }
-
-    const onStart = (event: TouchEvent) => {
-      if (!isMobileViewport() || pullBusyRef.current || event.touches.length !== 1) return
-      const target = event.target instanceof Element ? event.target : null
-      if (!target) return
-      const list = target.closest<HTMLElement>('.mail-list-pane')
-      const reading = target.closest<HTMLElement>('.reading-pane')
-      if (list) {
-        if (target.closest('.row-check, .row-star, .list-toolbar, .list-search, .list-selection-bar, .mail-list-more')) return
-        if (list.scrollTop > 0) return
-        if (isInteractive(event) && !target.closest('.row-main')) return
-        kind = 'refresh'
-        pane = list
-      } else if (reading) {
-        const atTop = reading.scrollTop <= 0
-        const atBottom = reading.scrollTop + reading.clientHeight >= reading.scrollHeight - 2
-        if (!atTop && !atBottom) return
-        if (target.closest('.reading-toolbar, .reading-quote-toggle, .reading-note, .reading-back, .reading-recipients')) return
-        // Шапка, вложения и тело письма: тянем за любое место, кроме кнопок
-        // тулбара. Ссылки и кнопки в теле не блокируют жест, иначе в рассылке
-        // не за что потянуть.
-        kind = atTop && atBottom ? null : atBottom ? 'next' : 'refresh'
-        pane = reading
-      } else {
-        return
-      }
-      active = true
-      startX = event.touches[0].clientX
-      startY = event.touches[0].clientY
-      pull = 0
-      phase = { kind: null, visible: false, ready: false, hasNext: false }
-      setPullHint(null)
-    }
-
-    const onMove = (event: TouchEvent) => {
-      if (!active || !pane || event.touches.length !== 1) return
-      const dx = event.touches[0].clientX - startX
-      const dy = event.touches[0].clientY - startY
-      if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 12) {
-        cancelGesture()
-        return
-      }
-      if (!kind) {
-        if (Math.abs(dy) < 6) return
-        kind = dy < 0 ? 'next' : 'refresh'
-      }
-      if (kind === 'refresh' && dy <= 0) {
-        cancelGesture()
-        return
-      }
-      if (kind === 'next' && dy >= 0) {
-        cancelGesture()
-        return
-      }
-      pull = Math.abs(dy)
-      if (pull < 6) return
-      if (event.cancelable) event.preventDefault()
-      const resisted = pull <= TRIGGER ? pull : TRIGGER + (pull - TRIGGER) * 0.35
-      const px = Math.min(resisted, 140)
-      applyPull(pane, kind, px)
-      const ready = pull >= TRIGGER
-      const visible = px > 8
-      const hasNext = kind === 'next' ? Boolean(pullRef.current.nextId) : false
-      if (ready && !phase.ready && typeof navigator.vibrate === 'function') navigator.vibrate(8)
-      setPhase({ kind, visible, ready, hasNext })
-    }
-
-    const onEnd = () => {
-      if (!active) return
-      const activePane = pane
-      const activeKind = kind
-      const dist = pull
-      const armed = dist >= TRIGGER
-      active = false
-      kind = null
-      pane = null
-      pull = 0
-      if (!activePane || !activeKind || !armed) {
-        releasePull(activePane)
-        phase = { kind: null, visible: false, ready: false, hasNext: false }
-        setPullHint(null)
-        return
-      }
-      if (typeof navigator.vibrate === 'function') navigator.vibrate(12)
-      if (activeKind === 'refresh') {
-        if (pullBusyRef.current) {
-          releasePull(activePane)
-          setPullHint(null)
-          return
-        }
-        activePane.classList.add('is-pulling')
-        activePane.style.setProperty('--pull-offset', `${HOLD}px`)
-        positionHint(activePane, 'refresh', HOLD)
-        phase = { kind: 'refresh', visible: true, ready: true, hasNext: false }
-        setPullHint({ kind: 'refresh', visible: true, ready: true, busy: true, hasNext: false })
-        pullRef.current.refresh(activePane)
-        return
-      }
-      const nextId = pullRef.current.nextId
-      if (nextId) {
-        pullRef.current.openNext(nextId, activePane)
-      } else {
-        releasePull(activePane)
-        phase = { kind: null, visible: false, ready: false, hasNext: false }
-        setPullHint(null)
-      }
-    }
-
-    const onCancel = () => {
-      if (!active) return
-      cancelGesture()
-    }
-
-    document.addEventListener('touchstart', onStart, { passive: true })
-    document.addEventListener('touchmove', onMove, { passive: false })
-    document.addEventListener('touchend', onEnd, { passive: true })
-    document.addEventListener('touchcancel', onCancel, { passive: true })
-    return () => {
-      document.removeEventListener('touchstart', onStart)
-      document.removeEventListener('touchmove', onMove)
-      document.removeEventListener('touchend', onEnd)
-      document.removeEventListener('touchcancel', onCancel)
-    }
-  }, [])
-
-  let pullHintText = ''
-  if (pullHint?.visible) {
-    if (pullHint.busy) {
-      pullHintText = t('pull.refreshing')
-    } else if (pullHint.kind === 'refresh') {
-      pullHintText = t(pullHint.ready ? 'pull.release_refresh' : 'pull.refresh')
-    } else if (pullHint.ready) {
-      pullHintText = pullHint.hasNext ? t('pull.release_next') : t('pull.last')
-    } else {
-      pullHintText = t('pull.next')
-    }
-  }
 
   return (
     <AppShell
@@ -2127,7 +1378,7 @@ export function MailPage() {
         <ExternalLinkDialog
           url={externalLink.url}
           host={externalLink.host}
-          onCancel={() => setExternalLink(null)}
+          onCancel={closeExternalLink}
         />
       ) : null}
       {pendingSend ? (

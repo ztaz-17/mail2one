@@ -322,6 +322,7 @@ export function useMailList({
     setSelectedIds,
     hasMore,
     loadingList,
+    loadingListRef,
     loadingMore,
     autoLoadFailed,
     listEndEl,

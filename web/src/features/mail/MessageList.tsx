@@ -34,9 +34,7 @@ interface MessageListProps {
   onQueryChange: (query: string) => void
   onRefresh: () => void
   folderBulk: boolean
-  canEmptyFolder: boolean
   onMarkAllRead: () => void
-  onEmptyFolder: () => void
   onSelect: (id: number) => void
   onToggleStar: (message: MessageSummary) => void
   onToggleSeen: (message: MessageSummary) => void
@@ -76,9 +74,7 @@ export function MessageList({
   onQueryChange,
   onRefresh,
   folderBulk,
-  canEmptyFolder,
   onMarkAllRead,
-  onEmptyFolder,
   onSelect,
   onToggleStar,
   onToggleSeen,
@@ -110,11 +106,9 @@ export function MessageList({
     }
   }, [hasSelection])
   const selectedText = t('bulk.selected', { count: selectedCount })
-  // В Корзине та же кнопка удаляет навсегда; смешанный выбор уточняет
-  // подтверждение и обрабатывается по роли каждого письма.
-  const selectedAllInTrash = selectedCount > 0 && selectedMessages.length > 0 &&
-    selectedMessages.every((item) => item.folder_role === 'trash')
-  const deleteTitle = selectedAllInTrash ? t('actions.delete_forever') : t('actions.delete')
+  // Одна кнопка удаления: правило «в Корзину или навсегда» решает бэкенд по
+  // роли папки каждого письма.
+  const deleteTitle = t('actions.delete')
   // Состояния выбора: «Выбрать все» → «Выбрано: N». Клик при пустом или
   // частичном выборе выбирает все загруженные письма; когда выбраны все
   // (галочка стоит), клик снимает выбор. Частичный выбор показываем
@@ -405,7 +399,6 @@ export function MessageList({
       moveOpen,
       moveGroups,
       folderBulk,
-      canEmptyFolder,
       busy,
       syncVisible: Boolean(sync.last_at) || Boolean(sync.last_error) || busy || sync.running,
       syncClass: sync.last_error ? 'is-error' : busy || sync.running ? 'is-busy' : '',
@@ -451,10 +444,9 @@ export function MessageList({
           markUnread: () => onBulkAction('mark_unread'),
           star: () => onBulkAction('star'),
           unstar: () => onBulkAction('unstar'),
-          trash: () => onBulkAction('trash'),
+          trash: () => onBulkAction('delete'),
           bulkMove: (_event, arg) => onBulkAction('move', Number(arg)),
           markAllRead: () => onMarkAllRead(),
-          emptyFolder: () => onEmptyFolder(),
           refresh: () => onRefresh()
         }}
         slots={{ rows: <>{rows}</>, empty, more }}
@@ -586,7 +578,7 @@ export function MessageList({
                 title={deleteTitle}
                 aria-label={deleteTitle}
                 disabled={!hasSelection}
-                onClick={() => onBulkAction('trash')}
+                onClick={() => onBulkAction('delete')}
               >
                 <Icon name="trash" size={16} />
               </button>

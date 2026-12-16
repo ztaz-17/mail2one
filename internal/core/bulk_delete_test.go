@@ -36,7 +36,10 @@ func (d fakeDeleteDialer) Open(_ context.Context, _ contracts.AccountConfig) (Ma
 	return d.session, nil
 }
 
-func TestBulkDeleteRespectsTrashRole(t *testing.T) {
+// TestUnifiedDelete проверяет единственное правило удаления: вне Корзины
+// письмо уходит в Корзину, в Корзине стирается навсегда. Интерфейс больше не
+// выбирает между разными действиями и не спрашивает подтверждение.
+func TestUnifiedDelete(t *testing.T) {
 	ctx := context.Background()
 	svc, accountID, inboxID := newLocalLabelService(t)
 	trashID, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: accountID, Name: "Trash", Role: "trash", UIDValidity: 1})
@@ -56,22 +59,14 @@ func TestBulkDeleteRespectsTrashRole(t *testing.T) {
 	}
 	inboxMessage := addMessage(inboxID, 1, "Входящее")
 	trashMessage := addMessage(trashID, 2, "В корзине")
-	trashMessage2 := addMessage(trashID, 3, "В корзине 2")
-
-	// Сводка списка знает роль папки: по ней интерфейс выбирает
-	// «в корзину» или «навсегда».
-	list, err := svc.st.ListMessages(ctx, trashID, 0, 0, 10)
-	if err != nil || len(list) != 2 || list[0].FolderRole != "trash" {
-		t.Fatalf("роль папки в списке: %+v, %v", list, err)
-	}
 
 	session := &fakeDeleteSession{}
 	svc.dialer = fakeDeleteDialer{session: session}
 
-	// Письмо из Корзины удаляется навсегда.
-	changed, err := svc.bulkActionOne(ctx, trashMessage, "delete_forever", 0)
+	// Массовое действие «delete» для письма из Корзины стирает навсегда.
+	changed, err := svc.bulkActionOne(ctx, trashMessage, "delete", 0)
 	if err != nil || !changed {
-		t.Fatalf("delete_forever в Корзине: changed=%v err=%v", changed, err)
+		t.Fatalf("delete в Корзине: changed=%v err=%v", changed, err)
 	}
 	if session.deleteCalls != 1 || session.moveCalls != 0 {
 		t.Fatalf("сервер: delete=%d move=%d", session.deleteCalls, session.moveCalls)
@@ -80,24 +75,37 @@ func TestBulkDeleteRespectsTrashRole(t *testing.T) {
 		t.Fatalf("письмо из Корзины осталось в базе: %v", err)
 	}
 
-	// Обычное письмо уходит в Корзину, а не удаляется.
-	changed, err = svc.bulkActionOne(ctx, inboxMessage, "trash", 0)
+	// То же действие для обычного письма перемещает в Корзину.
+	changed, err = svc.bulkActionOne(ctx, inboxMessage, "delete", 0)
 	if err != nil || !changed {
-		t.Fatalf("trash вне Корзины: changed=%v err=%v", changed, err)
+		t.Fatalf("delete вне Корзины: changed=%v err=%v", changed, err)
 	}
 	if session.moveCalls != 1 || session.deleteCalls != 1 {
 		t.Fatalf("сервер: delete=%d move=%d", session.deleteCalls, session.moveCalls)
 	}
 
-	// Старый сценарий «trash» для письма из Корзины — ошибка, поэтому
-	// интерфейс обязан выбирать delete_forever по роли папки.
-	if _, err := svc.bulkActionOne(ctx, trashMessage2, "trash", 0); !errors.Is(err, ErrAlreadyTrash) {
-		t.Fatalf("trash для письма из Корзины: %v", err)
+	// Одиночное удаление работает по тому же правилу.
+	trashMessage2 := addMessage(trashID, 3, "В корзине 2")
+	if err := svc.deleteMessage(ctx, trashMessage2, false); err != nil {
+		t.Fatalf("одиночное удаление из Корзины: %v", err)
 	}
-	// И наоборот: delete_forever вне Корзины не должен ничего удалять.
-	// (Письмо уже перенесено, проверяем на новом входящем.)
-	other := addMessage(inboxID, 4, "Ещё входящее")
-	if _, err := svc.bulkActionOne(ctx, other, "delete_forever", 0); !errors.Is(err, ErrNotInTrash) {
-		t.Fatalf("delete_forever вне Корзины: %v", err)
+	if session.deleteCalls != 2 || session.moveCalls != 1 {
+		t.Fatalf("сервер после удаления из Корзины: delete=%d move=%d", session.deleteCalls, session.moveCalls)
+	}
+	inboxMessage2 := addMessage(inboxID, 4, "Ещё входящее")
+	if err := svc.deleteMessage(ctx, inboxMessage2, false); err != nil {
+		t.Fatalf("одиночное удаление из Входящих: %v", err)
+	}
+	if session.moveCalls != 2 || session.deleteCalls != 2 {
+		t.Fatalf("сервер после удаления из Входящих: delete=%d move=%d", session.deleteCalls, session.moveCalls)
+	}
+
+	// Разных действий «trash»/«delete_forever» больше нет.
+	other := addMessage(inboxID, 5, "Старое действие")
+	if _, err := svc.bulkActionOne(ctx, other, "trash", 0); !errors.Is(err, ErrInvalidBulkAction) {
+		t.Fatalf("старое действие trash должно быть неизвестно: %v", err)
+	}
+	if _, err := svc.bulkActionOne(ctx, other, "delete_forever", 0); !errors.Is(err, ErrInvalidBulkAction) {
+		t.Fatalf("старое действие delete_forever должно быть неизвестно: %v", err)
 	}
 }

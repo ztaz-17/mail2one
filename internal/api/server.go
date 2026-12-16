@@ -121,8 +121,6 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "auth.has_password", "пароль уже задан")
 	case errors.Is(err, core.ErrNotFound):
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
-	case errors.Is(err, core.ErrFolderBulkRestricted):
-		writeError(w, http.StatusBadRequest, "bulk.restricted", err.Error())
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
 	case errors.Is(err, themes.ErrNotFound):
@@ -186,10 +184,6 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 			"на сервере есть помеченные на удаление письма, операцию отменили")
 	case errors.Is(err, core.ErrSameFolder):
 		writeError(w, http.StatusBadRequest, "move.same_folder", "письмо уже в этой папке")
-	case errors.Is(err, core.ErrNotInTrash):
-		writeError(w, http.StatusBadRequest, "delete.not_in_trash", err.Error())
-	case errors.Is(err, core.ErrAlreadyTrash):
-		writeError(w, http.StatusBadRequest, "delete.already_trash", err.Error())
 	case errors.Is(err, core.ErrLabelExists):
 		writeError(w, http.StatusConflict, "label.exists", "метка уже есть")
 	default:

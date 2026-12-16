@@ -801,17 +801,15 @@ export function MailPage() {
     })
   }
 
-  const deleteMessage = (permanent: boolean) => {
+  const deleteMessage = () => {
     if (!full) return
-    // Одно письмо в Корзину — без вопроса; навсегда — всегда спрашиваем.
-    if (permanent && !window.confirm(t('confirm.delete_forever'))) return
     const current = full
     const next = readReadingAction() === 'list' ? null : pickNextAfter(current.id)
     runMailAction({
-      action: { action: permanent ? 'delete_forever' : 'trash', ids: [current.id] },
+      action: { action: 'delete', ids: [current.id] },
       fallback: [current],
       execute: async () => {
-        await api.deleteMessage(current.id, permanent)
+        await api.deleteMessage(current.id)
         return 0
       },
       onLocal: () => {
@@ -822,7 +820,7 @@ export function MailPage() {
         selectMessage(current.id, { replace: true })
       },
       resyncMessageID: current.id,
-      successToast: permanent ? t('actions.deleted_forever') : t('actions.deleted')
+      successToast: t('actions.deleted')
     })
   }
 
@@ -853,38 +851,6 @@ export function MailPage() {
         return 0
       },
       onSuccess: () => showToast(t('bulk.all_read', { count: updated })),
-      resyncMessageID: null,
-      reconcileList: true
-    })
-  }
-
-  const emptyFolder = () => {
-    if (!selection || selection.kind !== 'folder') return
-    if (!window.confirm(t('confirm.empty_folder'))) return
-    const folderID = selection.id
-    let updated = 0
-    runOptimisticAction({
-      local: () => {
-        const rows = cacheRef.current.messages.filter((message) => message.folder_id === folderID)
-        const ids = rows.map((message) => message.id)
-        let removed = ids
-        if (ids.length > 0) {
-          const result = applyLocalAction({ action: 'delete_forever', ids })
-          removed = [...new Set([...ids, ...result.removedFromBase, ...result.removedFromSearch])]
-        }
-        // Папка очищается целиком, включая ещё не загруженные страницы.
-        const cache = cacheRef.current
-        updateCache({
-          folders: cache.folders.map((item) => (item.id === folderID ? { ...item, total: 0, unread: 0 } : item))
-        })
-        return { removedIds: removed }
-      },
-      execute: async () => {
-        const result = await api.bulkFolder(folderID, 'empty')
-        updated = result.updated
-        return 0
-      },
-      onSuccess: () => showToast(t('bulk.emptied', { count: updated })),
       resyncMessageID: null,
       reconcileList: true
     })
@@ -998,49 +964,21 @@ export function MailPage() {
         (cache.full && cache.full.id === id ? cache.full : undefined)
       )
       .filter((message): message is MessageSummary => Boolean(message))
-    // Единая кнопка удаления: письма из Корзины удаляем навсегда, остальные
-    // перемещаем в Корзину. Роль папки приходит в сводке письма.
-    const trashIds = action === 'trash'
-      ? selectedList.filter((message) => message.folder_role === 'trash').map((message) => message.id)
-      : []
-    const trashSet = new Set(trashIds)
-    const otherIds = ids.filter((id) => !trashSet.has(id))
-    if (action === 'trash') {
-      if (trashIds.length > 0 && otherIds.length > 0) {
-        if (!window.confirm(t('confirm.delete_mixed', { trash: trashIds.length, other: otherIds.length }))) return
-      } else if (trashIds.length > 0) {
-        const text = trashIds.length > 1
-          ? t('confirm.delete_forever_many', { count: trashIds.length })
-          : t('confirm.delete_forever')
-        if (!window.confirm(text)) return
-      } else if (ids.length > 1) {
-        // Одно письмо в Корзину отправляем без вопроса; несколько — спрашиваем.
-        if (!window.confirm(t('confirm.delete_many', { count: ids.length }))) return
-      }
-    }
-    const removing = action === 'trash' || action === 'move' || action === 'spam' || action === 'not_spam'
+    const removing = action === 'delete' || action === 'move' || action === 'spam' || action === 'not_spam'
     const fullBefore = cache.full
     let closedFullID: number | null = null
-    const groups: { action: string; ids: number[] }[] = action === 'trash'
-      ? [
-          ...(trashIds.length > 0 ? [{ action: 'delete_forever', ids: trashIds }] : []),
-          ...(otherIds.length > 0 ? [{ action: 'trash', ids: otherIds }] : [])
-        ]
-      : [{ action, ids }]
     runMailAction({
       action: { action: action as MailAction['action'], ids, folderId },
       fallback: selectedList,
       execute: async () => {
         let failed = 0
-        for (const group of groups) {
-          for (let offset = 0; offset < group.ids.length; offset += 200) {
-            const chunk = group.ids.slice(offset, offset + 200)
-            try {
-              const result = await api.bulkAction(chunk, group.action, folderId)
-              failed += result.failed
-            } catch {
-              failed += chunk.length
-            }
+        for (let offset = 0; offset < ids.length; offset += 200) {
+          const chunk = ids.slice(offset, offset + 200)
+          try {
+            const result = await api.bulkAction(chunk, action, folderId)
+            failed += result.failed
+          } catch {
+            failed += chunk.length
           }
         }
         return failed
@@ -1064,16 +1002,13 @@ export function MailPage() {
   }
 
   const quickDelete = (message: MessageSummary) => {
-    // В Корзине то же действие означает «удалить навсегда».
-    const permanent = message.folder_role === 'trash'
-    if (permanent && !window.confirm(t('confirm.delete_forever'))) return
     const wasSelected = selectedId === message.id
     const next = wasSelected && readReadingAction() === 'list' ? null : pickNextAfter(message.id)
     runMailAction({
-      action: { action: permanent ? 'delete_forever' : 'trash', ids: [message.id] },
+      action: { action: 'delete', ids: [message.id] },
       fallback: [message],
       execute: async () => {
-        await api.deleteMessage(message.id, permanent)
+        await api.deleteMessage(message.id)
         return 0
       },
       onLocal: () => {
@@ -1086,7 +1021,7 @@ export function MailPage() {
         if (wasSelected) selectMessage(message.id, { replace: true })
       },
       resyncMessageID: wasSelected ? message.id : null,
-      successToast: permanent ? t('actions.deleted_forever') : t('actions.deleted')
+      successToast: t('actions.deleted')
     })
   }
 
@@ -1597,7 +1532,7 @@ export function MailPage() {
         const current = cacheRef.current.full
         if (!current) return
         event.preventDefault()
-        deleteMessage(current.folder_role === 'trash')
+        deleteMessage()
       } else if (level === 'list') {
         const message = focusedListMessage()
         if (!message) return
@@ -1861,7 +1796,6 @@ export function MailPage() {
   }
 
   const removeDraft = async (draft: Draft) => {
-    if (!window.confirm(t('draft.delete_confirm'))) return
     try {
       await api.deleteDraft(draft.message_id)
       selectMessage(null, { replace: true })
@@ -2318,9 +2252,7 @@ export function MailPage() {
           onQueryChange={(value) => go({ query: value }, { replace: true })}
           onRefresh={() => void startSync()}
           folderBulk={selection?.kind === 'folder'}
-          canEmptyFolder={selection?.kind === 'folder' && ['trash', 'junk'].includes(folders.find((item) => item.id === selection.id)?.role ?? '')}
           onMarkAllRead={() => void markAllRead()}
-          onEmptyFolder={() => void emptyFolder()}
           onSelect={(id) => openMessage(id)}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
@@ -2365,7 +2297,7 @@ export function MailPage() {
             onSetLabels={(add, remove) => void applyLabels(add, remove)}
             onMove={(folderId) => void moveMessage(folderId)}
             onSpam={(message) => spamMessage(message)}
-            onDelete={(permanent) => void deleteMessage(permanent)}
+            onDelete={() => void deleteMessage()}
             onReply={(message) => openReply(message, 'reply')}
             onReplyAll={(message) => openReply(message, 'replyAll')}
             onForward={(message) => openReply(message, 'forward')}

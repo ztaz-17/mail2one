@@ -28,16 +28,16 @@ func (s *Server) handleMoveMessage(w http.ResponseWriter, r *http.Request) error
 	return nil
 }
 
-// handleDeleteMessage отправляет письмо в Корзину или удаляет навсегда.
+// handleDeleteMessage удаляет письмо по единому правилу: из обычной папки
+// перемещает в Корзину, из Корзины стирает навсегда.
 func (s *Server) handleDeleteMessage(w http.ResponseWriter, r *http.Request) error {
 	id, err := parseInt64(r.PathValue("id"))
 	if err != nil {
 		return badRequest("неверный id письма")
 	}
-	permanent := r.URL.Query().Get("permanent") == "1" || r.URL.Query().Get("permanent") == "true"
-	if err := s.core.DeleteMessage(r.Context(), id, permanent); err != nil {
+	if err := s.core.DeleteMessage(r.Context(), id); err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "permanent": permanent})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }

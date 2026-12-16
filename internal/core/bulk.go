@@ -60,10 +60,8 @@ func (s *Service) bulkActionOne(ctx context.Context, id int64, action string, fo
 		return false, s.SetMessageFlagged(ctx, id, true)
 	case "unstar":
 		return false, s.SetMessageFlagged(ctx, id, false)
-	case "trash":
-		return true, s.deleteMessage(ctx, id, false, false)
-	case "delete_forever":
-		return true, s.deleteMessage(ctx, id, true, false)
+	case "delete":
+		return true, s.deleteMessage(ctx, id, false)
 	case "move":
 		if folderID <= 0 {
 			return false, fmt.Errorf("%w: не выбрана папка", ErrInvalidBulkAction)

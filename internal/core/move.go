@@ -11,10 +11,8 @@ import (
 
 // Ошибки операций с папками.
 var (
-	ErrConflict     = errors.New("core: конфликт на сервере")
-	ErrSameFolder   = errors.New("core: письмо уже в этой папке")
-	ErrNotInTrash   = errors.New("core: сначала переместите письмо в Корзину")
-	ErrAlreadyTrash = errors.New("core: письмо уже в Корзине")
+	ErrConflict   = errors.New("core: конфликт на сервере")
+	ErrSameFolder = errors.New("core: письмо уже в этой папке")
 )
 
 // MoveMessage переносит письмо в другую папку того же ящика.
@@ -142,13 +140,13 @@ func (s *Service) moveMessageAcrossAccounts(ctx context.Context, message store.M
 	return s.st.DeleteMessage(ctx, message.ID)
 }
 
-// DeleteMessage удаляет письмо. permanent=false отправляет в Корзину,
-// permanent=true стирает из Корзины безвозвратно.
-func (s *Service) DeleteMessage(ctx context.Context, messageID int64, permanent bool) error {
-	return s.deleteMessage(ctx, messageID, permanent, true)
+// DeleteMessage удаляет письмо по единому правилу: если оно уже в Корзине,
+// стирает навсегда, иначе перемещает в Корзину.
+func (s *Service) DeleteMessage(ctx context.Context, messageID int64) error {
+	return s.deleteMessage(ctx, messageID, true)
 }
 
-func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent bool, triggerSync bool) error {
+func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSync bool) error {
 	message, err := s.st.GetMessage(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -166,15 +164,8 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent 
 	}
 	defer session.Close()
 
-	if !permanent {
-		if source.Role == "trash" {
-			return ErrAlreadyTrash
-		}
-		trash, err := s.trashFolder(ctx, message.AccountID)
-		if err != nil {
-			return err
-		}
-		if err := session.MoveMessage(ctx, source.Name, trash.Name, message.UID, message.MessageID); err != nil {
+	if source.Role == "trash" {
+		if err := session.DeleteMessage(ctx, source.Name, message.UID); err != nil {
 			if errors.Is(err, contracts.ErrConflict) {
 				return ErrConflict
 			}
@@ -184,17 +175,18 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent 
 			return err
 		}
 		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
+		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
 		if triggerSync {
 			s.TriggerSync()
 		}
 		return nil
 	}
 
-	if source.Role != "trash" {
-		return ErrNotInTrash
+	trash, err := s.trashFolder(ctx, message.AccountID)
+	if err != nil {
+		return err
 	}
-	if err := session.DeleteMessage(ctx, source.Name, message.UID); err != nil {
+	if err := session.MoveMessage(ctx, source.Name, trash.Name, message.UID, message.MessageID); err != nil {
 		if errors.Is(err, contracts.ErrConflict) {
 			return ErrConflict
 		}
@@ -204,7 +196,7 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, permanent 
 		return err
 	}
 	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
+	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
 	if triggerSync {
 		s.TriggerSync()
 	}

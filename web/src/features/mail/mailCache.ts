@@ -7,8 +7,7 @@ import { virtualRuleGroups } from '../../lib/virtual'
 // счётчики с сервера.
 
 export type MailActionName =
-  | 'trash'
-  | 'delete_forever'
+  | 'delete'
   | 'move'
   | 'spam'
   | 'not_spam'
@@ -97,15 +96,13 @@ function targetFolder(folders: Folder[], accountID: number, role: string): Folde
 
 function afterOf(before: Snapshot, action: MailAction, folders: Folder[]): AfterSnapshot | null {
   switch (action.action) {
-    case 'trash': {
-      // Письмо уже в Корзине — значит, действие означает «навсегда».
+    case 'delete': {
+      // Единое удаление: в Корзине — навсегда, иначе — перемещение в Корзину.
       if (before.role === 'trash') return null
       const target = targetFolder(folders, before.accountID, 'trash')
       if (!target) return null
       return { ...before, folderID: target.id, folderName: target.name, role: 'trash' }
     }
-    case 'delete_forever':
-      return null
     case 'move': {
       const target = folders.find((folder) => folder.id === action.folderId)
       if (!target) return null
@@ -175,7 +172,7 @@ function inBaseView(after: AfterSnapshot, view: MailView | null): boolean {
 }
 
 const SEARCH_REMOVING: ReadonlySet<MailActionName> = new Set([
-  'trash', 'delete_forever', 'move', 'spam', 'not_spam', 'snooze'
+  'delete', 'move', 'spam', 'not_spam', 'snooze'
 ])
 
 function labelListFor(ids: number[], cache: MailCacheSlice, previous: Label[]): Label[] {

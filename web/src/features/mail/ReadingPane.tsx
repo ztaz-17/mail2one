@@ -77,7 +77,7 @@ interface ReadingPaneProps {
   onSetLabels: (add: number[], remove: number[]) => void
   onMove: (folderId: number) => void
   onSpam: (message: MessageFull) => void
-  onDelete: (permanent: boolean) => void
+  onDelete: () => void
   onReply: (message: MessageFull) => void
   onReplyAll: (message: MessageFull) => void
   onForward: (message: MessageFull) => void
@@ -135,7 +135,7 @@ export function ReadingPane({
   const [oneClickDone, setOneClickDone] = useState(false)
   const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
-  const deleteLabel = t(message?.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete')
+  const deleteLabel = t('actions.delete')
   const spamLabel = t(message?.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam')
 
   // Выпадающие списки в письме (метки, папка, отложить) закрываются по клику
@@ -372,7 +372,7 @@ export function ReadingPane({
       // открытый — пометить прочитанным.
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
-      deleteLabel: t(message.folder_role === 'trash' ? 'actions.delete_forever' : 'actions.delete'),
+      deleteLabel: t('actions.delete'),
       spamLabel: t(message.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam'),
       labels: message.labels.map((label) => {
         const color = labelColorProps(label.color)
@@ -459,7 +459,7 @@ export function ReadingPane({
           toggleStar: () => onToggleFlagged(!message.flagged),
           toggleSeen: () => onToggleSeen(!message.seen),
           spam: () => onSpam(message),
-          delete: () => onDelete(message.folder_role === 'trash'),
+          delete: () => onDelete(),
           setMode: (_event, arg) => setMode(arg as Mode),
           removeLabel: (_event, arg) => onSetLabels([], [Number(arg)])
         }}
@@ -555,7 +555,7 @@ export function ReadingPane({
             className="ghost-button reading-delete"
             title={deleteLabel}
             aria-label={deleteLabel}
-            onClick={() => onDelete(message.folder_role === 'trash')}
+            onClick={onDelete}
           >
             {deleteLabel}
           </button>

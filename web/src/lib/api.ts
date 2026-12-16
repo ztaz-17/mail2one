@@ -537,9 +537,9 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ folder_id: folderId })
     }),
-  deleteMessage: (id: number, permanent: boolean) =>
-    request<{ ok: boolean }>(`/messages/${id}?permanent=${permanent ? '1' : '0'}`, { method: 'DELETE' }),
-  bulkFolder: (folderId: number, action: 'mark_read' | 'empty') =>
+  deleteMessage: (id: number) =>
+    request<{ ok: boolean }>(`/messages/${id}`, { method: 'DELETE' }),
+  bulkFolder: (folderId: number, action: 'mark_read') =>
     request<{ updated: number; failed: number; errors: string[] }>(`/folders/${folderId}/bulk`, {
       method: 'POST',
       body: JSON.stringify({ action })

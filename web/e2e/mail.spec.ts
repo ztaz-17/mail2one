@@ -1,0 +1,446 @@
+import { test, expect, type Page, type Route } from '@playwright/test'
+import fs from 'node:fs'
+import path from 'node:path'
+
+// Браузерный смоук на фикстурах: настоящий фронтенд, тема default из
+// internal/themes, но API подменён. Проверяет сценарии, которые уже ломались:
+// автоподгрузка и удаление всей страницы, поиск в разделе и выделение при
+// фоновом событии, единое удаление без подтверждений, внешние ссылки,
+// устаревший фоновый ответ и повтор после ошибки.
+
+const repoRoot = path.resolve(process.cwd(), '..')
+const themeDir = path.join(repoRoot, 'internal', 'themes', 'default')
+const manifest = JSON.parse(fs.readFileSync(path.join(themeDir, 'theme.json'), 'utf8')) as {
+  templates?: Record<string, string>
+}
+const templates = Object.fromEntries(
+  Object.entries(manifest.templates ?? {}).map(([key, rel]) => [
+    key,
+    fs.readFileSync(path.join(themeDir, rel), 'utf8')
+  ])
+)
+const THEME_MIME: Record<string, string> = {
+  '.css': 'text/css; charset=utf-8',
+  '.html': 'text/html; charset=utf-8',
+  '.woff2': 'font/woff2'
+}
+
+interface SeedMessage {
+  id: number
+  folder_id?: number
+  subject?: string
+  from_name?: string
+  from_addr?: string
+  html?: string
+  text?: string
+  seen?: boolean
+  flagged?: boolean
+}
+
+interface State {
+  messages: (SeedMessage & { folder_id: number; seen: boolean; flagged: boolean })[]
+  requests: { method: string; path: string; body: string; query: string }[]
+  external: string[]
+  listLoads: number
+  delaySecondFirstPage: boolean
+  failSecondPage: boolean
+  secondLoadStarted: () => void
+  secondLoadPromise: Promise<void>
+}
+
+const FOLDERS = [
+  { id: 1, name: 'INBOX', role: 'inbox' },
+  { id: 2, name: 'Trash', role: 'trash' }
+]
+
+function folderOf(id: number) {
+  return FOLDERS.find((folder) => folder.id === id) ?? FOLDERS[0]
+}
+
+function summary(message: SeedMessage & { folder_id: number; seen: boolean; flagged: boolean }) {
+  const folder = folderOf(message.folder_id)
+  const date = new Date(Date.parse('2026-01-01T12:00:00Z') - message.id * 60_000).toISOString()
+  return {
+    id: message.id,
+    message_id: `msg-${message.id}@test`,
+    account_id: 1,
+    folder_id: message.folder_id,
+    uid: message.id,
+    subject: message.subject ?? `Письмо ${message.id}`,
+    from_name: message.from_name ?? 'Отправитель',
+    from_addr: message.from_addr ?? 'sender@example.org',
+    to: 'me@example.org',
+    date,
+    seen: message.seen,
+    flagged: message.flagged,
+    has_attach: false,
+    snippet: 'Краткий текст письма',
+    folder_name: folder.name,
+    folder_role: folder.role,
+    labels: []
+  }
+}
+
+function full(message: SeedMessage & { folder_id: number; seen: boolean; flagged: boolean }) {
+  return {
+    ...summary(message),
+    text: message.text ?? `Текст письма ${message.id}`,
+    html: message.html ?? `<p>Тело письма ${message.id}</p>`,
+    headers: [{ name: 'From', value: 'sender@example.org' }],
+    attachments: [],
+    images_allowed: true,
+    has_remote_images: false
+  }
+}
+
+function pageOf(list: ReturnType<typeof summary>[], beforeId: number, limit: number) {
+  const sorted = [...list].sort((a, b) => b.id - a.id)
+  const filtered = beforeId > 0 ? sorted.filter((item) => item.id < beforeId) : sorted
+  return filtered.slice(0, limit)
+}
+
+async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean } = {}) {
+  let secondLoadStarted!: () => void
+  const secondLoadPromise = new Promise<void>((resolve) => { secondLoadStarted = resolve })
+  const state: State = {
+    messages: messages.map((message) => ({
+      ...message,
+      folder_id: message.folder_id ?? 1,
+      seen: message.seen ?? true,
+      flagged: message.flagged ?? false
+    })),
+    requests: [],
+    external: [],
+    listLoads: 0,
+    delaySecondFirstPage: options.delaySecondFirstPage ?? false,
+    failSecondPage: options.failSecondPage ?? false,
+    secondLoadStarted,
+    secondLoadPromise
+  }
+
+  await page.addInitScript(() => {
+    class FakeEventSource extends EventTarget {
+      constructor(_url: string) { super(); (window as unknown as { __fakeES: EventTarget }).__fakeES = this }
+      close() {}
+    }
+    ;(window as unknown as { EventSource: typeof EventSource }).EventSource = FakeEventSource as unknown as typeof EventSource
+  })
+
+  await page.route('**/*', async (route: Route) => {
+    const request = route.request()
+    const url = new URL(request.url())
+    const base = 'http://127.0.0.1:5175'
+    if (url.origin !== base) {
+      state.external.push(request.url())
+      await route.abort()
+      return
+    }
+    if (!url.pathname.startsWith('/mail2one/api/v1/')) {
+      await route.continue()
+      return
+    }
+    const p = url.pathname.slice('/mail2one/api/v1'.length)
+    const method = request.method()
+    const body = request.postData() ?? ''
+    if (!(method === 'GET' && p.startsWith('/themes/default/files/'))) {
+      state.requests.push({ method, path: p, body, query: url.search })
+    }
+
+    if (method === 'GET' && p.startsWith('/themes/default/files/')) {
+      const rel = decodeURIComponent(p.slice('/themes/default/files/'.length))
+      const file = path.join(themeDir, rel)
+      if (!file.startsWith(themeDir) || !fs.existsSync(file)) {
+        await route.fulfill({ status: 404, body: 'not found' })
+        return
+      }
+      const ext = path.extname(file)
+      await route.fulfill({ status: 200, contentType: THEME_MIME[ext] ?? 'application/octet-stream', body: fs.readFileSync(file) })
+      return
+    }
+
+    const json = (data: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(data) })
+
+    if (method === 'GET' && p === '/themes') {
+      const css = '/api/v1/themes/default/files/theme.css?v=smoke'
+      await json({
+        themes: [{ ...manifest, css_url: css, active: true, preview_url: '' }],
+        active: 'default',
+        options: { density: 'normal', layout: '12+3' },
+        manifest,
+        css_url: css,
+        templates
+      })
+      return
+    }
+    if (method === 'GET' && p === '/session') {
+      await json({ authenticated: true, has_password: true, locked: false, csrf: 'smoke-csrf', base_path: '/mail2one', sync_every: '5m' })
+      return
+    }
+    if (method === 'GET' && p === '/auth') { await json({ login: 'admin' }); return }
+    if (method === 'GET' && p === '/branding') { await json({ title: 'mail2one', icon: '' }); return }
+    if (method === 'GET' && p === '/preferences') {
+      await json({ preferences: { page_size: 100, reading_action: 'list', send_delay: 0, idle_lock_minutes: 0, sidebar_collapsed: false, send_shortcut: 'ctrl-enter', theme_mode: 'light', locale: 'ru' } })
+      return
+    }
+    if (method === 'PUT' && p === '/preferences') { await json({ preferences: {} }); return }
+    if (method === 'GET' && p === '/accounts') {
+      await json({ accounts: [{ id: 1, email: 'test@example.org', name: 'Test', color: 'blue', enabled: true, imap_host: 'imap.test', imap_port: 993, imap_security: 'ssl', imap_user: 'test@example.org', smtp_host: 'smtp.test', smtp_port: 465, smtp_security: 'ssl', smtp_user: 'test@example.org' }] })
+      return
+    }
+    if (method === 'GET' && p === '/folders') {
+      const folders = FOLDERS.map((folder) => {
+        const rows = state.messages.filter((message) => message.folder_id === folder.id)
+        return {
+          id: folder.id,
+          account_id: 1,
+          account_email: 'test@example.org',
+          name: folder.name,
+          role: folder.role,
+          total: rows.length,
+          unread: rows.filter((message) => !message.seen).length
+        }
+      })
+      await json({ folders })
+      return
+    }
+    if (method === 'GET' && p === '/labels') { await json({ labels: [] }); return }
+    if (method === 'GET' && p === '/virtual') {
+      const inbox = state.messages.filter((message) => message.folder_id === 1)
+      await json({ virtual: [{ id: 'custom:7', name: 'Все входящие', rules: { roles: ['inbox'] }, count: inbox.length, unread: inbox.filter((m) => !m.seen).length }] })
+      return
+    }
+    if (method === 'GET' && p === '/drafts') { await json({ drafts: [] }); return }
+    if (method === 'GET' && p === '/sync/status') { await json({ running: false, last_at: '', last_error: '', progress: '' }); return }
+    if (method === 'GET' && p === '/reminders') { await json({ reminders: [] }); return }
+    if (method === 'GET' && p === '/messages') {
+      const folderId = Number(url.searchParams.get('folder_id') ?? 0)
+      const beforeId = Number(url.searchParams.get('before_id') ?? 0)
+      const limit = Number(url.searchParams.get('limit') ?? 100)
+      if (folderId === 1 && beforeId === 0) {
+        state.listLoads += 1
+        if (state.delaySecondFirstPage && state.listLoads === 2) {
+          const snapshot = pageOf(state.messages.filter((m) => m.folder_id === folderId).map(summary), beforeId, limit)
+          state.secondLoadStarted()
+          await new Promise((resolve) => setTimeout(resolve, 1500))
+          await json({ messages: snapshot })
+          return
+        }
+      }
+      if (beforeId > 0 && state.failSecondPage) {
+        state.failSecondPage = false
+        await json({ error: 'test' }, 500)
+        return
+      }
+      const rows = pageOf(state.messages.filter((message) => message.folder_id === folderId).map(summary), beforeId, limit)
+      await json({ messages: rows })
+      return
+    }
+    const virtualMatch = p.match(/^\/virtual\/(.+)\/messages$/)
+    if (method === 'GET' && virtualMatch) {
+      const beforeId = Number(url.searchParams.get('before_id') ?? 0)
+      const limit = Number(url.searchParams.get('limit') ?? 100)
+      const inbox = state.messages.filter((message) => message.folder_id === 1).map(summary)
+      await json({ messages: pageOf(inbox, beforeId, limit) })
+      return
+    }
+    if (method === 'GET' && p === '/search') {
+      const q = (url.searchParams.get('q') ?? '').toLowerCase()
+      const virtualId = url.searchParams.get('virtual_id') ?? ''
+      const terms = q.split(/\s+/).filter((term) => term && !term.includes(':'))
+      let pool = state.messages
+      if (/in:trash/.test(q)) pool = pool.filter((message) => message.folder_id === 2)
+      else if (virtualId === 'custom:7') pool = pool.filter((message) => message.folder_id === 1)
+      const matches = pool
+        .filter((message) => terms.every((term) => `${message.subject ?? ''} ${message.text ?? ''}`.toLowerCase().includes(term)))
+        .map(summary)
+        .sort((a, b) => b.id - a.id)
+      await json({ messages: matches.slice(0, 200) })
+      return
+    }
+    const messageMatch = p.match(/^\/messages\/(\d+)$/)
+    if (method === 'GET' && messageMatch) {
+      const found = state.messages.find((message) => message.id === Number(messageMatch[1]))
+      if (!found) { await json({ error: 'common.not_found' }, 404); return }
+      await json(full(found))
+      return
+    }
+    if (method === 'DELETE' && messageMatch) {
+      const id = Number(messageMatch[1])
+      state.messages = state.messages.filter((message) => message.id !== id)
+      await json({ ok: true })
+      return
+    }
+    const flagsMatch = p.match(/^\/messages\/(\d+)\/flags$/)
+    if (method === 'POST' && flagsMatch) {
+      const found = state.messages.find((message) => message.id === Number(flagsMatch[1]))
+      const parsed = JSON.parse(body || '{}') as { seen?: boolean; flagged?: boolean }
+      if (found) {
+        if (typeof parsed.seen === 'boolean') found.seen = parsed.seen
+        if (typeof parsed.flagged === 'boolean') found.flagged = parsed.flagged
+      }
+      await json({ ok: true })
+      return
+    }
+    if (method === 'POST' && p === '/messages/bulk') {
+      const parsed = JSON.parse(body || '{}') as { ids?: number[]; action?: string }
+      if (parsed.action === 'delete') {
+        const ids = new Set(parsed.ids ?? [])
+        state.messages = state.messages.filter((message) => !ids.has(message.id))
+      }
+      await json({ updated: (parsed.ids ?? []).length, failed: 0, errors: null })
+      return
+    }
+    if (method === 'GET') { await json({ messages: [], folders: [], labels: [], virtual: [], accounts: [], drafts: [], reminders: [] }); return }
+    await json({ ok: true })
+  })
+
+  await page.goto(`/mail2one/${options.route ?? '?folder=1'}`)
+  await expect(page.locator('.app-shell')).toBeVisible()
+  return state
+}
+
+test('автоподгрузка по сенсору и удаление всех загруженных строк', async ({ page }) => {
+  const state = await openApp(page, Array.from({ length: 120 }, (_, index) => ({ id: index + 1, subject: `Письмо ${index + 1}` })))
+  await expect(page.locator('.mail-row')).toHaveCount(100)
+  await page.evaluate(() => { const list = document.querySelector<HTMLElement>('.mail-list'); if (list) list.scrollTop = list.scrollHeight })
+  await expect(page.locator('.mail-row')).toHaveCount(120)
+  expect(state.requests.some((r) => r.path === '/messages' && r.query.includes('before_id=') && !r.query.includes('before_id=0'))).toBe(true)
+
+  // Свежий экран: удаляем все 100 загруженных, сенсор должен сам догрузить 20.
+  await page.goto('/mail2one/?folder=1')
+  await expect(page.locator('.mail-row')).toHaveCount(100)
+  await page.locator('.mail-list-pane .list-select, .mail-list-pane .list-toolbar > .row-check').first().click()
+  await expect(page.locator('.mail-row.is-checked')).toHaveCount(100)
+  const bulkDelete = page.locator('.mail-list-pane .list-toolbar-actions button[title="Удалить"]').first()
+  await bulkDelete.click()
+  await expect(page.locator('.mail-row')).toHaveCount(20)
+  await expect(page.locator('.mail-empty-title')).toBeHidden()
+  expect(state.requests.some((r) => r.method === 'POST' && r.path === '/messages/bulk' && r.body.includes('"action":"delete"'))).toBe(true)
+})
+
+test('поиск в разделе и выделение переживают фоновое событие', async ({ page }) => {
+  const inbox = Array.from({ length: 8 }, (_, index) => ({ id: 100 + index, folder_id: 1, subject: `Bybit: вход ${index + 1}` }))
+  const trash = Array.from({ length: 3 }, (_, index) => ({ id: 200 + index, folder_id: 2, subject: `Bybit: корзина ${index + 1}` }))
+  const state = await openApp(page, [...inbox, ...trash, { id: 1, folder_id: 1, subject: 'Обычное письмо' }], { route: '?virtual=custom:7' })
+  await expect(page.locator('.mail-row')).toHaveCount(9)
+  await page.locator('.list-search input').fill('bybit')
+  await expect(page.locator('.mail-row')).toHaveCount(8)
+  expect(state.requests.some((r) => r.path === '/search' && r.query.includes('virtual_id=custom%3A7'))).toBe(true)
+
+  await page.evaluate(() => {
+    const rows = [...document.querySelectorAll('.mail-row')]
+    for (const row of rows.slice(-4)) {
+      const box = row.querySelector<HTMLElement>('.row-check')
+      if (box && box.getAttribute('aria-checked') !== 'true') box.click()
+    }
+  })
+  await expect(page.locator('.mail-row.is-checked')).toHaveCount(4)
+  await page.evaluate(() => {
+    const source = (window as unknown as { __fakeES?: EventTarget }).__fakeES
+    source?.dispatchEvent(new Event('mail'))
+  })
+  await page.waitForTimeout(900)
+  await expect(page.locator('.mail-row')).toHaveCount(8)
+  await expect(page.locator('.mail-row.is-checked')).toHaveCount(4)
+
+  await page.locator('.list-search input').fill('in:trash bybit')
+  await expect(page.locator('.mail-row')).toHaveCount(3)
+})
+
+test('единое удаление без подтверждений', async ({ page }) => {
+  const dialogs: string[] = []
+  page.on('dialog', async (dialog) => { dialogs.push(dialog.message()); await dialog.dismiss() })
+  const state = await openApp(page, [
+    { id: 1, subject: 'Входящее 1' },
+    { id: 2, subject: 'Входящее 2' },
+    { id: 3, subject: 'Входящее 3' },
+    { id: 4, subject: 'Входящее 4' },
+    { id: 5, subject: 'Входящее 5' },
+    { id: 11, folder_id: 2, subject: 'В корзине 1' },
+    { id: 12, folder_id: 2, subject: 'В корзине 2' }
+  ])
+  await expect(page.locator('.mail-row')).toHaveCount(5)
+  await expect(page.locator('.mail-row .row-action-danger').first()).toHaveAttribute('title', 'Удалить')
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.mail-row .row-action-danger')?.click() })
+  await expect(page.locator('.mail-row')).toHaveCount(4)
+  await expect(page.locator('.toast')).toContainText('Письмо удалено')
+  expect(state.requests.some((r) => r.method === 'DELETE' && r.path.startsWith('/messages/') && !r.query.includes('permanent'))).toBe(true)
+  expect(await page.locator('body').innerText()).not.toContain('Удалить навсегда')
+  expect(await page.locator('body').innerText()).not.toContain('Очистить папку')
+
+  // То же действие в Корзине: запрос тот же, без отдельного permanent.
+  await page.goto('/mail2one/?folder=2')
+  await expect(page.locator('.mail-row')).toHaveCount(2)
+  await page.evaluate(() => { document.querySelector<HTMLElement>('.mail-row .row-action-danger')?.click() })
+  await expect(page.locator('.mail-row')).toHaveCount(1)
+  expect(state.requests.filter((r) => r.method === 'DELETE' && r.path.startsWith('/messages/')).length).toBe(2)
+
+  // Из открытого письма: кнопка удаления без confirm.
+  await page.goto('/mail2one/?folder=1&message=2')
+  await expect(page.locator('.reading-pane .delete-button')).toBeVisible()
+  await page.locator('.reading-pane .delete-button').click()
+  await expect.poll(() => state.requests.filter((r) => r.method === 'DELETE').length).toBe(3)
+  expect(dialogs).toEqual([])
+  expect(state.messages.some((message) => message.id === 2)).toBe(false)
+})
+
+test('внешняя ссылка: настоящий домен и отмена по Esc', async ({ page }) => {
+  const state = await openApp(page, [
+    { id: 1, subject: 'Рассылка', html: '<p><a href="https://phish.example/subscribe">Подтвердить подписку</a></p>' }
+  ], { route: '?folder=1&message=1' })
+  await expect(page.locator('.reading-pane .mail-html')).toBeVisible()
+  await page.evaluate(() => {
+    const host = document.querySelector('.reading-pane .mail-html')
+    const anchor = host?.shadowRoot?.querySelector('a')
+    anchor?.click()
+  })
+  const dialog = page.locator('.external-link-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.locator('strong')).toHaveText('phish.example')
+  await expect(dialog.locator('.dialog-foot a')).toHaveAttribute('href', 'https://phish.example/subscribe')
+  expect(state.external).toEqual([])
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  expect(state.external).toEqual([])
+})
+
+test('устаревший фоновый ответ не откатывает звезду', async ({ page }) => {
+  const state = await openApp(page, [
+    { id: 1, subject: 'Письмо 1', flagged: false },
+    { id: 2, subject: 'Письмо 2', flagged: false },
+    { id: 3, subject: 'Письмо 3', flagged: false },
+    { id: 4, subject: 'Письмо 4', flagged: false }
+  ], { delaySecondFirstPage: true })
+  await expect(page.locator('.mail-row')).toHaveCount(4)
+  await page.evaluate(() => {
+    const source = (window as unknown as { __fakeES?: EventTarget }).__fakeES
+    source?.dispatchEvent(new Event('mail'))
+  })
+  await state.secondLoadPromise
+  await page.evaluate(() => {
+    const row = document.querySelector('.mail-row')
+    const star = row?.querySelector<HTMLElement>('.row-star, .row-actions .row-action')
+    star?.click()
+  })
+  const starClass = async () => page.evaluate(() => {
+    const row = document.querySelector('.mail-row')
+    return row?.querySelector('.row-star, .row-actions .row-action')?.className ?? ''
+  })
+  await expect.poll(starClass).toMatch(/is-on|is-flagged/)
+  await page.waitForTimeout(1100)
+  expect(await starClass()).toMatch(/is-on|is-flagged/)
+  await expect.poll(() => state.listLoads).toBeGreaterThanOrEqual(3)
+  expect(state.messages.find((message) => message.id === 4)?.flagged).toBe(true)
+})
+
+test('ошибка автоподгрузки показывает кнопку и повторяет загрузку', async ({ page }) => {
+  const state = await openApp(page, Array.from({ length: 120 }, (_, index) => ({ id: index + 1 })), { failSecondPage: true })
+  await expect(page.locator('.mail-row')).toHaveCount(100)
+  await page.evaluate(() => { const list = document.querySelector<HTMLElement>('.mail-list'); if (list) list.scrollTop = list.scrollHeight })
+  const more = page.locator('.mail-list-more button')
+  await expect(more).toBeVisible()
+  await more.click()
+  await expect(page.locator('.mail-row')).toHaveCount(120)
+  await expect(more).toBeHidden()
+  expect(state.requests.some((r) => r.path === '/messages' && r.query.includes('before_id=0'))).toBe(true)
+})

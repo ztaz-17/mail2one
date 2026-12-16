@@ -25,6 +25,11 @@ web/node_modules/
 coverage/
 *.log
 
+# Playwright
+web/test-results/
+web/playwright-report/
+web/blob-report/
+
 # Временные файлы и редакторы
 tmp/
 *.tmp

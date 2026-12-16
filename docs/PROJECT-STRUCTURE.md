@@ -40,6 +40,8 @@ mail2one/
     worker/               граница: фоновые задания (пока в core)
     plugins/              план: плагины и права
   web/src/                React-интерфейс
+  .github/workflows/       CI: Go-тесты, фронтенд, браузерный смоук
+  web/e2e/                 Playwright-смоук на фикстурах и mock API
   tools/checkdeps/        линтер границ модулей
   tools/wmimport/         одноразовый импорт из прототипа
   scripts/                dev.sh, check-secrets.sh
@@ -88,12 +90,16 @@ mail2one/
 | `app/App.tsx`, `app/AuthProvider.tsx` | Маршруты, вход, сессия, выход | [F-018](FEATURES.md#32-безопасность-и-приватность), [F-048](FEATURES.md#32-безопасность-и-приватность) |
 | `pages/LoginPage.tsx` | Экран входа | [F-048](FEATURES.md#32-безопасность-и-приватность) |
 | `components/layout/AppShell.tsx`, `Sidebar.tsx`, `Topbar.tsx` | Каркас, дерево, свёрнутая рейка, свайп меню на телефоне, день/ночь | [F-120](FEATURES.md#38-интерфейс-темы-плагины), [F-115](FEATURES.md#38-интерфейс-темы-плагины), [F-082](FEATURES.md#35-чтение-и-вложения), [F-147](FEATURES.md#311-мобильный-доступ) |
-| `features/mail/MailPage.tsx` | Оркестратор: список, поиск, действия, письмо, настройки, URL, клавиатура, автоподгрузка, модалки | [F-091](FEATURES.md#36-список-навигация-поиск)-[F-105](FEATURES.md#36-список-навигация-поиск), [F-157](FEATURES.md#36-список-навигация-поиск), [F-158](FEATURES.md#36-список-навигация-поиск), [F-155](FEATURES.md#32-безопасность-и-приватность) |
-| `features/mail/MessageList.tsx`, `MessageRow.tsx` | Строки, выбор, «Выбрать все», тулбар, действия строки, плотности | [F-091](FEATURES.md#36-список-навигация-поиск), [F-093](FEATURES.md#36-список-навигация-поиск), [F-105](FEATURES.md#36-список-навигация-поиск) |
+| `features/mail/MailPage.tsx` | Оркестратор экрана: действия, письмо, настройки, URL, модалки; сборка хуков | [F-091](FEATURES.md#36-список-навигация-поиск)-[F-105](FEATURES.md#36-список-навигация-поиск), [F-157](FEATURES.md#36-список-навигация-поиск), [F-158](FEATURES.md#36-список-навигация-поиск), [F-155](FEATURES.md#32-безопасность-и-приватность) |
+| `features/mail/useMailList.ts` | Единый слой: строки, поиск, выделение, пагинация, курсор, сенсорная автоподгрузка, защита от устаревших ответов | [F-091](FEATURES.md#36-список-навигация-поиск), [F-101](FEATURES.md#36-список-навигация-поиск), [F-158](FEATURES.md#36-список-навигация-поиск), ADR-080 |
+| `features/mail/useMailKeyboard.ts` | Три уровня клавиатуры: дерево → список → письмо, фокус строк и возвраты | [F-157](FEATURES.md#36-список-навигация-поиск), [F-096](FEATURES.md#36-список-навигация-поиск) |
+| `features/mail/useMailPullGesture.ts`, `useEmailExternalLink.ts` | Свайпы обновления/следующего письма на телефоне; перехват ссылок из HTML-письма | [F-147](FEATURES.md#311-мобильный-доступ), [F-155](FEATURES.md#32-безопасность-и-приватность) |
+| `features/mail/MessageList.tsx`, `MessageRow.tsx`, `MessageListBulkActions.tsx`, `useBulkActions.ts`, `useListLongPressSelection.ts` | Строки, выбор, «Выбрать все», тулбар, меню, долгое нажатие, действия строки | [F-091](FEATURES.md#36-список-навигация-поиск), [F-093](FEATURES.md#36-список-навигация-поиск), [F-105](FEATURES.md#36-список-навигация-поиск), [F-147](FEATURES.md#311-мобильный-доступ) |
 | `features/mail/ReadingPane.tsx`, `HtmlBody.tsx`, `Attachments.tsx` | Письмо, HTML/текст/заголовки, цитаты, картинки, вложения, масштаб на телефоне | [F-078](FEATURES.md#35-чтение-и-вложения)-[F-089](FEATURES.md#35-чтение-и-вложения), [F-154](FEATURES.md#35-чтение-и-вложения) |
 | `features/mail/ExternalLinkDialog.tsx` | Подтверждение перехода по ссылке из письма с настоящим доменом | [F-155](FEATURES.md#32-безопасность-и-приватность) |
 | `features/mail/ComposerPane.tsx`, `PendingSendDialog.tsx` | Композер, черновики, вложения, отложенная отправка | [F-052](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка) |
-| `features/mail/SettingsDialog.tsx`, `VirtualFoldersSection.tsx`, `FoldersDialog.tsx` | Настройки страницей, ящики, метки, общие папки, темы, язык, размер страницы, действие после письма | [F-056](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка), [F-032](FEATURES.md#33-организация-папки-метки-правила-списки)-[F-034](FEATURES.md#33-организация-папки-метки-правила-списки), [F-115](FEATURES.md#38-интерфейс-темы-плагины)-[F-122](FEATURES.md#38-интерфейс-темы-плагины) |
+| `features/mail/SettingsDialog.tsx` | Каркас настроек: вкладки, «Общие», пароль, «О программе», общие папки | [F-056](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка), [F-115](FEATURES.md#38-интерфейс-темы-плагины)-[F-122](FEATURES.md#38-интерфейс-темы-плагины) |
+| `features/mail/Settings*Section.tsx`, `VirtualFoldersSection.tsx`, `FoldersDialog.tsx` | Секции настроек по одной ответственности: тема, ящики, метки, подписи, шаблоны, автоответчик, списки, напоминания, диагностика, общие папки | [F-032](FEATURES.md#33-организация-папки-метки-правила-списки)-[F-034](FEATURES.md#33-организация-папки-метки-правила-списки), [F-056](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка), [F-115](FEATURES.md#38-интерфейс-темы-плагины)-[F-122](FEATURES.md#38-интерфейс-темы-плагины) |
 | `features/mail/RulesPage.tsx`, `JournalPage.tsx`, `HotkeysHelpDialog.tsx` | Правила, журнал, справка по клавишам | [F-035](FEATURES.md#33-организация-папки-метки-правила-списки)-[F-039](FEATURES.md#33-организация-папки-метки-правила-списки), [F-126](FEATURES.md#38-интерфейс-темы-плагины), [F-096](FEATURES.md#36-список-навигация-поиск) |
 | `features/mail/mailCache.ts` | Чистый локальный кэш действий: строки, счётчики, поиск, письмо | [F-005](FEATURES.md#31-ядро-синхронизация-аккаунты), [F-093](FEATURES.md#36-список-навигация-поиск), [F-105](FEATURES.md#36-список-навигация-поиск) |
 | `features/mail/route.ts` | Состояние экрана в URL: папка/метка/общая папка, письмо, поиск, настройки | [F-091](FEATURES.md#36-список-навигация-поиск), ADR-050 |
@@ -109,7 +115,8 @@ mail2one/
 |---|---|
 | Синхронизация | `sync/imap` → `core` → `store` → `outbox` и SSE (`api/events`) → `MailPage` и дерево |
 | Действие с письмом | `mailCache` (сразу строка, письмо, счётчики) → HTTP API → `core` → `store`/`sync`; при ошибке перечитываются список, письмо, поиск и счётчики |
-| Поиск | `MailPage` → `/api/v1/search` с текущим разделом → `core.SearchScoped` → `store.SearchMessagesScoped` → FTS5 + условия папки/метки/общей папки → `mailCache` |
+| Поиск | `useMailList` → `/api/v1/search` с текущим разделом → `core.SearchScoped` → `store.SearchMessagesScoped` → FTS5 + условия папки/метки/общей папки → `mailCache` |
+| Автоподгрузка | сенсор в конце списка → `useMailList.autoLoadMore` → `loadMore` с курсором страницы; кнопка «Показать ещё» только после ошибки |
 | Чтение письма | `ReadingPane` → `/messages/{id}` → `messages.Parse` (MIME, кодировки, вложения) → `security.SanitizeHTML` → Shadow DOM; ссылки перехватывает `ExternalLinkDialog` |
 | Отправка | `ComposerPane` → `/send` или `/drafts` → `core` → `sync/smtp` → `store` и «Отправленные» |
 | Тема | `internal/themes` → `data/themes/<id>` → `theme/index.tsx` → `Template.tsx`; логика остаётся в React |

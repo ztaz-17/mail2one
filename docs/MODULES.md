@@ -137,11 +137,10 @@ internal/<module>/
 - Делим по ответственности, а не по объёму: `service_read.go` и
   `service_write.go`, `handlers_mail.go` и `handlers_accounts.go`.
 - Функция длиннее 60 строк - тоже повод присмотреться.
-- Текущее исключение: `web/src/features/mail/MailPage.tsx` (~2400 строк),
-  `SettingsDialog.tsx` (~2100) и `MessageList.tsx` (~670) выросли на
-  оптимистичных действиях, поиске, клавиатуре и автоподгрузке. Это
-  зафиксированный техдолг: разбиение на слой списка/поиска и хуки - первая
-  задача [ROADMAP.md](ROADMAP.md).
+- После техдолга (ADR-080): `MailPage.tsx` ~1400 строк, `SettingsDialog.tsx`
+  ~730, `MessageList.tsx` ~370; список/поиск/выделение/автоподгрузка -
+  в `useMailList`, клавиатура - в `useMailKeyboard`, секции настроек - в
+  `Settings*Section.tsx`. Дальше дробить по необходимости, а не ради строк.
 
 ## 6. Тесты
 
@@ -154,8 +153,8 @@ internal/<module>/
 
 ## 7. Гейты CI
 
-Целевой набор проверок; сейчас он запускается локально (отдельного CI-конфига
-в репозитории пока нет):
+Набор проверок из `.github/workflows/ci.yml`; локально те же команды
+запускаются вручную:
 
 1. `go build ./...`;
 2. `go vet ./...`;
@@ -163,8 +162,10 @@ internal/<module>/
 4. `make deps` - границы модулей;
 5. проверку лицензий зависимостей ([LICENSE-POLICY.md](LICENSE-POLICY.md));
 6. `npm run typecheck`, `npm run check:locales`, `npm run build` во `web/`;
-7. `./scripts/check-secrets.sh` перед публикацией;
-8. размер файлов и границы - на ревью, пока нет отдельного скрипта.
+7. `npm run smoke` - браузерный смоук на фикстурах и mock API (нужен Chromium:
+   `npm run smoke:install`);
+8. `./scripts/check-secrets.sh` перед публикацией;
+9. размер файлов - на ревью.
 
 ## 8. Чек-лист нового модуля
 

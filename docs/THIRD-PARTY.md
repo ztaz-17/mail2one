@@ -41,6 +41,7 @@
 | TypeScript | 5.7.3 | Apache-2.0 | типы |
 | Nunito Sans | 2024 | OFL-1.1 | шрифт интерфейса, файлы в web/src/theme/fonts |
 | Node.js | 22+ | MIT-подобная | dev-сервер и статика |
+| Playwright | 1.55.0 | Apache-2.0 | браузерный смоук `web/e2e` и CI (devDependency) |
 
 Nunito Sans используется в теме `default` (`internal/themes/default/fonts`,
 OFL-1.1) и в пакетах тем. DOMPurify не подключён: HTML писем очищается на

@@ -95,7 +95,15 @@ npm run dev         # Vite на 127.0.0.1:5174, база /mail2one/
 npm run typecheck
 npm run check:locales
 npm run build       # собранная статика отдаётся web/scripts/serve.mjs
+npm run smoke:install  # один раз: скачать Chromium для Playwright
+npm run smoke          # браузерный смоук на фикстурах и mock API
 ```
+
+Смоук не ходит в настоящую почту и не требует базы: он поднимает собранный
+фронтенд через `web/scripts/serve.mjs`, подменяет API фикстурами и проверяет
+сценарии, которые уже ломались (автоподгрузка и удаление всей страницы, поиск
+в разделе и выделение, единое удаление, внешние ссылки, устаревший фоновый
+ответ, повтор после ошибки). CI-воркфлоу: `.github/workflows/ci.yml`.
 
 Развёртывание на сервере и юниты systemd: [deploy/README.md](deploy/README.md).
 

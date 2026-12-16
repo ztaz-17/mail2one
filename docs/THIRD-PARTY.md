@@ -40,10 +40,12 @@
 | esbuild | 0.25.x | MIT | сборка Vite |
 | TypeScript | 5.7.3 | Apache-2.0 | типы |
 | Nunito Sans | 2024 | OFL-1.1 | шрифт интерфейса, файлы в web/src/theme/fonts |
-| Node.js | 24 | MIT-подобная | dev-сервер и статика |
+| Node.js | 22+ | MIT-подобная | dev-сервер и статика |
 
-DOMPurify, Nunito Sans и Tauri пока не используются: клиентского санитайзера
-нет, шрифт системный, десктоп-оболочка не начата.
+Nunito Sans используется в теме `default` (`internal/themes/default/fonts`,
+OFL-1.1) и в пакетах тем. DOMPurify не подключён: HTML писем очищается на
+сервере, клиентская вторая линия - Shadow DOM и CSP. Tauri не используется,
+десктоп-оболочка не начата.
 
 ## Правила учёта
 

@@ -138,6 +138,15 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 	if in.Email == "" || in.IMAP.Host == "" || in.SMTP.Host == "" || in.IMAP.Secret == "" {
 		return AccountView{}, fmt.Errorf("%w: нужны адрес, серверы и пароль", ErrAccountInvalid)
 	}
+	if in.IMAP.User == "" {
+		in.IMAP.User = in.Email
+	}
+	if in.SMTP.User == "" {
+		in.SMTP.User = in.IMAP.User
+	}
+	if in.SMTP.Secret == "" {
+		in.SMTP.Secret = in.IMAP.Secret
+	}
 	accounts, err := s.st.ListAccounts(ctx)
 	if err != nil {
 		return AccountView{}, err
@@ -155,6 +164,9 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 		return AccountView{}, fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
 	}
 	_ = session.Close()
+	if err := s.checkSMTP(ctx, in.SMTP); err != nil {
+		return AccountView{}, fmt.Errorf("%w: проверка SMTP: %v", ErrAccountInvalid, err)
+	}
 
 	color := in.Color
 	if !validAccountColor(color) {
@@ -353,6 +365,11 @@ func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in Accoun
 		}
 		_ = session.Close()
 	}
+	if smtpChanged {
+		if err := s.checkSMTP(ctx, cfg.SMTP); err != nil {
+			return AccountView{}, fmt.Errorf("%w: проверка SMTP: %v", ErrAccountInvalid, err)
+		}
+	}
 	encIMAP, err := box.Encrypt(imapSecret)
 	if err != nil {
 		return AccountView{}, err
@@ -394,7 +411,20 @@ func (s *Service) TestAccount(ctx context.Context, id int64) error {
 		return fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
 	}
 	_ = session.Close()
+	if err := s.checkSMTP(ctx, cfg.SMTP); err != nil {
+		return fmt.Errorf("%w: проверка SMTP: %v", ErrAccountInvalid, err)
+	}
 	return nil
+}
+
+// checkSMTP проверяет вход в SMTP, если отправитель умеет проверять
+// соединение. В тестах и при отключённом отправителе проверка пропускается.
+func (s *Service) checkSMTP(ctx context.Context, server contracts.ServerConfig) error {
+	checker, ok := s.sender.(smtpChecker)
+	if !ok {
+		return nil
+	}
+	return checker.Check(ctx, server)
 }
 
 // SyncAccountNow запускает синхронизацию, если ящик включён.

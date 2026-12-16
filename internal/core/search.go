@@ -10,7 +10,7 @@ import (
 
 // Версия правил извлечения текста и индексации. При смене версии индекс и
 // сниппеты пересобираются из сохранённых тел писем один раз при старте.
-const searchIndexVersion = "9"
+const searchIndexVersion = "10"
 const metaSearchIndexVersion = "search_index_version"
 
 // SearchScope ограничивает поиск открытым разделом. Ровно одно из полей

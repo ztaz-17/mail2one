@@ -1,6 +1,7 @@
 package messages
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 )
@@ -86,5 +87,40 @@ func TestFoldedTransferEncoding(t *testing.T) {
 	}
 	if !strings.Contains(parsed.Text, "folded body") {
 		t.Fatalf("Text = %q", parsed.Text)
+	}
+}
+
+// TestDKIMContinuationDoesNotBreakBase64: продолжение DKIM-Signature h= может
+// содержать строку "Content-Transfer-Encoding:Content-Type;". Это не заголовок
+// письма; раньше санитайзер принимал её за CTE, менял base64 на 8bit, и тело
+// открывалось как base64-мусор (письмо 2198).
+func TestDKIMContinuationDoesNotBreakBase64(t *testing.T) {
+	body := base64.StdEncoding.EncodeToString([]byte("<!DOCTYPE html><html><body>Привет из base64</body></html>"))
+	raw := "DKIM-Signature: v=1; a=rsa-sha256; d=example.test; s=mail;\r\n" +
+		"\th=From:To:Subject:MIME-Version:\r\n" +
+		"\t Content-Transfer-Encoding:Content-Type;\r\n" +
+		"\tbh=abc=; b=def\r\n" +
+		"From: sender@example.test\r\n" +
+		"To: user@example.test\r\n" +
+		"Subject: base64 с DKIM\r\n" +
+		"MIME-Version: 1.0\r\n" +
+		"Content-Transfer-Encoding: base64\r\n" +
+		"Content-Type: text/html;\r\n" +
+		"  charset=\"utf-8\"\r\n" +
+		"\r\n" +
+		body + "\r\n"
+	sanitized := string(sanitizeTransferEncoding([]byte(raw)))
+	if !strings.Contains(sanitized, "Content-Transfer-Encoding: base64\r\n") {
+		t.Fatalf("CTE испорчен: %q", sanitized[:min(len(sanitized), 420)])
+	}
+	if strings.Contains(sanitized, "Content-Transfer-Encoding: 8bit") {
+		t.Fatalf("в письме появился лишний CTE 8bit")
+	}
+	parsed, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if strings.HasPrefix(strings.TrimSpace(parsed.HTML), "PCFET0NU") || !strings.Contains(parsed.HTML, "Привет из base64") {
+		t.Fatalf("HTML не декодирован: %q", parsed.HTML[:min(len(parsed.HTML), 100)])
 	}
 }

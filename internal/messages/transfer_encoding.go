@@ -12,6 +12,11 @@ import (
 // 8bit; корректные base64/quoted-printable/7bit/8bit/binary оставляем как есть.
 // Заодно убираем комментарии и переносы внутри значения, которые парсер не
 // понимает.
+//
+// Заголовок ищем только в начале строки (колонка 0). Продолжения других
+// заголовков (например, DKIM-Signature h=...) могут содержать текст
+// "Content-Transfer-Encoding:Content-Type;" и раньше принимались за настоящий
+// заголовок: base64-письмо превращалось в 8bit и открывалось как есть.
 func sanitizeTransferEncoding(raw []byte) []byte {
 	var out bytes.Buffer
 	changed := false
@@ -24,6 +29,12 @@ func sanitizeTransferEncoding(raw []byte) []byte {
 		line := raw[lineStart:lineEnd]
 		content := bytes.TrimSuffix(line, []byte("\n"))
 		content = bytes.TrimSuffix(content, []byte("\r"))
+		if len(content) == 0 || content[0] == ' ' || content[0] == '\t' {
+			// Продолжение заголовка или пустая строка: не заголовок.
+			out.Write(line)
+			i = lineEnd
+			continue
+		}
 		colon := bytes.IndexByte(content, ':')
 		if colon <= 0 || !strings.EqualFold(strings.TrimSpace(string(content[:colon])), "Content-Transfer-Encoding") {
 			out.Write(line)

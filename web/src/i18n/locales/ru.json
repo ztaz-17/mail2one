@@ -286,7 +286,6 @@
   "draft.send_now": "Отправить",
   "draft.delete": "Удалить",
   "draft.deleted": "Черновик удалён",
-  "draft.edit_attachments": "Черновик с вложениями пока не редактируется",
   "read.reply": "Ответить",
   "read.reply_all": "Ответить всем",
   "read.forward": "Переслать",

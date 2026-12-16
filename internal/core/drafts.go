@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	netmail "net/mail"
+	"net/url"
 	"strings"
 	"time"
 
@@ -30,11 +31,21 @@ type DraftView struct {
 	LastError   string `json:"last_error,omitempty"`
 }
 
+// DraftAttachmentView вложение черновика для возврата в композер.
+type DraftAttachmentView struct {
+	Index       int    `json:"index"`
+	Filename    string `json:"filename"`
+	ContentType string `json:"content_type"`
+	Size        int64  `json:"size"`
+	URL         string `json:"url"`
+}
+
 // DraftContent черновик с текстом для редактирования.
 type DraftContent struct {
 	DraftView
-	Text           string `json:"text"`
-	HasAttachments bool   `json:"has_attachments"`
+	Text           string                `json:"text"`
+	HasAttachments bool                  `json:"has_attachments"`
+	Attachments    []DraftAttachmentView `json:"attachments"`
 }
 
 // ErrDraftNotFound черновик не найден.
@@ -139,12 +150,42 @@ func (s *Service) GetDraftContent(ctx context.Context, messageID string) (DraftC
 	if err != nil {
 		return DraftContent{}, err
 	}
-	content := DraftContent{DraftView: view}
+	content := DraftContent{DraftView: view, Attachments: []DraftAttachmentView{}}
 	if parsed, perr := messages.Parse(draft.Raw); perr == nil {
 		content.Text = parsed.Text
 		content.HasAttachments = len(parsed.Attachments) > 0
+		for _, a := range parsed.Attachments {
+			content.Attachments = append(content.Attachments, DraftAttachmentView{
+				Index: a.Index, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size,
+				URL: fmt.Sprintf("%s/api/v1/drafts/%s/attachments/%d", s.cfg.BasePath, url.PathEscape(draft.MessageID), a.Index),
+			})
+		}
 	}
 	return content, nil
+}
+
+// DraftAttachment отдаёт вложение черновика, чтобы композер мог вернуть его
+// в редактируемое письмо. Опасные типы здесь не блокируются: пользователь
+// должен иметь возможность открыть черновик и убрать вложение; отправка
+// по-прежнему проверяет DangerousAttachment.
+func (s *Service) DraftAttachment(ctx context.Context, messageID string, index int) (messages.Attachment, error) {
+	draft, err := s.st.GetDraft(ctx, messageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return messages.Attachment{}, ErrDraftNotFound
+		}
+		return messages.Attachment{}, err
+	}
+	parsed, err := messages.Parse(draft.Raw)
+	if err != nil {
+		return messages.Attachment{}, err
+	}
+	for _, a := range parsed.Attachments {
+		if a.Index == index {
+			return a, nil
+		}
+	}
+	return messages.Attachment{}, ErrNotFound
 }
 
 // ListDrafts отдаёт локальные черновики.

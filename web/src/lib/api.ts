@@ -294,9 +294,18 @@ export interface Draft {
   last_error?: string
 }
 
+export interface DraftAttachment {
+  index: number
+  filename: string
+  content_type: string
+  size: number
+  url: string
+}
+
 export interface DraftContent extends Draft {
   text: string
   has_attachments: boolean
+  attachments: DraftAttachment[]
 }
 
 export interface RuleConditions {

@@ -1073,10 +1073,6 @@ export function MailPage() {
   const openDraft = async (draft: Draft) => {
     try {
       const content = await api.draftContent(draft.message_id)
-      if (content.has_attachments) {
-        showToast(t('draft.edit_attachments'))
-        return
-      }
       setComposerInitial({
         message_id: content.message_id,
         account_id: content.account_id,
@@ -1085,7 +1081,12 @@ export function MailPage() {
         to: content.to,
         cc: content.cc_addrs ?? '',
         subject: content.subject,
-        text: content.text
+        text: content.text,
+        attachments: (content.attachments ?? []).map((item) => ({
+          filename: item.filename,
+          url: item.url,
+          content_type: item.content_type
+        }))
       })
       setComposeOpen(true)
     } catch {

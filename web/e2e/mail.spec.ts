@@ -28,6 +28,7 @@ const THEME_MIME: Record<string, string> = {
 interface SeedMessage {
   id: number
   folder_id?: number
+  message_id?: string
   subject?: string
   from_name?: string
   from_addr?: string
@@ -50,7 +51,8 @@ interface State {
 
 const FOLDERS = [
   { id: 1, name: 'INBOX', role: 'inbox' },
-  { id: 2, name: 'Trash', role: 'trash' }
+  { id: 2, name: 'Trash', role: 'trash' },
+  { id: 3, name: 'Drafts', role: 'drafts' }
 ]
 
 function folderOf(id: number) {
@@ -62,7 +64,7 @@ function summary(message: SeedMessage & { folder_id: number; seen: boolean; flag
   const date = new Date(Date.parse('2026-01-01T12:00:00Z') - message.id * 60_000).toISOString()
   return {
     id: message.id,
-    message_id: `msg-${message.id}@test`,
+    message_id: message.message_id ?? `msg-${message.id}@test`,
     account_id: 1,
     folder_id: message.folder_id,
     uid: message.id,
@@ -139,7 +141,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       await route.continue()
       return
     }
-    const p = url.pathname.slice('/mail2one/api/v1'.length)
+    const p = decodeURIComponent(url.pathname.slice('/mail2one/api/v1'.length))
     const method = request.method()
     const body = request.postData() ?? ''
     if (!(method === 'GET' && p.startsWith('/themes/default/files/'))) {
@@ -209,9 +211,23 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       await json({ virtual: [{ id: 'custom:7', name: 'Все входящие', rules: { roles: ['inbox'] }, count: inbox.length, unread: inbox.filter((m) => !m.seen).length }] })
       return
     }
-    if (method === 'GET' && p === '/drafts') { await json({ drafts: [] }); return }
     if (method === 'GET' && p === '/sync/status') { await json({ running: false, last_at: '', last_error: '', progress: '' }); return }
     if (method === 'GET' && p === '/reminders') { await json({ reminders: [] }); return }
+    if (method === 'GET' && p === '/templates') { await json({ templates: [] }); return }
+    if (method === 'GET' && p === '/signatures') { await json({ signatures: [] }); return }
+    if (method === 'GET' && p === '/drafts') {
+      const hasDraft = state.messages.some((message) => message.folder_id === 3)
+      await json({ drafts: hasDraft ? [{ message_id: 'draft-1@test', account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', subject: 'Черновик с файлом', updated_at: '2026-01-01T10:00:00Z', status: 'saved', attempts: 0 }] : [] })
+      return
+    }
+    if (method === 'GET' && p === '/drafts/draft-1@test') {
+      await json({ message_id: 'draft-1@test', account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', cc_addrs: '', subject: 'Черновик с файлом', text: 'Текст черновика', has_attachments: true, attachments: [{ index: 0, filename: 'отчёт.txt', content_type: 'text/plain', size: 6, url: '/mail2one/api/v1/drafts/draft-1%40test/attachments/0' }] })
+      return
+    }
+    if (method === 'GET' && p === '/drafts/draft-1@test/attachments/0') {
+      await route.fulfill({ status: 200, contentType: 'text/plain', body: 'данные' })
+      return
+    }
     if (method === 'GET' && p === '/messages') {
       const folderId = Number(url.searchParams.get('folder_id') ?? 0)
       const beforeId = Number(url.searchParams.get('before_id') ?? 0)
@@ -443,4 +459,17 @@ test('ошибка автоподгрузки показывает кнопку 
   await expect(page.locator('.mail-row')).toHaveCount(120)
   await expect(more).toBeHidden()
   expect(state.requests.some((r) => r.path === '/messages' && r.query.includes('before_id=0'))).toBe(true)
+})
+
+test('черновик с вложением открывается в композере с файлом', async ({ page }) => {
+  const state = await openApp(page, [
+    { id: 10, folder_id: 3, message_id: 'draft-1@test', subject: 'Черновик с файлом' }
+  ], { route: '?folder=3&message=10' })
+  await expect(page.locator('.reading-pane')).toBeVisible()
+  await page.locator('.reading-draft button').filter({ hasText: 'Редактировать' }).click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
+  await expect(composer.locator('.compose-file-size')).not.toHaveText('')
+  expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
 })

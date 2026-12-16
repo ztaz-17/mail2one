@@ -286,7 +286,6 @@
   "draft.send_now": "Send",
   "draft.delete": "Delete",
   "draft.deleted": "Draft deleted",
-  "draft.edit_attachments": "Draft with attachments cannot be edited yet",
   "read.reply": "Reply",
   "read.reply_all": "Reply all",
   "read.forward": "Forward",

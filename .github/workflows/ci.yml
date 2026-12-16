@@ -34,5 +34,19 @@ jobs:
       - run: npm run typecheck
       - run: npm run check:locales
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+
+  smoke:
+    runs-on: ubuntu-latest
+    container:
+      image: mcr.microsoft.com/playwright:v1.55.0-jammy
+      env:
+        PLAYWRIGHT_BROWSERS_PATH: /ms-playwright
+        CI: '1'
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm ci
+      - run: npm run build
       - run: npm run smoke

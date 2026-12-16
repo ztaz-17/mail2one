@@ -105,10 +105,34 @@ func (s *Store) SearchMessages(ctx context.Context, query string, limit int) ([]
 	return s.SearchMessagesFiltered(ctx, query, 0, limit)
 }
 
+// SearchScope ограничивает поиск текущим разделом: папкой, меткой или
+// условиями общей папки. Пустой scope ищет по всем письмам.
+type SearchScope struct {
+	FolderID int64
+	LabelID  int64
+	Virtual  *VirtualRules
+}
+
 // SearchMessagesFiltered ищет письма с операторами from:, to:, subject:,
 // in:, is:, has:, before:, after:. folderID ограничивает поиск одной папкой.
 func (s *Store) SearchMessagesFiltered(ctx context.Context, query string, folderID int64, limit int) ([]Message, error) {
-	fts, where, args := parseSearchQuery(query, folderID)
+	return s.SearchMessagesScoped(ctx, query, SearchScope{FolderID: folderID}, limit)
+}
+
+// SearchMessagesScoped ищет письма в пределах открытого раздела. Условия
+// раздела добавляются к операторам запроса, поэтому поиск в «Все входящие»
+// не показывает письма из Корзины, Спама и других папок.
+func (s *Store) SearchMessagesScoped(ctx context.Context, query string, scope SearchScope, limit int) ([]Message, error) {
+	fts, where, args := parseSearchQuery(query, scope.FolderID)
+	if scope.LabelID > 0 {
+		where = append(where, "EXISTS (SELECT 1 FROM message_labels ml WHERE ml.message_id = m.id AND ml.label_id = ?)")
+		args = append(args, scope.LabelID)
+	}
+	if scope.Virtual != nil {
+		conditions, virtualArgs := virtualConditions(*scope.Virtual)
+		where = append(where, conditions...)
+		args = append(args, virtualArgs...)
+	}
 	if fts == "" && len(where) == 0 {
 		return nil, nil
 	}

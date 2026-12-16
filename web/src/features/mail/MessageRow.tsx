@@ -162,8 +162,8 @@ export function MessageRow({
           <button
             type="button"
             className="row-action row-action-danger"
-            aria-label={t('actions.delete')}
-            title={t('actions.delete')}
+            aria-label={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
+            title={message.folder_role === 'trash' ? t('actions.delete_forever') : t('actions.delete')}
             onClick={(event) => {
               event.stopPropagation()
               onDelete(message)

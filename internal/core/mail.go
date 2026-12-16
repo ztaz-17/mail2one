@@ -45,6 +45,7 @@ type MessageView struct {
 	HasAttach  bool        `json:"has_attach"`
 	Snippet    string      `json:"snippet"`
 	FolderName string      `json:"folder_name,omitempty"`
+	FolderRole string      `json:"folder_role,omitempty"`
 	Labels     []LabelView `json:"labels"`
 }
 
@@ -167,6 +168,7 @@ func toMessageView(m store.Message) MessageView {
 		ID: m.ID, MessageID: m.MessageID, AccountID: m.AccountID, FolderID: m.FolderID, UID: m.UID,
 		Subject: m.Subject, FromName: m.FromName, FromAddr: m.FromAddr, To: m.ToAddrs,
 		Date: m.Date, Seen: m.Seen, Flagged: m.Flagged, HasAttach: m.HasAttach, Snippet: m.Snippet,
+		FolderRole: m.FolderRole,
 	}
 }
 

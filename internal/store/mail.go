@@ -45,6 +45,7 @@ type Message struct {
 	Snippet    string
 	HasBody    bool
 	FolderName string
+	FolderRole string
 }
 
 // UpsertFolder создаёт или обновляет папку. При смене UIDVALIDITY письма
@@ -279,7 +280,7 @@ INSERT INTO bodies(message_id, raw) VALUES(?, ?) ON CONFLICT(message_id) DO UPDA
 const messageListSelect = `
 SELECT m.id, m.account_id, m.folder_id, m.uid, m.message_id, m.subject, m.from_name, m.from_addr,
 	m.to_addrs, m.msg_date, m.internal_date, m.size, m.seen, m.flagged, m.answered, m.draft,
-	m.has_attach, m.snippet, b.message_id IS NOT NULL, f.name
+	m.has_attach, m.snippet, b.message_id IS NOT NULL, f.name, f.role
 FROM messages m
 JOIN folders f ON f.id = m.folder_id
 LEFT JOIN bodies b ON b.message_id = m.id`
@@ -323,7 +324,7 @@ func (s *Store) queryMessages(ctx context.Context, query string, args ...any) ([
 		var date, internal int64
 		if err := rows.Scan(&m.ID, &m.AccountID, &m.FolderID, &m.UID, &m.MessageID, &m.Subject,
 			&m.FromName, &m.FromAddr, &m.ToAddrs, &date, &internal, &m.Size, &m.Seen, &m.Flagged,
-			&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody, &m.FolderName); err != nil {
+			&m.Answered, &m.Draft, &m.HasAttach, &m.Snippet, &m.HasBody, &m.FolderName, &m.FolderRole); err != nil {
 			return nil, fmt.Errorf("store: чтение письма: %w", err)
 		}
 		if date > 0 {
@@ -530,4 +531,46 @@ func (s *Store) ListFolderMessages(ctx context.Context, folderID int64, limit in
 	}
 	query := messageListSelect + " WHERE m.folder_id = ? ORDER BY m.id ASC LIMIT ?"
 	return s.queryMessages(ctx, query, folderID, limit)
+}
+
+// EnvelopeHeader тема и имя отправителя, которым нужно декодирование:
+// encoded-word (RFC 2047) или экранированные кавычки из quoted-string.
+type EnvelopeHeader struct {
+	ID       int64
+	Subject  string
+	FromName string
+}
+
+// ListEnvelopeHeadersToNormalize отдаёт письма, у которых тема или имя
+// отправителя остались закодированными: старые клиенты/рассылки шлют
+// KOI8-R, windows-1251, а IMAP ENVELOPE может отдавать имя с \" внутри.
+func (s *Store) ListEnvelopeHeadersToNormalize(ctx context.Context) ([]EnvelopeHeader, error) {
+	rows, err := s.read.QueryContext(ctx, `
+SELECT id, subject, from_name FROM messages
+WHERE subject LIKE '=?%' OR from_name LIKE '=?%' OR instr(from_name, char(92)) > 0
+ORDER BY id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: закодированные заголовки: %w", err)
+	}
+	defer rows.Close()
+	var out []EnvelopeHeader
+	for rows.Next() {
+		var item EnvelopeHeader
+		if err := rows.Scan(&item.ID, &item.Subject, &item.FromName); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}
+
+// UpdateMessageEnvelope обновляет тему и имя отправителя после декодирования.
+func (s *Store) UpdateMessageEnvelope(ctx context.Context, id int64, subject, fromName string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE messages SET subject = ?, from_name = ? WHERE id = ?", subject, fromName, id); err != nil {
+			return fmt.Errorf("store: тема и отправитель письма %d: %w", id, err)
+		}
+		return nil
+	})
 }

@@ -20,6 +20,7 @@ func (s *Service) StartBackground(ctx context.Context) {
 	s.StartOutboxWorker(ctx)
 	s.startIdleLoop(ctx)
 	go func() {
+		s.backfillEncodedHeaders(ctx)
 		s.backfillSearch(ctx)
 		s.runSync(ctx)
 		syncTick := time.NewTicker(s.cfg.SyncEvery)
@@ -196,8 +197,8 @@ func (s *Service) storeEnvelopes(ctx context.Context, account store.Account, fol
 			FolderID:   folderID,
 			UID:        e.UID,
 			MessageID:  e.MessageID,
-			Subject:    e.Subject,
-			FromName:   e.FromName,
+			Subject:    decodeHeaderWords(e.Subject),
+			FromName:   unescapeDisplayName(decodeHeaderWords(e.FromName)),
 			FromAddr:   e.FromAddr,
 			ToAddrs:    strings.Join(e.To, ", "),
 			Date:       e.Date,
@@ -219,8 +220,12 @@ func (s *Service) storeEnvelopes(ctx context.Context, account store.Account, fol
 
 // syncEnvelopeLabels переписывает метки, только если набор keywords на сервере
 // изменился.
-func (s *Service) syncEnvelopeLabels(ctx context.Context, pending []pendingLabel, labelCache map[string]int64) error {
+func (s *Service) syncEnvelopeLabels(ctx context.Context, accountID int64, pending []pendingLabel, labelCache map[string]int64) error {
 	if len(pending) == 0 {
+		return nil
+	}
+	// Сервер не принимает keywords: метки ящика локальные, не затираем их.
+	if s.labelsLocalOnly(ctx, accountID) {
 		return nil
 	}
 	ids := make([]int64, 0, len(pending))
@@ -316,7 +321,7 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 	if err != nil {
 		return err
 	}
-	if err := s.syncEnvelopeLabels(ctx, pending, labelCache); err != nil {
+	if err := s.syncEnvelopeLabels(ctx, account.ID, pending, labelCache); err != nil {
 		return err
 	}
 
@@ -386,7 +391,7 @@ func (s *Service) syncFolderIncremental(ctx context.Context, session MailSession
 	if err != nil {
 		return false, err
 	}
-	if err := s.syncEnvelopeLabels(ctx, pending, labelCache); err != nil {
+	if err := s.syncEnvelopeLabels(ctx, account.ID, pending, labelCache); err != nil {
 		return false, err
 	}
 	if err := s.fetchMissingBodies(ctx, session, fi.Name, local.ID); err != nil {

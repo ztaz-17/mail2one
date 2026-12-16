@@ -337,7 +337,7 @@ export function VirtualFoldersSection({
 
       <div className="virtual-group virtual-group-list">
         <div className="virtual-group-head">
-          <h4 className="virtual-group-title">{t('virtual.saved_title')}</h4>
+          <h4 className="virtual-group-title settings-subhead">{t('virtual.saved_title')}</h4>
         </div>
         {virtualFolders.length === 0 ? (
           <div className="virtual-empty">
@@ -385,7 +385,7 @@ export function VirtualFoldersSection({
       {formOpen ? (
       <form className="vf-form" ref={formRef} onSubmit={(event) => void submit(event)}>
         <div className="vf-form-head">
-          <h4 className="vf-form-title">
+          <h4 className="vf-form-title settings-group-title">
             {editingId ? t('virtual.editing_title') + ': ' + (editingItem?.name ?? '') : t('virtual.new_title')}
           </h4>
         </div>

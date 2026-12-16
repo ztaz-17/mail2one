@@ -34,6 +34,7 @@ export function readUiPreferences(): UiPreferences {
     idle_lock_minutes: readIdleLockMinutes(),
     sidebar_collapsed: readSidebarCollapsed(),
     send_shortcut: readSendShortcut(),
+    reading_action: readReadingAction(),
     theme_mode: storedThemeMode(),
     locale: storedLocale()
   }
@@ -55,6 +56,9 @@ export function applyUiPreferences(prefs: UiPreferences): void {
   }
   if (prefs.send_shortcut === 'ctrl-enter' || prefs.send_shortcut === 'enter') {
     localStorage.setItem(SEND_SHORTCUT_KEY, prefs.send_shortcut)
+  }
+  if (prefs.reading_action === 'next' || prefs.reading_action === 'list') {
+    localStorage.setItem(READING_ACTION_KEY, prefs.reading_action)
   }
   // Автоблокировка перечитывает минуты по этому событию.
   window.dispatchEvent(new Event('mail2one:idle-lock'))
@@ -131,4 +135,18 @@ export function saveSendShortcut(value: SendShortcut): void {
   const next = value === 'enter' ? 'enter' : 'ctrl-enter'
   localStorage.setItem(SEND_SHORTCUT_KEY, next)
   persist({ send_shortcut: next })
+}
+
+const READING_ACTION_KEY = 'mail2one.readingAction'
+export type ReadingAction = 'next' | 'list'
+
+/** Куда переходить после удаления/переноса/спама/отложения открытого письма. */
+export function readReadingAction(): ReadingAction {
+  return localStorage.getItem(READING_ACTION_KEY) === 'list' ? 'list' : 'next'
+}
+
+export function saveReadingAction(value: ReadingAction): void {
+  const next: ReadingAction = value === 'list' ? 'list' : 'next'
+  localStorage.setItem(READING_ACTION_KEY, next)
+  persist({ reading_action: next })
 }

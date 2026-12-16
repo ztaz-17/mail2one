@@ -8,10 +8,11 @@ interface HotkeysHelpDialogProps {
 }
 
 const ROWS = [
-  ['j / k, стрелки', 'help.jk'],
-  ['Enter', 'help.enter'],
-  ['u', 'help.u'],
+  ['↑ / ↓, j / k', 'help.move'],
+  ['→ / Enter', 'help.open'],
+  ['← / Backspace', 'help.back'],
   ['s', 'help.s'],
+  ['u', 'help.u'],
   ['Delete', 'help.del'],
   ['/', 'help.search'],
   ['?', 'help.help'],

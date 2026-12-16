@@ -5,22 +5,45 @@ import (
 	"strings"
 
 	"mail2one/internal/messages"
+	"mail2one/internal/store"
 )
 
 // Версия правил извлечения текста и индексации. При смене версии индекс и
 // сниппеты пересобираются из сохранённых тел писем один раз при старте.
-const searchIndexVersion = "4"
+const searchIndexVersion = "9"
 const metaSearchIndexVersion = "search_index_version"
+
+// SearchScope ограничивает поиск открытым разделом. Ровно одно из полей
+// обычно задано; пустой scope ищет по всем письмам (глобально).
+type SearchScope struct {
+	FolderID  int64
+	LabelID   int64
+	VirtualID string
+}
 
 // Search ищет письма по локальному индексу FTS5 с операторами.
 func (s *Service) Search(ctx context.Context, query string, folderID int64, limit int) ([]MessageView, error) {
+	return s.SearchScoped(ctx, query, SearchScope{FolderID: folderID}, limit)
+}
+
+// SearchScoped ищет письма по локальному индексу в пределах открытого
+// раздела: папки, метки или общей папки.
+func (s *Service) SearchScoped(ctx context.Context, query string, scope SearchScope, limit int) ([]MessageView, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 100
 	}
 	if strings.TrimSpace(query) == "" {
 		return []MessageView{}, nil
 	}
-	list, err := s.st.SearchMessagesFiltered(ctx, query, folderID, limit)
+	storeScope := store.SearchScope{FolderID: scope.FolderID, LabelID: scope.LabelID}
+	if scope.VirtualID != "" {
+		rules, err := s.virtualRules(ctx, scope.VirtualID)
+		if err != nil {
+			return nil, err
+		}
+		storeScope.Virtual = &rules
+	}
+	list, err := s.st.SearchMessagesScoped(ctx, query, storeScope, limit)
 	if err != nil {
 		return nil, err
 	}

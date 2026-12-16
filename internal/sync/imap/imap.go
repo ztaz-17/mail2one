@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"mime"
 	"net"
 	"strconv"
 	"strings"
@@ -16,9 +17,15 @@ import (
 
 	libimap "github.com/emersion/go-imap/v2"
 	"github.com/emersion/go-imap/v2/imapclient"
+	"github.com/emersion/go-message/charset"
 
 	"mail2one/internal/contracts"
 )
+
+// headerWordDecoder раскрывает encoded-word в ENVELOPE (KOI8-R, windows-1251,
+// iso-8859-5 и др.). Без него go-imap умеет только UTF-8/ASCII и оставляет
+// тему как есть.
+var headerWordDecoder = &mime.WordDecoder{CharsetReader: charset.Reader}
 
 const (
 	dialTimeout = 20 * time.Second
@@ -45,8 +52,9 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 	tlsConfig := &tls.Config{ServerName: account.IMAP.Host, MinVersion: tls.VersionTLS12}
 	sess := &Session{}
 	options := &imapclient.Options{
-		TLSConfig: tlsConfig,
-		Dialer:    &net.Dialer{Timeout: dialTimeout},
+		TLSConfig:   tlsConfig,
+		Dialer:      &net.Dialer{Timeout: dialTimeout},
+		WordDecoder: headerWordDecoder,
 		UnilateralDataHandler: &imapclient.UnilateralDataHandler{
 			Mailbox: func(data *imapclient.UnilateralDataMailbox) {
 				if data == nil || data.NumMessages == nil {
@@ -360,12 +368,19 @@ func (s *Session) SetFlags(ctx context.Context, folder string, uid uint32, add, 
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if s.selected != folder || !s.selectedRW {
-		if _, err := s.client.Select(folder, nil).Wait(); err != nil {
+	keywords := hasCustomFlags(add) || hasCustomFlags(remove)
+	// Для keywords всегда перечитываем SELECT: нужен PERMANENTFLAGS, чтобы
+	// заранее понять, принимает ли сервер пользовательские метки.
+	if s.selected != folder || !s.selectedRW || keywords {
+		data, err := s.client.Select(folder, nil).Wait()
+		if err != nil {
 			return fmt.Errorf("imap: открытие папки %s для записи: %w", folder, err)
 		}
 		s.selected = folder
 		s.selectedRW = true
+		if keywords && !keywordsSupported(data.PermanentFlags, add, remove) {
+			return fmt.Errorf("%w: папка %s", contracts.ErrKeywordsUnsupported, folder)
+		}
 	}
 	set := libimap.UIDSetNum(libimap.UID(uid))
 	if len(add) > 0 {
@@ -375,6 +390,9 @@ func (s *Session) SetFlags(ctx context.Context, folder string, uid uint32, add, 
 			Silent: true,
 		}
 		if err := s.client.Store(set, store, nil).Close(); err != nil {
+			if keywords && keywordRejected(err) {
+				return fmt.Errorf("%w: %v", contracts.ErrKeywordsUnsupported, err)
+			}
 			return fmt.Errorf("imap: добавление пометок: %w", err)
 		}
 	}
@@ -385,10 +403,76 @@ func (s *Session) SetFlags(ctx context.Context, folder string, uid uint32, add, 
 			Silent: true,
 		}
 		if err := s.client.Store(set, store, nil).Close(); err != nil {
+			if keywords && keywordRejected(err) {
+				return fmt.Errorf("%w: %v", contracts.ErrKeywordsUnsupported, err)
+			}
 			return fmt.Errorf("imap: снятие пометок: %w", err)
 		}
 	}
 	return nil
+}
+
+// hasCustomFlags сообщает, есть ли среди флагов пользовательские keywords
+// (в отличие от системных \Seen, \Flagged и т.п.).
+func hasCustomFlags(flags []string) bool {
+	for _, flag := range flags {
+		if flag == "" || strings.HasPrefix(flag, "\\") {
+			continue
+		}
+		return true
+	}
+	return false
+}
+
+// keywordsSupported проверяет PERMANENTFLAGS: \* разрешает любые keywords,
+// иначе конкретный keyword должен уже быть в списке постоянных.
+func keywordsSupported(permanent []libimap.Flag, add, remove []string) bool {
+	all := make([]string, 0, len(add)+len(remove))
+	for _, flag := range add {
+		if flag != "" && !strings.HasPrefix(flag, "\\") {
+			all = append(all, flag)
+		}
+	}
+	for _, flag := range remove {
+		if flag != "" && !strings.HasPrefix(flag, "\\") {
+			all = append(all, flag)
+		}
+	}
+	if len(all) == 0 {
+		return true
+	}
+	for _, p := range permanent {
+		if string(p) == "\\*" {
+			return true
+		}
+	}
+	for _, need := range all {
+		found := false
+		for _, p := range permanent {
+			if strings.EqualFold(string(p), need) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return true
+}
+
+// keywordRejected узнаёт отказ сервера разобрать пользовательский флаг.
+func keywordRejected(err error) bool {
+	if err == nil {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	for _, marker := range []string{"unable to parse flag", "invalid flag", "bad flag", "unknown flag", "flags not supported"} {
+		if strings.Contains(text, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func toFlags(values []string) []libimap.Flag {

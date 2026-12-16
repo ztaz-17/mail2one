@@ -90,6 +90,11 @@ func validatePreference(key string, value any) error {
 		if !ok || (v != "ru" && v != "en") {
 			return fmt.Errorf("%w: locale", ErrInvalidPreference)
 		}
+	case "reading_action":
+		v, ok := value.(string)
+		if !ok || (v != "next" && v != "list") {
+			return fmt.Errorf("%w: reading_action", ErrInvalidPreference)
+		}
 	default:
 		return fmt.Errorf("%w: %s", ErrInvalidPreference, key)
 	}

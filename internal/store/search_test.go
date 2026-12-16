@@ -87,6 +87,71 @@ func TestSearchMessages(t *testing.T) {
 	}
 }
 
+// TestSearchScopeCurrentView проверяет, что поиск в пределах открытого
+// раздела не показывает письма из других папок: поиск во «Все входящие»
+// не должен находить письма из Корзины, а поиск по метке — только с меткой.
+func TestSearchScopeCurrentView(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	accountID, _ := st.InsertAccount(ctx, Account{Email: "s@example.org", IMAPHost: "h", IMAPPort: 993, SMTPHost: "h", SMTPPort: 465})
+	inbox, _ := st.UpsertFolder(ctx, Folder{AccountID: accountID, Name: "INBOX", Role: "inbox", UIDValidity: 1})
+	trash, _ := st.UpsertFolder(ctx, Folder{AccountID: accountID, Name: "Trash", Role: "trash", UIDValidity: 1})
+	junk, _ := st.UpsertFolder(ctx, Folder{AccountID: accountID, Name: "Junk", Role: "junk", UIDValidity: 1})
+	mInbox, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: inbox, UID: 1, Subject: "Bybit: вход", FromName: "Bybit", FromAddr: "no-reply@bybit.example"})
+	mTrash, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: trash, UID: 1, Subject: "Bybit: старый вход", FromName: "Bybit", FromAddr: "no-reply@bybit.example"})
+	mJunk, _ := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: junk, UID: 1, Subject: "Bybit: спам", FromName: "Bybit", FromAddr: "no-reply@bybit.example"})
+	for _, id := range []int64{mInbox, mTrash, mJunk} {
+		if err := st.IndexMessage(ctx, id, "Bybit", "", "Bybit", "no-reply@bybit.example"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	labelID, err := st.CreateLabel(ctx, "bybit", "Bybit", "blue")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetMessageLabels(ctx, mTrash, []int64{labelID}); err != nil {
+		t.Fatal(err)
+	}
+
+	global, err := st.SearchMessages(ctx, "bybit", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(global) != 3 {
+		t.Fatalf("глобальный поиск: ожидали 3 письма, получили %+v", global)
+	}
+
+	folder, err := st.SearchMessagesFiltered(ctx, "bybit", inbox, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(folder) != 1 || folder[0].ID != mInbox {
+		t.Errorf("поиск по папке: ожидали только письмо из INBOX, получили %+v", folder)
+	}
+
+	inboxRules := VirtualRules{Roles: []string{"inbox"}}
+	virtual, err := st.SearchMessagesScoped(ctx, "bybit", SearchScope{Virtual: &inboxRules}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(virtual) != 1 || virtual[0].ID != mInbox {
+		t.Errorf("поиск во «Все входящие»: ожидали только INBOX, получили %+v", virtual)
+	}
+
+	byLabel, err := st.SearchMessagesScoped(ctx, "bybit", SearchScope{LabelID: labelID}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(byLabel) != 1 || byLabel[0].ID != mTrash {
+		t.Errorf("поиск по метке: ожидали помеченное письмо, получили %+v", byLabel)
+	}
+}
+
 // TestSearchStrictSender проверяет, что свободный запрос ищет по отправителю
 // и теме, а не по телу: «face» находит письма от Facebook, а не каждое письмо,
 // где слово face встречается в тексте или в CSS.

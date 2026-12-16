@@ -54,8 +54,10 @@ type Parsed struct {
 
 // Parse разбирает сырое письмо целиком вместе с вложениями.
 func Parse(raw []byte) (*Parsed, error) {
-	mr, err := mail.CreateReader(bytes.NewReader(raw))
-	if err != nil {
+	mr, err := mail.CreateReader(bytes.NewReader(sanitizeTransferEncoding(repairMultipartBoundaries(raw))))
+	// Неизвестная кодировка текста не должна мешать открыть письмо: go-message
+	// возвращает рабочий Reader вместе с такой ошибкой.
+	if err != nil && !gem.IsUnknownCharset(err) {
 		return nil, fmt.Errorf("messages: разбор письма: %w", err)
 	}
 	defer mr.Close()
@@ -111,11 +113,16 @@ func Parse(raw []byte) (*Parsed, error) {
 	return out, nil
 }
 
+// snippetLimit — запас текста для превью в списке. Обрезка по ширине строки
+// делается в CSS (ellipsis), а не по количеству символов; этого запаса хватает
+// даже для очень широкого списка.
+const snippetLimit = 1000
+
 // ParseForIndex быстро достаёт сниппет, полный текст для поиска и признак
 // вложения, не держа содержимое вложений в памяти.
 func ParseForIndex(raw []byte) (snippet string, bodyText string, hasAttach bool, err error) {
-	mr, err := mail.CreateReader(bytes.NewReader(raw))
-	if err != nil {
+	mr, err := mail.CreateReader(bytes.NewReader(sanitizeTransferEncoding(repairMultipartBoundaries(raw))))
+	if err != nil && !gem.IsUnknownCharset(err) {
 		return "", "", false, fmt.Errorf("messages: разбор письма: %w", err)
 	}
 	defer mr.Close()
@@ -167,7 +174,7 @@ func ParseForIndex(raw []byte) (snippet string, bodyText string, hasAttach bool,
 			full = htmlText
 		}
 	}
-	return cut(collapseSpace(snippetSrc), 200), cut(full, 200000), hasAttach, nil
+	return cut(collapseSpace(snippetSrc), snippetLimit), cut(full, 200000), hasAttach, nil
 }
 
 func (p *Parsed) addAttachment(header interface {

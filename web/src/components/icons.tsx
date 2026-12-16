@@ -37,6 +37,9 @@ export type IconName =
   | 'check'
   | 'calendar'
   | 'help'
+  | 'code'
+  | 'text'
+  | 'headers'
 
 interface IconProps {
   name: IconName
@@ -118,6 +121,30 @@ const SHAPES: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="9" />
       <path d="M9.6 9.2a2.5 2.5 0 1 1 3.6 2.3c-.8.4-1.2 1-1.2 1.8" />
       <path d="M12 16.8h.01" />
+    </>
+  ),
+  code: (
+    <>
+      <path d="m8 7-5 5 5 5" />
+      <path d="m16 7 5 5-5 5" />
+      <path d="m13.5 4-3 16" />
+    </>
+  ),
+  text: (
+    <>
+      <path d="M5 6h14" />
+      <path d="M5 11h14" />
+      <path d="M5 16h9" />
+    </>
+  ),
+  headers: (
+    <>
+      <circle cx="4" cy="6" r="1" />
+      <circle cx="4" cy="12" r="1" />
+      <circle cx="4" cy="18" r="1" />
+      <path d="M8 6h12" />
+      <path d="M8 12h12" />
+      <path d="M8 18h12" />
     </>
   ),
   folder: (

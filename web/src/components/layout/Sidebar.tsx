@@ -6,6 +6,7 @@ import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
 import { compareFolders, folderLabel } from '../../lib/folders'
 import { labelColorProps } from '../../lib/colors'
+import { isMobileViewport } from '../../lib/viewport'
 import { virtualIcon } from '../../lib/virtual'
 import { useTheme } from '../../theme'
 import { useAppShell } from './AppShell'
@@ -185,7 +186,7 @@ export function Sidebar({
     journal: () => { closeMobile(); onOpenJournal() },
     help: () => { closeMobile(); onOpenHelp() },
     collapse: () => {
-      if (typeof window !== 'undefined' && window.matchMedia('(max-width: 900px)').matches) closeMobile()
+      if (isMobileViewport()) closeMobile()
       else appShell.openSidebar()
     },
     logout: () => onLogout(),

@@ -11,6 +11,10 @@ import (
 // ErrConflict операция не выполнена из-за конфликта на сервере.
 var ErrConflict = errors.New("contracts: конфликт")
 
+// ErrKeywordsUnsupported сервер не принимает пользовательские IMAP keywords.
+// Метки такого ящика хранятся только локально.
+var ErrKeywordsUnsupported = errors.New("contracts: сервер не поддерживает keywords")
+
 // CommandType вид команды, меняющей состояние.
 type CommandType string
 

@@ -104,3 +104,43 @@ func TestCleanTextCollapsesEmptyLines(t *testing.T) {
 		t.Fatalf("cleanText = %q, want %q", got, want)
 	}
 }
+
+func TestParseForIndexKeepsLongSnippet(t *testing.T) {
+	body := strings.Repeat("Длинное тело письма для превью в списке. ", 30)
+	raw := "From: user@example.org\r\n" +
+		"To: example@example.org\r\n" +
+		"Subject: Long\r\n" +
+		"Date: Mon, 01 Dec 2025 10:00:00 +0300\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n" +
+		"Content-Transfer-Encoding: 8bit\r\n" +
+		"\r\n" + body
+	snippet, _, _, err := ParseForIndex([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len([]rune(snippet)) <= 200 {
+		t.Fatalf("сниппет обрезан по-старому: %d символов", len([]rune(snippet)))
+	}
+	if !strings.HasSuffix(snippet, "…") {
+		t.Fatalf("длинный сниппет должен заканчиваться многоточием")
+	}
+}
+
+func TestParseKoi8rEncodedSubject(t *testing.T) {
+	raw := "From: =?koi8-r?B?wcLD?= <billing@example.org>\r\n" +
+		"To: user@example.org\r\n" +
+		"Subject: =?koi8-r?B?9NLFws/Xwc7JxSDPwiDP0MzB1MUg2sHEz8zWxc7Oz9PUySDawSDV0w==?= =?koi8-r?B?zNXHySDv7+8gIvXrICLwwdLLz9fB0SI=?=\r\n" +
+		"Date: Mon, 01 Dec 2025 10:00:00 +0300\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n" +
+		"Content-Transfer-Encoding: 8bit\r\n" +
+		"\r\n" +
+		"Текст письма.\r\n"
+	parsed, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `Требование об оплате задолженности за услуги ООО "УК "Парковая"`
+	if parsed.Subject != want {
+		t.Fatalf("тема %q, ожидали %q", parsed.Subject, want)
+	}
+}

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
+import type { IconName } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
 import { groupFoldersByAccount } from '../../lib/folders'
@@ -15,6 +16,12 @@ import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
 type Mode = 'html' | 'text' | 'headers'
+
+const MODE_ICONS: Record<Mode, IconName> = {
+  html: 'code',
+  text: 'text',
+  headers: 'headers'
+}
 
 
 function splitQuote(message: MessageFull): {
@@ -207,7 +214,9 @@ export function ReadingPane({
     setQuoteCollapsed(true)
   }, [message?.id])
 
-  if (loading) {
+  // Пока грузится следующее письмо, старое остаётся на экране: его успевает
+  // проводить анимацией, а не подменяет надпись «Загрузка…».
+  if (loading && !message) {
     return (
       <section className="reading-pane">
         <div className="reading-empty">{t('read.loading')}</div>
@@ -391,9 +400,12 @@ export function ReadingPane({
       draftError: Boolean(draft?.last_error),
       draftLastError: draft?.last_error ?? '',
       canCancelDraft: Boolean(draft && (draft.status === 'pending' || draft.status === 'manual')),
+      modeGroupTitle: t('read.mode_group'),
       modes: (['html', 'text', 'headers'] as Mode[]).map((item) => ({
         id: item,
         label: t('read.mode.' + item),
+        title: t('read.mode.' + item),
+        icon: MODE_ICONS[item],
         active: mode === item
       }))
     }
@@ -462,9 +474,6 @@ export function ReadingPane({
         {t('read.back')}
       </button>
       <header className="reading-head">
-        <button type="button" className="reading-collapse icon-button" title={t('read.collapse')} aria-label={t('read.collapse')} onClick={onBack}>
-          <Icon name="chevron-right" size={18} />
-        </button>
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
         {(thread?.length ?? 0) > 1 ? (
           <div className="reading-thread">
@@ -625,6 +634,7 @@ export function ReadingPane({
           </span>
         </div>
         <div className="reading-toolbar">
+          <div className="reading-tools">
           <button
             type="button"
             className={'icon-button' + (message.flagged ? ' is-starred' : '')}
@@ -691,20 +701,21 @@ export function ReadingPane({
             </div>
           </details>
 
-          <span className="reading-toolbar-spacer" />
-
-          <div className="segmented reading-modes" role="group" aria-label={t('read.mode.html')}>
+          <div className="segmented reading-modes" role="group" aria-label={t('read.mode_group')}>
             {(['html', 'text', 'headers'] as Mode[]).map((item) => (
               <button
                 key={item}
                 type="button"
                 className={'mode-button' + (mode === item ? ' is-active' : '')}
+                title={t('read.mode.' + item)}
+                aria-label={t('read.mode.' + item)}
                 aria-pressed={mode === item}
                 onClick={() => setMode(item)}
               >
-                {t('read.mode.' + item)}
+                <Icon name={MODE_ICONS[item]} size={16} />
               </button>
             ))}
+          </div>
           </div>
         </div>
         {!message.images_allowed && message.has_remote_images ? (
@@ -714,12 +725,6 @@ export function ReadingPane({
           </span>
         ) : null}
       </header>
-
-      {mode !== 'headers' && message.attachments.length > 0 ? (
-        <div className="reading-attachments">
-          <AttachmentCards message={message} />
-        </div>
-      ) : null}
 
       <div className="reading-body">
         {mode === 'html' ? (
@@ -748,6 +753,12 @@ export function ReadingPane({
           <button type="button" className="ghost-button" onClick={() => setQuoteCollapsed((value) => !value)}>
             {quoteCollapsed ? t('read.show_quote') : t('read.hide_quote')}
           </button>
+        </div>
+      ) : null}
+
+      {mode !== 'headers' && message.attachments.length > 0 ? (
+        <div className="reading-attachments">
+          <AttachmentCards message={message} />
         </div>
       ) : null}
 

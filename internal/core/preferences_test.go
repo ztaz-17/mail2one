@@ -26,6 +26,7 @@ func TestPreferencesDefaultsAndSave(t *testing.T) {
 		"send_shortcut":     "enter",
 		"theme_mode":        "dark",
 		"locale":            "en",
+		"reading_action":    "list",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -37,7 +38,8 @@ func TestPreferencesDefaultsAndSave(t *testing.T) {
 	pageSize, _ := intPreference(prefs["page_size"])
 	sendDelay, _ := intPreference(prefs["send_delay"])
 	if pageSize != 25 || sendDelay != 10 || prefs["sidebar_collapsed"] != true ||
-		prefs["send_shortcut"] != "enter" || prefs["theme_mode"] != "dark" || prefs["locale"] != "en" {
+		prefs["send_shortcut"] != "enter" || prefs["theme_mode"] != "dark" || prefs["locale"] != "en" ||
+		prefs["reading_action"] != "list" {
 		t.Fatalf("после частичного обновления: %+v", prefs)
 	}
 	if _, err := svc.SavePreferences(ctx, map[string]any{"idle_lock_minutes": 15}); err != nil {
@@ -59,6 +61,7 @@ func TestPreferencesDefaultsAndSave(t *testing.T) {
 		{"send_shortcut": "tab"},
 		{"theme_mode": "sepia"},
 		{"locale": "de"},
+		{"reading_action": "back"},
 		{"unknown": true},
 	} {
 		if _, err := svc.SavePreferences(ctx, patch); !errors.Is(err, ErrInvalidPreference) {

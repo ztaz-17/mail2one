@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode"
 
+	"mail2one/internal/contracts"
 	"mail2one/internal/store"
 )
 
@@ -138,16 +139,28 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 		byAccount[message.AccountID][name] = append(byAccount[message.AccountID][name], message.UID)
 	}
 	for accountID, folders := range byAccount {
+		if s.labelsLocalOnly(ctx, accountID) {
+			continue
+		}
 		session, err := s.openAccountSession(ctx, accountID)
 		if err != nil {
 			return err
 		}
+		localOnly := false
 		for folderName, uids := range folders {
 			for _, uid := range uids {
 				if err := session.SetFlags(ctx, folderName, uid, nil, []string{label.Keyword}); err != nil {
+					if errors.Is(err, contracts.ErrKeywordsUnsupported) {
+						s.markLabelsLocalOnly(ctx, accountID)
+						localOnly = true
+						break
+					}
 					_ = session.Close()
 					return err
 				}
+			}
+			if localOnly {
+				break
 			}
 		}
 		if err := session.Close(); err != nil {
@@ -358,7 +371,24 @@ func flagOps(flag string, value bool) (add, remove []string) {
 	return nil, []string{flag}
 }
 
+const labelsLocalMetaPrefix = "labels.local."
+
+// labelsLocalOnly сообщает, что сервер этого ящика не принимает
+// пользовательские keywords и метки ящика живут только в локальной базе.
+func (s *Service) labelsLocalOnly(ctx context.Context, accountID int64) bool {
+	value, ok, err := s.st.GetMeta(ctx, fmt.Sprintf("%s%d", labelsLocalMetaPrefix, accountID))
+	return err == nil && ok && value == "1"
+}
+
+func (s *Service) markLabelsLocalOnly(ctx context.Context, accountID int64) {
+	if err := s.st.SetMeta(ctx, fmt.Sprintf("%s%d", labelsLocalMetaPrefix, accountID), "1"); err != nil {
+		s.log.Warn("метки ящика локальные", "account_id", accountID, "error", err)
+	}
+}
+
 // AddMessageLabels вешает метки на письмо и пишет keywords на сервер.
+// Если сервер не принимает keywords, метка сохраняется локально; синхронизация
+// такого ящика локальные метки не затирает.
 func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelIDs []int64) error {
 	if len(labelIDs) == 0 {
 		return nil
@@ -367,12 +397,24 @@ func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelID
 	if err != nil {
 		return err
 	}
-	keywords := make([]string, 0, len(labels))
-	for _, l := range labels {
-		keywords = append(keywords, l.Keyword)
-	}
-	if err := s.setMessageServerFlags(ctx, messageID, keywords, nil); err != nil {
+	message, err := s.st.GetMessage(ctx, messageID)
+	if err != nil {
 		return err
+	}
+	localOnly := s.labelsLocalOnly(ctx, message.AccountID)
+	if !localOnly {
+		keywords := make([]string, 0, len(labels))
+		for _, l := range labels {
+			keywords = append(keywords, l.Keyword)
+		}
+		if err := s.setMessageServerFlags(ctx, messageID, keywords, nil); err != nil {
+			if errors.Is(err, contracts.ErrKeywordsUnsupported) {
+				s.markLabelsLocalOnly(ctx, message.AccountID)
+				localOnly = true
+			} else {
+				return err
+			}
+		}
 	}
 	current, err := s.st.MessageLabels(ctx, messageID)
 	if err != nil {
@@ -392,7 +434,11 @@ func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelID
 	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
 		return err
 	}
-	_ = s.addJournal(ctx, "action", 0, "Поставлены метки", keywordList(labels))
+	detail := keywordList(labels)
+	if localOnly {
+		detail += " (локально)"
+	}
+	_ = s.addJournal(ctx, "action", 0, "Поставлены метки", detail)
 	return nil
 }
 
@@ -405,14 +451,26 @@ func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labe
 	if err != nil {
 		return err
 	}
+	message, err := s.st.GetMessage(ctx, messageID)
+	if err != nil {
+		return err
+	}
 	keywords := make([]string, 0, len(labels))
 	remove := make(map[int64]bool, len(labels))
 	for _, l := range labels {
 		keywords = append(keywords, l.Keyword)
 		remove[l.ID] = true
 	}
-	if err := s.setMessageServerFlags(ctx, messageID, nil, keywords); err != nil {
-		return err
+	localOnly := s.labelsLocalOnly(ctx, message.AccountID)
+	if !localOnly {
+		if err := s.setMessageServerFlags(ctx, messageID, nil, keywords); err != nil {
+			if errors.Is(err, contracts.ErrKeywordsUnsupported) {
+				s.markLabelsLocalOnly(ctx, message.AccountID)
+				localOnly = true
+			} else {
+				return err
+			}
+		}
 	}
 	current, err := s.st.MessageLabels(ctx, messageID)
 	if err != nil {
@@ -427,7 +485,11 @@ func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labe
 	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
 		return err
 	}
-	_ = s.addJournal(ctx, "action", 0, "Сняты метки", keywordList(labels))
+	detail := keywordList(labels)
+	if localOnly {
+		detail += " (локально)"
+	}
+	_ = s.addJournal(ctx, "action", 0, "Сняты метки", detail)
 	return nil
 }
 

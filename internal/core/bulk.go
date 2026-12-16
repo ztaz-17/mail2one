@@ -48,6 +48,46 @@ var ErrInvalidBulkAction = errors.New("core: неизвестное массов
 
 const bulkLimit = 200
 
+// bulkActionOne применяет одно массовое действие к одному письму.
+// Возвращает true, если письмо исчезло из текущей папки (нужна синхронизация).
+func (s *Service) bulkActionOne(ctx context.Context, id int64, action string, folderID int64) (bool, error) {
+	switch action {
+	case "mark_read":
+		return false, s.SetMessageSeen(ctx, id, true)
+	case "mark_unread":
+		return false, s.SetMessageSeen(ctx, id, false)
+	case "star":
+		return false, s.SetMessageFlagged(ctx, id, true)
+	case "unstar":
+		return false, s.SetMessageFlagged(ctx, id, false)
+	case "trash":
+		return true, s.deleteMessage(ctx, id, false, false)
+	case "delete_forever":
+		return true, s.deleteMessage(ctx, id, true, false)
+	case "move":
+		if folderID <= 0 {
+			return false, fmt.Errorf("%w: не выбрана папка", ErrInvalidBulkAction)
+		}
+		return true, s.moveMessage(ctx, id, folderID, false)
+	case "spam":
+		return true, s.bulkMoveByRole(ctx, id, "junk")
+	case "not_spam":
+		return true, s.bulkMoveByRole(ctx, id, "inbox")
+	case "label_add":
+		if folderID <= 0 {
+			return false, fmt.Errorf("%w: не выбрана метка", ErrInvalidBulkAction)
+		}
+		return false, s.AddMessageLabels(ctx, id, []int64{folderID})
+	case "label_remove":
+		if folderID <= 0 {
+			return false, fmt.Errorf("%w: не выбрана метка", ErrInvalidBulkAction)
+		}
+		return false, s.RemoveMessageLabels(ctx, id, []int64{folderID})
+	default:
+		return false, ErrInvalidBulkAction
+	}
+}
+
 // BulkAction применяет действие к набору писем.
 func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, folderID int64) (BulkResult, error) {
 	if len(ids) == 0 {
@@ -62,47 +102,17 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 		if ctx.Err() != nil {
 			return result, ctx.Err()
 		}
-		var err error
-		switch action {
-		case "mark_read":
-			err = s.SetMessageSeen(ctx, id, true)
-		case "mark_unread":
-			err = s.SetMessageSeen(ctx, id, false)
-		case "star":
-			err = s.SetMessageFlagged(ctx, id, true)
-		case "unstar":
-			err = s.SetMessageFlagged(ctx, id, false)
-		case "trash":
-			err = s.deleteMessage(ctx, id, false, false)
-			moved = true
-		case "move":
-			if folderID <= 0 {
-				return result, fmt.Errorf("%w: не выбрана папка", ErrInvalidBulkAction)
-			}
-			err = s.moveMessage(ctx, id, folderID, false)
-			moved = true
-		case "spam":
-			err = s.bulkMoveByRole(ctx, id, "junk")
-			moved = true
-		case "not_spam":
-			err = s.bulkMoveByRole(ctx, id, "inbox")
-			moved = true
-		case "label_add", "label_remove":
-			if folderID <= 0 {
-				return result, fmt.Errorf("%w: не выбрана метка", ErrInvalidBulkAction)
-			}
-			if action == "label_add" {
-				err = s.AddMessageLabels(ctx, id, []int64{folderID})
-			} else {
-				err = s.RemoveMessageLabels(ctx, id, []int64{folderID})
-			}
-		default:
-			return result, ErrInvalidBulkAction
-		}
+		changed, err := s.bulkActionOne(ctx, id, action, folderID)
 		if err != nil {
+			if errors.Is(err, ErrInvalidBulkAction) {
+				return result, err
+			}
 			result.Failed++
 			result.Errors = append(result.Errors, err.Error())
 			continue
+		}
+		if changed {
+			moved = true
 		}
 		result.Updated++
 	}

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useTheme } from '../../theme'
+import { isMobileViewport } from '../../lib/viewport'
 
 // Стили письма живут внутри Shadow DOM, чтобы разметка письма не текла
 // в интерфейс, а интерфейс не ломал вёрстку письма.
@@ -8,6 +9,8 @@ import { useTheme } from '../../theme'
 const EMAIL_CSS = `
   :host { display: block; }
   * { box-sizing: border-box; }
+  .mail-fit { width: 100%; overflow: hidden; }
+  .mail-content { width: 100%; }
   body, div, p, span, td, th, li {
     font-family: inherit;
     font-size: 14px;
@@ -61,7 +64,60 @@ export function HtmlBody({ html }: HtmlBodyProps) {
     const host = hostRef.current
     if (!host) return
     const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
-    root.innerHTML = '<style>' + EMAIL_CSS + '</style>' + html
+    root.innerHTML =
+      '<style>' + EMAIL_CSS + '</style><div class="mail-fit"><div class="mail-content">' + html + '</div></div>'
+    const fit = root.querySelector<HTMLElement>('.mail-fit')
+    const content = root.querySelector<HTMLElement>('.mail-content')
+    if (!fit || !content) return
+    let frame = 0
+    let disposed = false
+
+    // Широкие фиксированные рассылки (600px и больше) на телефоне
+    // уменьшаем целиком, чтобы письмо влезало в экран, а не обрезалось.
+    const applyFit = () => {
+      if (disposed) return
+      const available = host.clientWidth
+      if (!isMobileViewport() || available <= 0) {
+        content.style.transform = ''
+        content.style.transformOrigin = ''
+        content.style.width = ''
+        fit.style.height = ''
+        return
+      }
+      content.style.transform = 'none'
+      content.style.transformOrigin = ''
+      content.style.width = ''
+      fit.style.height = ''
+      const natural = content.scrollWidth
+      if (natural <= available + 1) return
+      const scale = available / natural
+      content.style.width = natural + 'px'
+      content.style.transformOrigin = 'top left'
+      content.style.transform = 'scale(' + scale + ')'
+      fit.style.height = Math.ceil(content.offsetHeight * scale) + 'px'
+    }
+    const schedule = () => {
+      if (disposed || frame) return
+      frame = window.requestAnimationFrame(() => {
+        frame = 0
+        applyFit()
+      })
+    }
+    const onLoad = () => schedule()
+    const observer = new ResizeObserver(schedule)
+    observer.observe(content)
+    root.addEventListener('load', onLoad, true)
+    root.addEventListener('error', onLoad, true)
+    window.addEventListener('resize', schedule)
+    schedule()
+    return () => {
+      disposed = true
+      if (frame) window.cancelAnimationFrame(frame)
+      observer.disconnect()
+      root.removeEventListener('load', onLoad, true)
+      root.removeEventListener('error', onLoad, true)
+      window.removeEventListener('resize', schedule)
+    }
   }, [html])
 
   return <div ref={hostRef} className={'mail-html' + (resolved === 'dark' ? ' is-dark' : '')} />

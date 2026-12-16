@@ -12,8 +12,8 @@ import { ApiError, api } from '../../lib/api'
 import type { Account, AccountCheck, AutoresponderConfig, Branding, DiagnosticsView, Folder, Label, MailTemplate, Reminder, SenderListsConfig, Settings, Signature, VirtualFolder } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { brandIconFromFile } from '../../lib/brandIcon'
-import { readIdleLockMinutes, readPageSize, readSendDelay, readSendShortcut, saveIdleLockMinutes, savePageSize, saveSendDelay, saveSendShortcut } from '../../lib/preferences'
-import type { SendShortcut } from '../../lib/preferences'
+import { readIdleLockMinutes, readPageSize, readReadingAction, readSendDelay, readSendShortcut, saveIdleLockMinutes, savePageSize, saveReadingAction, saveSendDelay, saveSendShortcut } from '../../lib/preferences'
+import type { ReadingAction, SendShortcut } from '../../lib/preferences'
 
 
 interface SettingsDialogProps {
@@ -110,6 +110,7 @@ export function SettingsDialog({
   const [themeBusy, setThemeBusy] = useState(false)
   const [themeError, setThemeError] = useState('')
   const [pageSize, setPageSize] = useState(readPageSize)
+  const [afterAction, setAfterActionState] = useState<ReadingAction>(readReadingAction)
   const [sendMode, setSendMode] = useState<'now' | 'delay'>(() => decomposeDelay(readSendDelay()).mode)
   const [sendAmount, setSendAmount] = useState(() => decomposeDelay(readSendDelay()).amount)
   const [sendUnit, setSendUnit] = useState<DelayUnit>(() => decomposeDelay(readSendDelay()).unit)
@@ -395,6 +396,12 @@ export function SettingsDialog({
     setPageSize(value)
     savePageSize(value)
     onPageSizeChanged(value)
+  }
+
+  const changeAfterAction = (value: string) => {
+    const action: ReadingAction = value === 'list' ? 'list' : 'next'
+    setAfterActionState(action)
+    saveReadingAction(action)
   }
 
   const detectAccount = async () => {
@@ -824,6 +831,10 @@ export function SettingsDialog({
         pageSizeOptions: [25, 50, 100, 200].map((value) => ({
           value: String(value), label: String(value), active: pageSize === value
         })),
+        afterActionOptions: [
+          { value: 'next', label: t('settings.after_action.next'), active: afterAction === 'next' },
+          { value: 'list', label: t('settings.after_action.list'), active: afterAction === 'list' }
+        ],
         shortcutOptions: [
           { value: 'ctrl-enter', label: 'Ctrl+Enter', active: sendShortcut === 'ctrl-enter' },
           { value: 'enter', label: 'Enter', active: sendShortcut === 'enter' }
@@ -869,6 +880,7 @@ export function SettingsDialog({
       }}
       actions={{
         changePageSize: (_event, value) => changePageSize(Number(value)),
+        setAfterAction: (_event, value) => changeAfterAction(value),
         setSendShortcut: (_event, value) => changeSendShortcut(value),
         saveBranding: () => void saveBranding(),
         pickBrandIcon: (event) => void pickBrandIcon(event as React.ChangeEvent<HTMLInputElement>),
@@ -919,6 +931,16 @@ export function SettingsDialog({
             {[25, 50, 100, 200].map((value) => (
               <button key={value} type="button" className={pageSize === value ? 'is-active' : ''} onClick={() => changePageSize(value)}>{value}</button>
             ))}
+          </div>
+        </div>
+        <div className="settings-row">
+          <div className="settings-row-text">
+            <span className="settings-label">{t('settings.after_action')}</span>
+            <span className="settings-desc">{t('settings.after_action_hint')}</span>
+          </div>
+          <div className="settings-row-control settings-segmented">
+            <button type="button" className={afterAction === 'next' ? 'is-active' : ''} onClick={() => changeAfterAction('next')}>{t('settings.after_action.next')}</button>
+            <button type="button" className={afterAction === 'list' ? 'is-active' : ''} onClick={() => changeAfterAction('list')}>{t('settings.after_action.list')}</button>
           </div>
         </div>
         <div className="settings-row">

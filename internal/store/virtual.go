@@ -196,33 +196,43 @@ func (s *Store) CountMessagesVirtual(ctx context.Context, rules VirtualRules) (t
 }
 
 func virtualWhere(rules VirtualRules) (string, []any) {
+	conditions, args := virtualConditions(rules)
+	if len(conditions) == 0 {
+		return " WHERE 1 = 1", args
+	}
+	return " WHERE " + strings.Join(conditions, " AND "), args
+}
+
+// virtualConditions возвращает условия общей папки без префикса WHERE:
+// их использует и список, и поиск в пределах открытого раздела.
+func virtualConditions(rules VirtualRules) ([]string, []any) {
 	rules = rules.normalized()
-	query := " WHERE 1 = 1"
+	conditions := make([]string, 0, 8)
 	args := []any{}
 	// Отложенные письма не показываем в общих папках до срока; старое
 	// условие snoozed=true оставляет только отложенные.
 	if rules.Snoozed {
-		query += " AND m.snoozed_until > CAST(strftime('%s','now') AS INTEGER)"
+		conditions = append(conditions, "m.snoozed_until > CAST(strftime('%s','now') AS INTEGER)")
 	} else {
-		query += " AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"
+		conditions = append(conditions, "(m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))")
 	}
 	switch rules.State {
 	case "read":
-		query += " AND m.seen = 1"
+		conditions = append(conditions, "m.seen = 1")
 	case "unread":
-		query += " AND m.seen = 0"
+		conditions = append(conditions, "m.seen = 0")
 	}
 	switch rules.FlaggedState {
 	case "yes":
-		query += " AND m.flagged = 1"
+		conditions = append(conditions, "m.flagged = 1")
 	case "no":
-		query += " AND m.flagged = 0"
+		conditions = append(conditions, "m.flagged = 0")
 	}
 	switch rules.AttachState {
 	case "yes":
-		query += " AND m.has_attach = 1"
+		conditions = append(conditions, "m.has_attach = 1")
 	case "no":
-		query += " AND m.has_attach = 0"
+		conditions = append(conditions, "m.has_attach = 0")
 	}
 	if len(rules.Roles) > 0 {
 		seen := map[string]bool{}
@@ -238,31 +248,31 @@ func virtualWhere(rules VirtualRules) (string, []any) {
 			roles = append(roles, role)
 		}
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(roles)), ",")
-		query += " AND f.role IN (" + placeholders + ")"
+		conditions = append(conditions, "f.role IN ("+placeholders+")")
 		for _, role := range roles {
 			args = append(args, role)
 		}
 	}
 	if len(rules.AccountIDs) > 0 {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(rules.AccountIDs)), ",")
-		query += " AND m.account_id IN (" + placeholders + ")"
+		conditions = append(conditions, "m.account_id IN ("+placeholders+")")
 		for _, id := range rules.AccountIDs {
 			args = append(args, id)
 		}
 	}
 	if len(rules.LabelIDs) > 0 {
 		placeholders := strings.TrimSuffix(strings.Repeat("?,", len(rules.LabelIDs)), ",")
-		query += " AND EXISTS (SELECT 1 FROM message_labels ml WHERE ml.message_id = m.id AND ml.label_id IN (" + placeholders + "))"
+		conditions = append(conditions, "EXISTS (SELECT 1 FROM message_labels ml WHERE ml.message_id = m.id AND ml.label_id IN ("+placeholders+"))")
 		for _, id := range rules.LabelIDs {
 			args = append(args, id)
 		}
 	}
 	if text := strings.TrimSpace(rules.Text); text != "" {
 		like := "%" + text + "%"
-		query += " AND (m.subject LIKE ? OR m.from_name LIKE ? OR m.from_addr LIKE ? OR m.snippet LIKE ?)"
+		conditions = append(conditions, "(m.subject LIKE ? OR m.from_name LIKE ? OR m.from_addr LIKE ? OR m.snippet LIKE ?)")
 		args = append(args, like, like, like, like)
 	}
-	return query, args
+	return conditions, args
 }
 
 // ListMessagesVirtual выполняет запрос по локальной копии.

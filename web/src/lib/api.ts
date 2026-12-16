@@ -70,6 +70,7 @@ export interface UiPreferences {
   idle_lock_minutes?: number
   sidebar_collapsed?: boolean
   send_shortcut?: 'ctrl-enter' | 'enter'
+  reading_action?: 'next' | 'list'
   theme_mode?: 'system' | 'light' | 'dark'
   locale?: 'ru' | 'en'
 }
@@ -110,6 +111,12 @@ export interface Label {
   unread: number
 }
 
+export interface SearchScope {
+  folderId?: number
+  labelId?: number
+  virtualId?: string
+}
+
 export interface MessageSummary {
   id: number
   message_id: string
@@ -126,6 +133,7 @@ export interface MessageSummary {
   has_attach: boolean
   snippet: string
   folder_name?: string
+  folder_role?: string
   labels: Label[]
   thread_count?: number
 }
@@ -456,10 +464,13 @@ export const api = {
   messageAttachmentsURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/messages/${id}/attachments.zip`,
   sync: () => request<{ started: boolean }>('/sync', { method: 'POST' }),
   syncStatus: () => request<SyncStatus>('/sync/status'),
-  search: (query: string, limit = 50, folderID = 0) =>
-    request<{ messages: MessageSummary[] }>(
-      `/search?q=${encodeURIComponent(query)}&limit=${limit}${folderID ? `&folder_id=${folderID}` : ''}`
-    ),
+  search: (query: string, limit = 50, scope: SearchScope = {}) => {
+    const params = new URLSearchParams({ q: query, limit: String(limit) })
+    if (scope.folderId) params.set('folder_id', String(scope.folderId))
+    if (scope.labelId) params.set('label_id', String(scope.labelId))
+    if (scope.virtualId) params.set('virtual_id', scope.virtualId)
+    return request<{ messages: MessageSummary[] }>(`/search?${params.toString()}`)
+  },
   themes: () => request<ThemesResponse>('/themes'),
   installTheme: (file: File) => {
     const form = new FormData()

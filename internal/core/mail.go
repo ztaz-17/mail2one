@@ -203,9 +203,14 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 	if err != nil {
 		return MessageFull{}, err
 	}
-	// Внешние картинки не грузятся в Корзине и Спаме (ADR-009), если их не
-	// запросили вручную.
-	imagesAllowed := allowImages || (folder.Role != "trash" && folder.Role != "junk")
+	// Внешние картинки в Корзине и Спаме не грузятся никогда (ADR-009);
+	// в остальных папках - по настройке ящика (по умолчанию включена) или
+	// вручную для конкретного письма.
+	account, err := s.st.GetAccount(ctx, m.AccountID)
+	if err != nil {
+		return MessageFull{}, err
+	}
+	imagesAllowed := allowImages || (folder.Role != "trash" && folder.Role != "junk" && account.AllowExternalImages)
 
 	hasRemote := remoteImageRe.MatchString(parsed.HTML)
 	htmlBody := ""

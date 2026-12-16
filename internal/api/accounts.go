@@ -48,12 +48,13 @@ func (s *Server) handleAddAccount(w http.ResponseWriter, r *http.Request) error 
 }
 
 type accountSettingsRequest struct {
-	Email    string               `json:"email"`
-	Name     string               `json:"name"`
-	Color    string               `json:"color"`
-	Password string               `json:"password"`
-	IMAP     accountServerRequest `json:"imap"`
-	SMTP     accountServerRequest `json:"smtp"`
+	Email               string               `json:"email"`
+	Name                string               `json:"name"`
+	Color               string               `json:"color"`
+	Password            string               `json:"password"`
+	AllowExternalImages *bool                `json:"allow_external_images"`
+	IMAP                accountServerRequest `json:"imap"`
+	SMTP                accountServerRequest `json:"smtp"`
 }
 
 // handleUpdateAccountSettings меняет настройки уже подключённого ящика.
@@ -68,6 +69,7 @@ func (s *Server) handleUpdateAccountSettings(w http.ResponseWriter, r *http.Requ
 	}
 	account, err := s.core.UpdateAccountSettings(r.Context(), id, core.AccountSettingsInput{
 		Email: req.Email, Name: req.Name, Color: req.Color, Password: req.Password,
+		AllowExternalImages: req.AllowExternalImages,
 		IMAP: contracts.ServerConfig{
 			Host: req.IMAP.Host, Port: req.IMAP.Port, Security: req.IMAP.Security,
 			User: req.IMAP.User, Secret: req.IMAP.Secret,
@@ -124,9 +126,10 @@ func (s *Server) handleDeleteAccount(w http.ResponseWriter, r *http.Request) err
 }
 
 type accountUpdateRequest struct {
-	Name    string `json:"name"`
-	Color   string `json:"color"`
-	Enabled *bool  `json:"enabled"`
+	Name                string `json:"name"`
+	Color               string `json:"color"`
+	Enabled             *bool  `json:"enabled"`
+	AllowExternalImages *bool  `json:"allow_external_images"`
 }
 
 // handleUpdateAccount меняет название и цвет ящика.
@@ -139,7 +142,7 @@ func (s *Server) handleUpdateAccount(w http.ResponseWriter, r *http.Request) err
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	account, err := s.core.UpdateAccount(r.Context(), id, req.Name, req.Color, req.Enabled)
+	account, err := s.core.UpdateAccount(r.Context(), id, req.Name, req.Color, req.Enabled, req.AllowExternalImages)
 	if err != nil {
 		return err
 	}

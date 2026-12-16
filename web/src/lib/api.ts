@@ -81,6 +81,7 @@ export interface Account {
   name: string
   color: string
   enabled: boolean
+  allow_external_images?: boolean
   imap_host?: string
   imap_port?: number
   imap_security?: string
@@ -421,7 +422,7 @@ export const api = {
     request<DetectedAccount>('/accounts/detect', { method: 'POST', body: JSON.stringify({ email }) }),
   addAccount: (payload: Record<string, unknown>) =>
     request<Account>('/accounts', { method: 'POST', body: JSON.stringify(payload) }),
-  updateAccount: (id: number, payload: { name: string; color: string; enabled?: boolean }) =>
+  updateAccount: (id: number, payload: { name: string; color: string; enabled?: boolean; allow_external_images?: boolean }) =>
     request<Account>(`/accounts/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
   updateAccountSettings: (id: number, payload: Record<string, unknown>) =>
     request<Account>(`/accounts/${id}/settings`, { method: 'PUT', body: JSON.stringify(payload) }),

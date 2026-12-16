@@ -4876,3 +4876,21 @@ html[data-layout='three-panes'] .reading-subject {
   width: 100%;
   max-width: 360px;
 }
+
+/* Настройка внешних картинок в форме ящика (F-080). */
+.account-form .account-images-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.account-form .account-images-row input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  flex: none;
+  accent-color: var(--color-primary);
+}

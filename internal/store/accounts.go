@@ -10,22 +10,23 @@ import (
 
 // Account строка таблицы accounts. Секреты лежат зашифрованными.
 type Account struct {
-	ID           int64
-	Email        string
-	Name         string
-	Color        string
-	Enabled      bool
-	IMAPHost     string
-	IMAPPort     int
-	IMAPSecurity string
-	IMAPUser     string
-	IMAPSecret   string
-	SMTPHost     string
-	SMTPPort     int
-	SMTPSecurity string
-	SMTPUser     string
-	SMTPSecret   string
-	CreatedAt    time.Time
+	ID                  int64
+	Email               string
+	Name                string
+	Color               string
+	Enabled             bool
+	AllowExternalImages bool
+	IMAPHost            string
+	IMAPPort            int
+	IMAPSecurity        string
+	IMAPUser            string
+	IMAPSecret          string
+	SMTPHost            string
+	SMTPPort            int
+	SMTPSecurity        string
+	SMTPUser            string
+	SMTPSecret          string
+	CreatedAt           time.Time
 }
 
 // InsertAccount добавляет ящик и возвращает его id.
@@ -33,10 +34,10 @@ func (s *Store) InsertAccount(ctx context.Context, a Account) (int64, error) {
 	var id int64
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `
-INSERT INTO accounts(email, name, color, enabled, imap_host, imap_port, imap_security, imap_user, imap_secret,
+INSERT INTO accounts(email, name, color, enabled, allow_external_images, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			a.Email, a.Name, a.Color, boolInt(a.Enabled), a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			a.Email, a.Name, a.Color, boolInt(a.Enabled), boolInt(a.AllowExternalImages), a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
 			a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SMTPUser, a.SMTPSecret, time.Now().Unix())
 		if err != nil {
 			return fmt.Errorf("store: ящик: %w", err)
@@ -53,7 +54,7 @@ VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 // ListAccounts отдаёт все ящики.
 func (s *Store) ListAccounts(ctx context.Context) ([]Account, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT id, email, name, color, enabled, imap_host, imap_port, imap_security, imap_user, imap_secret,
+SELECT id, email, name, color, enabled, allow_external_images, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at
 FROM accounts ORDER BY id`)
 	if err != nil {
@@ -64,13 +65,14 @@ FROM accounts ORDER BY id`)
 	for rows.Next() {
 		var a Account
 		var created int64
-		var enabled int
-		if err := rows.Scan(&a.ID, &a.Email, &a.Name, &a.Color, &enabled, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
+		var enabled, allowImages int
+		if err := rows.Scan(&a.ID, &a.Email, &a.Name, &a.Color, &enabled, &allowImages, &a.IMAPHost, &a.IMAPPort, &a.IMAPSecurity,
 			&a.IMAPUser, &a.IMAPSecret, &a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity,
 			&a.SMTPUser, &a.SMTPSecret, &created); err != nil {
 			return nil, fmt.Errorf("store: чтение ящика: %w", err)
 		}
 		a.Enabled = enabled != 0
+		a.AllowExternalImages = allowImages != 0
 		a.CreatedAt = time.Unix(created, 0)
 		out = append(out, a)
 	}
@@ -81,11 +83,11 @@ FROM accounts ORDER BY id`)
 func (s *Store) GetAccount(ctx context.Context, id int64) (Account, error) {
 	var a Account
 	var created int64
-	var enabled int
+	var enabled, allowImages int
 	err := s.read.QueryRowContext(ctx, `
-SELECT id, email, name, color, enabled, imap_host, imap_port, imap_security, imap_user, imap_secret,
+SELECT id, email, name, color, enabled, allow_external_images, imap_host, imap_port, imap_security, imap_user, imap_secret,
 	smtp_host, smtp_port, smtp_security, smtp_user, smtp_secret, created_at
-FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.Color, &enabled, &a.IMAPHost, &a.IMAPPort,
+FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.Color, &enabled, &allowImages, &a.IMAPHost, &a.IMAPPort,
 		&a.IMAPSecurity, &a.IMAPUser, &a.IMAPSecret, &a.SMTPHost, &a.SMTPPort, &a.SMTPSecurity,
 		&a.SMTPUser, &a.SMTPSecret, &created)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -95,14 +97,15 @@ FROM accounts WHERE id = ?`, id).Scan(&a.ID, &a.Email, &a.Name, &a.Color, &enabl
 		return Account{}, fmt.Errorf("store: ящик %d: %w", id, err)
 	}
 	a.Enabled = enabled != 0
+	a.AllowExternalImages = allowImages != 0
 	a.CreatedAt = time.Unix(created, 0)
 	return a, nil
 }
 
-// UpdateAccount обновляет название, цвет и включённость ящика.
-func (s *Store) UpdateAccount(ctx context.Context, id int64, name, color string, enabled bool) error {
+// UpdateAccount обновляет название, цвет, включённость и политику картинок ящика.
+func (s *Store) UpdateAccount(ctx context.Context, id int64, name, color string, enabled, allowExternalImages bool) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "UPDATE accounts SET name = ?, color = ?, enabled = ? WHERE id = ?", name, color, boolInt(enabled), id)
+		res, err := tx.ExecContext(ctx, "UPDATE accounts SET name = ?, color = ?, enabled = ?, allow_external_images = ? WHERE id = ?", name, color, boolInt(enabled), boolInt(allowExternalImages), id)
 		if err != nil {
 			return fmt.Errorf("store: ящик: %w", err)
 		}
@@ -118,11 +121,11 @@ func (s *Store) UpdateAccount(ctx context.Context, id int64, name, color string,
 func (s *Store) UpdateAccountSettings(ctx context.Context, a Account) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
 		res, err := tx.ExecContext(ctx, `
-UPDATE accounts SET email = ?, name = ?, color = ?, enabled = ?,
+UPDATE accounts SET email = ?, name = ?, color = ?, enabled = ?, allow_external_images = ?,
 	imap_host = ?, imap_port = ?, imap_security = ?, imap_user = ?, imap_secret = ?,
 	smtp_host = ?, smtp_port = ?, smtp_security = ?, smtp_user = ?, smtp_secret = ?
 WHERE id = ?`,
-			a.Email, a.Name, a.Color, boolInt(a.Enabled),
+			a.Email, a.Name, a.Color, boolInt(a.Enabled), boolInt(a.AllowExternalImages),
 			a.IMAPHost, a.IMAPPort, a.IMAPSecurity, a.IMAPUser, a.IMAPSecret,
 			a.SMTPHost, a.SMTPPort, a.SMTPSecurity, a.SMTPUser, a.SMTPSecret,
 			a.ID)

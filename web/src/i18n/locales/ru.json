@@ -420,6 +420,8 @@
   "reminders.shown": "Показано",
   "reminders.meta": "{recipients} · ждёт {days} дн.",
   "reminders.toast": "Без ответа: {count}. Подробнее в настройках, раздел «Напоминания».",
+  "account.external_images": "Загружать внешние картинки",
+  "account.external_images_hint": "Для этого ящика в обычных папках. В Корзине и Спаме картинки не грузятся; в письме их всегда можно загрузить вручную.",
   "account.detect": "Определить настройки",
   "account.detecting": "Определяю...",
   "account.detected": "Серверы найдены, проверьте и добавьте ящик",

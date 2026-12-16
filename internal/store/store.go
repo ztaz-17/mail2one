@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	email TEXT NOT NULL UNIQUE,
 	name TEXT NOT NULL DEFAULT '',
+	allow_external_images INTEGER NOT NULL DEFAULT 1,
 	imap_host TEXT NOT NULL,
 	imap_port INTEGER NOT NULL,
 	imap_security TEXT NOT NULL DEFAULT 'ssl',
@@ -279,6 +280,9 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.ensureAccountColumn(ctx, "enabled", "INTEGER NOT NULL DEFAULT 1"); err != nil {
+		return err
+	}
+	if err := s.ensureAccountColumn(ctx, "allow_external_images", "INTEGER NOT NULL DEFAULT 1"); err != nil {
 		return err
 	}
 	if err := s.ensureFolderColumn(ctx, "manual_role", "INTEGER NOT NULL DEFAULT 0"); err != nil {

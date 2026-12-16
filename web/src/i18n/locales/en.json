@@ -420,6 +420,8 @@
   "reminders.shown": "Shown",
   "reminders.meta": "{recipients} · waiting {days} d.",
   "reminders.toast": "No reply: {count}. See Settings, Reminders.",
+  "account.external_images": "Load external images",
+  "account.external_images_hint": "For this mailbox in regular folders. In Trash and Spam remote images are never loaded; any message can still load them manually.",
   "account.detect": "Detect settings",
   "account.detecting": "Detecting...",
   "account.detected": "Servers found; review and add the account",

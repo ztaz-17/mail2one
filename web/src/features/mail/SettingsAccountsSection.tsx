@@ -36,6 +36,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const [smtpHost, setSmtpHost] = useState('')
   const [smtpPort, setSmtpPort] = useState('465')
   const [smtpSecurity, setSmtpSecurity] = useState('ssl')
+  const [allowExternalImages, setAllowExternalImages] = useState(true)
 
   const detectAccount = async () => {
     if (!accountEmail.trim() || detectBusy) return
@@ -78,6 +79,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
     setSmtpSecurity('ssl')
     setImapUser('')
     setSmtpUser('')
+    setAllowExternalImages(true)
   }
 
   const openAddAccount = () => {
@@ -101,6 +103,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
     setSmtpSecurity(account.smtp_security || 'ssl')
     setImapUser(account.imap_user || account.email)
     setSmtpUser(account.smtp_user || account.email)
+    setAllowExternalImages(account.allow_external_images !== false)
     scrollToAccountForm()
   }
 
@@ -129,6 +132,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           name: accountName.trim(),
           color: accountColor,
           password: accountPassword,
+          allow_external_images: allowExternalImages,
           imap: {
             host: imapHost.trim(),
             port: Number(imapPort) || 993,
@@ -296,6 +300,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
         accountName,
         accountPassword,
         accountColor,
+        allowExternalImages,
         imapHost,
         imapPort,
         imapSecurity,
@@ -308,6 +313,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
         accountName: { value: accountName, onChange: setAccountName },
         accountPassword: { value: accountPassword, onChange: setAccountPassword },
         accountColor: { value: accountColor, onChange: setAccountColor },
+        allowExternalImages: { value: String(allowExternalImages), onChange: (value: string) => setAllowExternalImages(value === 'true') },
         imapHost: { value: imapHost, onChange: setImapHost },
         imapPort: { value: imapPort, onChange: setImapPort },
         imapSecurity: { value: imapSecurity, onChange: setImapSecurity },
@@ -470,6 +476,19 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                   <option value="starttls">STARTTLS</option>
                 </select>
               </div>
+              {accountEditId !== null ? (
+                <>
+                  <label className="check-row account-images-row">
+                    <input
+                      type="checkbox"
+                      checked={allowExternalImages}
+                      onChange={(event) => setAllowExternalImages(event.target.checked)}
+                    />
+                    <span>{t('account.external_images')}</span>
+                  </label>
+                  <p className="dialog-hint">{t('account.external_images_hint')}</p>
+                </>
+              ) : null}
               <div className="rule-inline">
                 <button type="button" className="ghost-button" onClick={closeAccountForm}>
                   {t('actions.cancel')}

@@ -150,3 +150,46 @@ func TestTestAccountChecksSMTP(t *testing.T) {
 		t.Fatalf("ожидалось 2 проверки SMTP, получили %d", sender.checks)
 	}
 }
+
+// TestMultipleAccountsSameProvider: два ящика одного провайдера, переименование
+// и отключение работают независимо; одинаковый адрес повторно не заводится.
+func TestMultipleAccountsSameProvider(t *testing.T) {
+	ctx := context.Background()
+	svc, firstID, _ := newLocalLabelService(t)
+	svc.dialer = fakeAccountDialer{session: &fakeAccountSession{}}
+	svc.sender = &fakeCheckSender{}
+
+	second, err := svc.AddAccount(ctx, smtpAccountInput("second@mail.ru"))
+	if err != nil {
+		t.Fatalf("второй ящик того же провайдера: %v", err)
+	}
+	if second.ID == firstID || !second.Enabled {
+		t.Fatalf("неверный второй ящик: %+v", second)
+	}
+	if _, err := svc.AddAccount(ctx, smtpAccountInput("second@mail.ru")); !errors.Is(err, ErrAccountExists) {
+		t.Fatalf("повторный адрес должен отклоняться: %v", err)
+	}
+
+	disabled := false
+	updated, err := svc.UpdateAccount(ctx, second.ID, "Второй ящик", "#ff8800", &disabled, nil)
+	if err != nil {
+		t.Fatalf("переименование и отключение: %v", err)
+	}
+	if updated.Name != "Второй ящик" || updated.Enabled {
+		t.Fatalf("изменения не применились: %+v", updated)
+	}
+	stored, err := svc.st.GetAccount(ctx, second.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stored.Name != "Второй ящик" || stored.Enabled || stored.Email != "second@mail.ru" {
+		t.Fatalf("в базе неверные данные: %+v", stored)
+	}
+	first, err := svc.st.GetAccount(ctx, firstID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !first.Enabled || first.Name == "Второй ящик" {
+		t.Fatalf("первый ящик затронут: %+v", first)
+	}
+}

@@ -13,19 +13,20 @@ import (
 
 // AccountView описание ящика для интерфейса.
 type AccountView struct {
-	ID           int64  `json:"id"`
-	Email        string `json:"email"`
-	Name         string `json:"name"`
-	Color        string `json:"color"`
-	Enabled      bool   `json:"enabled"`
-	IMAPHost     string `json:"imap_host"`
-	IMAPPort     int    `json:"imap_port"`
-	IMAPSecurity string `json:"imap_security"`
-	IMAPUser     string `json:"imap_user"`
-	SMTPHost     string `json:"smtp_host"`
-	SMTPPort     int    `json:"smtp_port"`
-	SMTPSecurity string `json:"smtp_security"`
-	SMTPUser     string `json:"smtp_user"`
+	ID                  int64  `json:"id"`
+	Email               string `json:"email"`
+	Name                string `json:"name"`
+	Color               string `json:"color"`
+	Enabled             bool   `json:"enabled"`
+	AllowExternalImages bool   `json:"allow_external_images"`
+	IMAPHost            string `json:"imap_host"`
+	IMAPPort            int    `json:"imap_port"`
+	IMAPSecurity        string `json:"imap_security"`
+	IMAPUser            string `json:"imap_user"`
+	SMTPHost            string `json:"smtp_host"`
+	SMTPPort            int    `json:"smtp_port"`
+	SMTPSecurity        string `json:"smtp_security"`
+	SMTPUser            string `json:"smtp_user"`
 }
 
 func accountViewFrom(a store.Account, index int) AccountView {
@@ -35,7 +36,8 @@ func accountViewFrom(a store.Account, index int) AccountView {
 	}
 	return AccountView{
 		ID: a.ID, Email: a.Email, Name: a.Name, Color: color, Enabled: a.Enabled,
-		IMAPHost: a.IMAPHost, IMAPPort: a.IMAPPort, IMAPSecurity: a.IMAPSecurity, IMAPUser: a.IMAPUser,
+		AllowExternalImages: a.AllowExternalImages,
+		IMAPHost:            a.IMAPHost, IMAPPort: a.IMAPPort, IMAPSecurity: a.IMAPSecurity, IMAPUser: a.IMAPUser,
 		SMTPHost: a.SMTPHost, SMTPPort: a.SMTPPort, SMTPSecurity: a.SMTPSecurity, SMTPUser: a.SMTPUser,
 	}
 }
@@ -47,8 +49,11 @@ type AccountSettingsInput struct {
 	Name     string
 	Color    string
 	Password string
-	IMAP     contracts.ServerConfig
-	SMTP     contracts.ServerConfig
+	// AllowExternalImages меняет настройку загрузки внешних картинок; nil
+	// означает «оставить как было».
+	AllowExternalImages *bool
+	IMAP                contracts.ServerConfig
+	SMTP                contracts.ServerConfig
 }
 
 // AccountInput данные для заведения ящика.
@@ -97,20 +102,21 @@ func (s *Service) SetupAccount(ctx context.Context, masterPassword string, in Ac
 		return 0, err
 	}
 	id, err := s.st.InsertAccount(ctx, store.Account{
-		Email:        in.Email,
-		Name:         in.Name,
-		Color:        accountPalette[0],
-		Enabled:      true,
-		IMAPHost:     in.IMAP.Host,
-		IMAPPort:     in.IMAP.Port,
-		IMAPSecurity: in.IMAP.Security,
-		IMAPUser:     in.IMAP.User,
-		IMAPSecret:   imapSecret,
-		SMTPHost:     in.SMTP.Host,
-		SMTPPort:     in.SMTP.Port,
-		SMTPSecurity: in.SMTP.Security,
-		SMTPUser:     in.SMTP.User,
-		SMTPSecret:   smtpSecret,
+		Email:               in.Email,
+		Name:                in.Name,
+		Color:               accountPalette[0],
+		Enabled:             true,
+		AllowExternalImages: true,
+		IMAPHost:            in.IMAP.Host,
+		IMAPPort:            in.IMAP.Port,
+		IMAPSecurity:        in.IMAP.Security,
+		IMAPUser:            in.IMAP.User,
+		IMAPSecret:          imapSecret,
+		SMTPHost:            in.SMTP.Host,
+		SMTPPort:            in.SMTP.Port,
+		SMTPSecurity:        in.SMTP.Security,
+		SMTPUser:            in.SMTP.User,
+		SMTPSecret:          smtpSecret,
 	})
 	if err != nil {
 		return 0, err
@@ -185,7 +191,7 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 		return AccountView{}, err
 	}
 	id, err := s.st.InsertAccount(ctx, store.Account{
-		Email: in.Email, Name: in.Name, Color: color, Enabled: true,
+		Email: in.Email, Name: in.Name, Color: color, Enabled: true, AllowExternalImages: true,
 		IMAPHost: in.IMAP.Host, IMAPPort: in.IMAP.Port, IMAPSecurity: in.IMAP.Security,
 		IMAPUser: in.IMAP.User, IMAPSecret: imapSecret,
 		SMTPHost: in.SMTP.Host, SMTPPort: in.SMTP.Port, SMTPSecurity: in.SMTP.Security,
@@ -196,11 +202,11 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 	}
 	_ = s.addJournal(ctx, journalSystemKind, id, "Подключён ящик "+in.Email, "")
 	s.TriggerSync()
-	return AccountView{ID: id, Email: in.Email, Name: in.Name, Color: color, Enabled: true}, nil
+	return AccountView{ID: id, Email: in.Email, Name: in.Name, Color: color, Enabled: true, AllowExternalImages: true}, nil
 }
 
 // UpdateAccount меняет название, цвет и включённость ящика.
-func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color string, enabled *bool) (AccountView, error) {
+func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color string, enabled, allowExternalImages *bool) (AccountView, error) {
 	account, err := s.st.GetAccount(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -221,10 +227,14 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color strin
 	if enabled != nil {
 		enabledValue = *enabled
 	}
-	if err := s.st.UpdateAccount(ctx, id, strings.TrimSpace(name), color, enabledValue); err != nil {
+	allowImages := account.AllowExternalImages
+	if allowExternalImages != nil {
+		allowImages = *allowExternalImages
+	}
+	if err := s.st.UpdateAccount(ctx, id, strings.TrimSpace(name), color, enabledValue, allowImages); err != nil {
 		return AccountView{}, err
 	}
-	return AccountView{ID: id, Email: account.Email, Name: strings.TrimSpace(name), Color: color, Enabled: enabledValue}, nil
+	return AccountView{ID: id, Email: account.Email, Name: strings.TrimSpace(name), Color: color, Enabled: enabledValue, AllowExternalImages: allowImages}, nil
 }
 
 // UpdateAccountSettings меняет настройки подключённого ящика: адрес, имя,
@@ -378,8 +388,12 @@ func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in Accoun
 	if err != nil {
 		return AccountView{}, err
 	}
+	allowImages := old.AllowExternalImages
+	if in.AllowExternalImages != nil {
+		allowImages = *in.AllowExternalImages
+	}
 	updated := store.Account{
-		ID: id, Email: email, Name: name, Color: color, Enabled: old.Enabled,
+		ID: id, Email: email, Name: name, Color: color, Enabled: old.Enabled, AllowExternalImages: allowImages,
 		IMAPHost: imapHost, IMAPPort: imapPort, IMAPSecurity: imapSecurity, IMAPUser: imapUser, IMAPSecret: encIMAP,
 		SMTPHost: smtpHost, SMTPPort: smtpPort, SMTPSecurity: smtpSecurity, SMTPUser: smtpUser, SMTPSecret: encSMTP,
 	}

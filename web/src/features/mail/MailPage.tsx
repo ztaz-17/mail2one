@@ -105,6 +105,12 @@ export function MailPage() {
   // Кнопка «Показать ещё» — только запасной вариант: если автоподгрузка
   // упала, показываем её, чтобы можно было повторить запрос вручную.
   const [autoLoadFailed, setAutoLoadFailed] = useState(false)
+  // Сенсор в конце списка: по нему работает автоподгрузка, без поиска
+  // скролл-контейнера по DOM и без привязки к вёрстке темы.
+  const [listEndEl, setListEndEl] = useState<HTMLElement | null>(null)
+  // Тик после завершения локального действия: сенсор снова проверяет, не
+  // пора ли догрузить следующую страницу (например, после удаления всех строк).
+  const [autoLoadTick, setAutoLoadTick] = useState(0)
   const [loadingList, setLoadingList] = useState(false)
   const [loadingMore, setLoadingMore] = useState(false)
   const requestSeqRef = useRef(0)
@@ -117,6 +123,10 @@ export function MailPage() {
   // ещё летит. Их нельзя возвращать в список из устаревшего ответа.
   const pendingRemovalsRef = useRef<Set<number>>(new Set())
   const loadingMoreRef = useRef(false)
+  // Версия локальных изменений списка. Ответ сервера, начатый до действия,
+  // не должен перетирать оптимистичные строки и счётчики.
+  const cacheEpochRef = useRef(0)
+  const listRefreshPendingRef = useRef(false)
   const [full, setFull] = useState<MessageFull | null>(null)
   const [fullLoading, setFullLoading] = useState(false)
   const [searchResults, setSearchResults] = useState<MessageSummary[] | null>(null)
@@ -207,6 +217,7 @@ export function MailPage() {
     // Снимок удаляемых писем на момент запроса: если ответ пришёл уже после
     // оптимистичного удаления, он не должен воскрешать строки.
     const removedAtStart = new Set(pendingRemovalsRef.current)
+    const epochAtStart = cacheEpochRef.current
     if (beforeId === 0) {
       loadCursorRef.current = null
       setAutoLoadFailed(false)
@@ -225,6 +236,21 @@ export function MailPage() {
       // Пока запрос летел, пользователь мог выбрать другую папку или
       // запустить подгрузку заново. Устаревший ответ не должен портить список.
       if (seq !== requestSeqRef.current) return
+      // Пока запрос летел, локальное действие уже изменило строки или его
+      // запрос ещё не завершился на сервере: старый ответ не применяем.
+      if (epochAtStart !== cacheEpochRef.current || pendingActionsRef.current > 0) {
+        if (beforeId === 0) {
+          listRefreshPendingRef.current = true
+          if (pendingActionsRef.current > 0) {
+            // Перечитаем первую страницу, когда действие завершится.
+            deferredRefreshRef.current = true
+          } else {
+            listRefreshPendingRef.current = false
+            void loadPage(target, 0)
+          }
+        }
+        return
+      }
       const lastRaw = result.messages[result.messages.length - 1]
       if (lastRaw) {
         const timestamp = Math.floor(new Date(lastRaw.date).getTime() / 1000)
@@ -500,12 +526,24 @@ export function MailPage() {
       return
     }
     let alive = true
-    const timer = window.setTimeout(() => {
+    let retry: number | undefined
+    const runSearch = () => {
       const removedAtStart = new Set(pendingRemovalsRef.current)
+      const epochAtStart = cacheEpochRef.current
       api
         .search(needle, 200, searchScopeFor(selection, needle))
         .then((result) => {
           if (!alive) return
+          // Действие изменило кэш, пока запрос летел: старый ответ не ставим,
+          // а повторим запрос после завершения действия.
+          if (epochAtStart !== cacheEpochRef.current || pendingActionsRef.current > 0) {
+            if (retry) window.clearTimeout(retry)
+            retry = window.setTimeout(() => {
+              retry = undefined
+              if (alive) runSearch()
+            }, 250)
+            return
+          }
           setSearchResults(
             result.messages.filter(
               (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
@@ -515,10 +553,12 @@ export function MailPage() {
         .catch(() => {
           if (alive) showToast(t('common.error'))
         })
-    }, 300)
+    }
+    const timer = window.setTimeout(runSearch, 300)
     return () => {
       alive = false
       window.clearTimeout(timer)
+      if (retry) window.clearTimeout(retry)
     }
   }, [query, selectionKey, showToast, t])
 
@@ -654,6 +694,9 @@ export function MailPage() {
   // письмо и счётчики. Фоновые обновления на время запроса откладываются.
   const runOptimisticAction = (opts: OptimisticActionOptions) => {
     pendingActionsRef.current += 1
+    // Любое локальное изменение делает уже летящие ответы списка/поиска
+    // устаревшими: они не должны откатывать строки и счётчики назад.
+    cacheEpochRef.current += 1
     const outcome = opts.local()
     const removed = new Set(outcome.removedIds)
     if (removed.size > 0) markRemovedPending(removed)
@@ -688,6 +731,11 @@ export function MailPage() {
         }
       } finally {
         pendingActionsRef.current = Math.max(0, pendingActionsRef.current - 1)
+        if (pendingActionsRef.current === 0) {
+          // Действие завершилось: даём сенсору шанс догрузить страницу,
+          // которую не стали запрашивать, пока запрос был в полёте.
+          setAutoLoadTick((tick) => tick + 1)
+        }
         // Если во время запроса пришло событие синхронизации, применяем его
         // сейчас, когда локальное действие уже завершилось.
         if (pendingActionsRef.current === 0 && deferredRefreshRef.current) {
@@ -695,7 +743,9 @@ export function MailPage() {
           void (async () => {
             await Promise.all([loadFolders(), loadLabels(), loadVirtual()])
             const routeNow = parseMailRoute(window.location.search)
-            if (routeNow.selection && listLengthRef.current <= pageSize) await loadPage(routeNow.selection, 0)
+            const refreshFirstPage = listRefreshPendingRef.current || listLengthRef.current <= pageSize
+            listRefreshPendingRef.current = false
+            if (routeNow.selection && refreshFirstPage) await loadPage(routeNow.selection, 0)
             if (cacheRef.current.searchResults !== null) await refreshSearch()
           })()
         }
@@ -875,7 +925,9 @@ export function MailPage() {
     if (needle.length < 2) return
     try {
       const removedAtStart = new Set(pendingRemovalsRef.current)
+      const epochAtStart = cacheEpochRef.current
       const result = await api.search(needle, 200, searchScopeFor(selection, needle))
+      if (epochAtStart !== cacheEpochRef.current) return
       setSearchResults(
         result.messages.filter(
           (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
@@ -1807,51 +1859,35 @@ export function MailPage() {
     }
   }
 
-  // Автоподгрузка на десктопе и мобильном: когда список докручен почти до
-  // низа, а также когда после удаления строк список опустел или стал короче
-  // экрана, запрашиваем следующую страницу сами. На десктопе прокручивается
-  // сам .mail-list, на мобильном и в некоторых темах — .mail-list-pane,
-  // поэтому выбираем реальный контейнер с прокруткой.
+  // Автоподгрузка по сенсору в конце списка. Не ищем скролл-контейнер по
+  // DOM: сенсор сам оказывается в зоне видимости, когда список докручен до
+  // низа, опустел или стал короче экрана. Работает на десктопе и мобильном,
+  // в любом шаблоне и при возврате из письма в список.
   const autoLoadMore = useCallback(() => {
-    if (searching || autoLoadFailed) return
+    if (searching || autoLoadFailed || pendingActionsRef.current > 0) return
     if (!hasMore || loadingMore || loadingList || loadingMoreRef.current || loadingListRef.current || !selection) return
-    const pane = document.querySelector<HTMLElement>('.mail-list-pane')
-    if (!pane || pane.offsetParent === null || pane.clientHeight === 0) return
-    const list = pane.querySelector<HTMLElement>('.mail-list')
-    const scroller = list && list.scrollHeight > list.clientHeight + 1 ? list : pane
-    if (scroller.scrollHeight <= scroller.clientHeight + 260) {
-      // Список пуст или короче экрана: следующая страница нужна сразу.
-      void loadMore()
-      return
-    }
-    if (scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 260) void loadMore()
-  }, [searching, autoLoadFailed, hasMore, loadingMore, loadingList, selection, loadMore])
+    if (!listEndEl || listEndEl.offsetParent === null) return
+    const rect = listEndEl.getBoundingClientRect()
+    if (rect.top <= window.innerHeight + 260) void loadMore()
+  }, [searching, autoLoadFailed, hasMore, loadingMore, loadingList, selection, loadMore, listEndEl])
 
+  // Наблюдатель нужен как сигнал прокрутки: сенсор въехал в экран — пробуем
+  // догрузить. Основную проверку делает autoLoadMore по координатам сенсора.
   useEffect(() => {
-    let frame = 0
-    const onScroll = (event: Event) => {
-      const target = event.target
-      if (!(target instanceof HTMLElement) || !target.closest('.mail-list-pane')) return
-      if (frame) window.cancelAnimationFrame(frame)
-      frame = window.requestAnimationFrame(() => {
-        frame = 0
-        autoLoadMore()
-      })
-    }
-    document.addEventListener('scroll', onScroll, true)
-    return () => {
-      document.removeEventListener('scroll', onScroll, true)
-      if (frame) window.cancelAnimationFrame(frame)
-    }
-  }, [autoLoadMore])
+    if (!listEndEl || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) autoLoadMore()
+    }, { rootMargin: '300px 0px' })
+    observer.observe(listEndEl)
+    return () => observer.disconnect()
+  }, [listEndEl, autoLoadMore])
 
-  // Если список у низа или опустел (например, удалили все загруженные
-  // письма), догружаем следующую страницу. Работает и на десктопе, и на
-  // мобильном; при возврате из письма в список эффект срабатывает заново.
+  // Если после добавления страницы или удаления строк сенсор всё ещё виден,
+  // догружаем дальше. Срабатывает и при возврате из письма в список.
   useEffect(() => {
     const id = window.requestAnimationFrame(() => autoLoadMore())
     return () => window.cancelAnimationFrame(id)
-  }, [messages.length, loadingMore, loadingList, hasMore, searching, autoLoadMore, navLevel])
+  }, [messages.length, loadingMore, loadingList, hasMore, searching, autoLoadMore, navLevel, listEndEl, autoLoadTick])
 
   // Следующее письмо в текущем списке: по нему свайп вверх в конце письма.
   const nextMessageId = useMemo(() => {
@@ -2263,6 +2299,7 @@ export function MailPage() {
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
           onReply={replyToSelected}
           onLoadMore={() => void loadMore()}
+          endRef={setListEndEl}
         />
         {composeOpen ? (
           <ComposerPane

@@ -45,14 +45,17 @@ interface MessageListProps {
   onBulkAction: (action: string, folderId?: number) => void
   onReply: () => void
   onLoadMore: () => void
+  /** Сенсор в конце списка для автоподгрузки; не зависит от вёрстки темы. */
+  endRef?: (element: HTMLElement | null) => void
 }
 
 /**
  * Панель списка: заголовок, поиск, выбор писем и действия.
  *
- * Список плоский и без виртуализации: страницы грузятся только кнопкой
- * «Показать ещё», поэтому высоты строк и прокрутка не пересчитываются на лету.
- * Это сознательно проще прежней виртуализации, которая дёргала список при
+ * Список плоский и без виртуализации: следующая страница грузится сама по
+ * сенсору в конце списка, кнопка «Показать ещё» осталась запасным повтором
+ * после ошибки. Высоты строк и прокрутка не пересчитываются на лету; это
+ * сознательно проще прежней виртуализации, которая дёргала список при
  * подгрузке и ломала выбор.
  */
 export function MessageList({
@@ -84,7 +87,8 @@ export function MessageList({
   junkFolder,
   onBulkAction,
   onReply,
-  onLoadMore
+  onLoadMore,
+  endRef
 }: MessageListProps) {
   const { t, locale } = useI18n()
   const { templates } = useTheme()
@@ -354,6 +358,14 @@ export function MessageList({
       onDelete={onDelete}
     />
   ))
+  const endSentinel = (
+    <li
+      ref={endRef}
+      className="mail-list-end"
+      aria-hidden="true"
+      style={{ height: 1, listStyle: 'none', padding: 0, margin: 0 }}
+    />
+  )
 
   if (templates['message-list']) {
     const empty = messages.length === 0 ? (
@@ -449,7 +461,7 @@ export function MessageList({
           markAllRead: () => onMarkAllRead(),
           refresh: () => onRefresh()
         }}
-        slots={{ rows: <>{rows}</>, empty, more }}
+        slots={{ rows: <>{rows}{endSentinel}</>, empty, more }}
       />
     )
   }
@@ -643,16 +655,20 @@ export function MessageList({
         </div>
       ) : null}
       {messages.length === 0 ? (
-        <div className="mail-empty">
-          <span className="mail-empty-icon" aria-hidden="true">
-            <Icon name="inbox" size={24} />
-          </span>
-          <p className="mail-empty-title">{loading ? t('common.loading') : emptyTitle}</p>
-          {loading ? null : <p className="mail-empty-hint">{emptyHint}</p>}
-        </div>
+        <>
+          <div className="mail-empty">
+            <span className="mail-empty-icon" aria-hidden="true">
+              <Icon name="inbox" size={24} />
+            </span>
+            <p className="mail-empty-title">{loading ? t('common.loading') : emptyTitle}</p>
+            {loading ? null : <p className="mail-empty-hint">{emptyHint}</p>}
+          </div>
+          <div ref={endRef} className="mail-list-end" aria-hidden="true" style={{ height: 1 }} />
+        </>
       ) : (
         <ul className="mail-list" role="list">
           {rows}
+          {endSentinel}
         </ul>
       )}
       {showMore ? (

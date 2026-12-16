@@ -6,12 +6,13 @@ import { labelDisplayName, userLabels } from '../../lib/labels'
 import { groupFoldersByAccount } from '../../lib/folders'
 import { labelColorProps } from '../../lib/colors'
 import { absoluteURL, api } from '../../lib/api'
-import type { Account, Draft, Folder, Label, MessageFull, MessageSummary } from '../../lib/api'
+import type { Account, Draft, Folder, Label, MessageFull, ThreadNode } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
 import { HtmlBody } from './HtmlBody'
 import { FolderOptions } from './FolderOptions'
 import { SplitButton } from '../../components/SplitButton'
 import { AttachmentCards } from './Attachments'
+import { ThreadTree, countThreadMessages } from './ThreadTree'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
@@ -83,7 +84,7 @@ interface ReadingPaneProps {
   onForward: (message: MessageFull) => void
   onUnsubscribe: (message: MessageFull, url: string, mailto: string) => void
   onOneClickUnsubscribe: (message: MessageFull, url: string) => Promise<void>
-  thread?: MessageSummary[]
+  thread?: ThreadNode[]
   onOpenThreadMessage: (id: number) => void
   onSnooze: (message: MessageFull, until: number) => void
   onLoadImages: (message: MessageFull) => void
@@ -343,13 +344,6 @@ export function ReadingPane({
       { id: 'tomorrow', label: t('read.snooze.tomorrow'), until: Math.floor(tomorrow.getTime() / 1000) },
       { id: 'week', label: t('read.snooze.week'), until: Math.floor(week.getTime() / 1000) }
     ]
-    const threadItems = (thread ?? []).map((item) => ({
-      id: item.id,
-      from: item.from_name || item.from_addr,
-      date: formatFullDate(item.date, locale),
-      subject: item.subject || t('list.no_subject'),
-      current: item.id === message.id
-    }))
     const recipients = message.to
       .split(',')
       .map((item) => item.trim())
@@ -385,8 +379,7 @@ export function ReadingPane({
       canReply: true,
       emlURL: absoluteURL(api.messageRawURL(message.id)),
       attachmentsURL: absoluteURL(api.messageAttachmentsURL(message.id)),
-      hasThread: threadItems.length > 1,
-      threadItems,
+      hasThread: countThreadMessages(thread) > 1,
       snoozeOptions,
       hasQuote,
       quoteToggleLabel: quoteCollapsed ? t('read.show_quote') : t('read.hide_quote'),
@@ -453,7 +446,6 @@ export function ReadingPane({
           sendDraft: () => { if (draft) onSendDraft(draft) },
           deleteDraft: () => { if (draft) onDeleteDraft(draft) },
           toggleQuote: () => setQuoteCollapsed((value) => !value),
-          openThread: (_event, id) => onOpenThreadMessage(Number(id)),
           snooze: (_event, until) => onSnooze(message, Number(until)),
           loadImages: () => onLoadImages(message),
           toggleStar: () => onToggleFlagged(!message.flagged),
@@ -463,7 +455,21 @@ export function ReadingPane({
           setMode: (_event, arg) => setMode(arg as Mode),
           removeLabel: (_event, arg) => onSetLabels([], [Number(arg)])
         }}
-        slots={{ labelPicker, movePicker, body, attachments: attachmentCards, replySplit }}
+        slots={{
+          labelPicker,
+          movePicker,
+          body,
+          attachments: attachmentCards,
+          replySplit,
+          thread: (
+            <ThreadTree
+              nodes={thread ?? []}
+              currentId={message.id}
+              currentFolderId={message.folder_id}
+              onOpen={onOpenThreadMessage}
+            />
+          )
+        }}
       />
     )
   }
@@ -475,23 +481,15 @@ export function ReadingPane({
       </button>
       <header className="reading-head">
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
-        {(thread?.length ?? 0) > 1 ? (
+        {countThreadMessages(thread) > 1 ? (
           <div className="reading-thread">
             <span className="reading-thread-title">{t('read.thread')}</span>
-            <div className="reading-thread-list">
-              {thread?.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  className={'reading-thread-item' + (item.id === message.id ? ' is-current' : '')}
-                  onClick={() => onOpenThreadMessage(item.id)}
-                >
-                  <span className="reading-thread-from">{item.from_name || item.from_addr}</span>
-                  <span className="reading-thread-date">{formatFullDate(item.date, locale)}</span>
-                  <span className="reading-thread-subj">{item.subject || t('list.no_subject')}</span>
-                </button>
-              ))}
-            </div>
+            <ThreadTree
+              nodes={thread ?? []}
+              currentId={message.id}
+              currentFolderId={message.folder_id}
+              onOpen={onOpenThreadMessage}
+            />
           </div>
         ) : null}
         <div className="reading-actions">

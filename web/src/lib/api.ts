@@ -139,6 +139,11 @@ export interface MessageSummary {
   thread_count?: number
 }
 
+export interface ThreadNode {
+  message: MessageSummary
+  children: ThreadNode[]
+}
+
 export interface Attachment {
   index: number
   filename: string
@@ -463,6 +468,7 @@ export const api = {
     ),
   message: (id: number, allowImages = false) =>
     request<MessageFull>(`/messages/${id}${allowImages ? '?images=1' : ''}`),
+  thread: (id: number) => request<{ nodes: ThreadNode[] }>(`/messages/${id}/thread`),
   unsubscribeOneClick: (id: number, url: string) =>
     request<{ ok: boolean }>(`/messages/${id}/unsubscribe`, { method: 'POST', body: JSON.stringify({ url }) }),
   snoozeMessage: (id: number, until: number) =>

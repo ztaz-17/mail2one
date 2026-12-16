@@ -95,7 +95,7 @@ mail2one/
 | `features/mail/useMailKeyboard.ts` | Три уровня клавиатуры: дерево → список → письмо, фокус строк и возвраты | [F-157](FEATURES.md#36-список-навигация-поиск), [F-096](FEATURES.md#36-список-навигация-поиск) |
 | `features/mail/useMailPullGesture.ts`, `useEmailExternalLink.ts` | Свайпы обновления/следующего письма на телефоне; перехват ссылок из HTML-письма | [F-147](FEATURES.md#311-мобильный-доступ), [F-155](FEATURES.md#32-безопасность-и-приватность) |
 | `features/mail/MessageList.tsx`, `MessageRow.tsx`, `MessageListBulkActions.tsx`, `useBulkActions.ts`, `useListLongPressSelection.ts` | Строки, выбор, «Выбрать все», тулбар, меню, долгое нажатие, действия строки | [F-091](FEATURES.md#36-список-навигация-поиск), [F-093](FEATURES.md#36-список-навигация-поиск), [F-105](FEATURES.md#36-список-навигация-поиск), [F-147](FEATURES.md#311-мобильный-доступ) |
-| `features/mail/ReadingPane.tsx`, `HtmlBody.tsx`, `Attachments.tsx` | Письмо, HTML/текст/заголовки, цитаты, картинки, вложения, масштаб на телефоне | [F-078](FEATURES.md#35-чтение-и-вложения)-[F-089](FEATURES.md#35-чтение-и-вложения), [F-154](FEATURES.md#35-чтение-и-вложения) |
+| `features/mail/ReadingPane.tsx`, `HtmlBody.tsx`, `Attachments.tsx`, `ThreadTree.tsx` | Письмо, HTML/текст/заголовки, цитаты, картинки, вложения, дерево переписки, масштаб на телефоне | [F-078](FEATURES.md#35-чтение-и-вложения)-[F-089](FEATURES.md#35-чтение-и-вложения), [F-081](FEATURES.md#35-чтение-и-вложения), [F-154](FEATURES.md#35-чтение-и-вложения) |
 | `features/mail/ExternalLinkDialog.tsx` | Подтверждение перехода по ссылке из письма с настоящим доменом | [F-155](FEATURES.md#32-безопасность-и-приватность) |
 | `features/mail/ComposerPane.tsx`, `RichTextEditor.tsx`, `PendingSendDialog.tsx` | Композер: HTML-форматирование, вложения, черновики, отложенная отправка | [F-052](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка) |
 | `features/mail/SettingsDialog.tsx` | Каркас настроек: вкладки, «Общие», пароль, «О программе», общие папки | [F-056](FEATURES.md#34-написание-и-отправка)-[F-063](FEATURES.md#34-написание-и-отправка), [F-115](FEATURES.md#38-интерфейс-темы-плагины)-[F-122](FEATURES.md#38-интерфейс-темы-плагины) |
@@ -118,6 +118,7 @@ mail2one/
 | Поиск | `useMailList` → `/api/v1/search` с текущим разделом → `core.SearchScoped` → `store.SearchMessagesScoped` → FTS5 + условия папки/метки/общей папки → `mailCache` |
 | Автоподгрузка | сенсор в конце списка → `useMailList.autoLoadMore` → `loadMore` с курсором страницы; кнопка «Показать ещё» только после ошибки |
 | Чтение письма | `ReadingPane` → `/messages/{id}` → `messages.Parse` (MIME, кодировки, вложения) → `security.SanitizeHTML` → Shadow DOM; ссылки перехватывает `ExternalLinkDialog` |
+| Переписка | `MailPage` → `/messages/{id}/thread` → `core.Thread` читает заголовки писем ящика (`messages.ParseThreadHeaders`) → дерево по References/In-Reply-To → `ThreadTree` со сворачиванием веток |
 | Отправка | `ComposerPane` → `/send` или `/drafts` → `core` → `sync/smtp` → `store` и «Отправленные» |
 | Тема | `internal/themes` → `data/themes/<id>` → `theme/index.tsx` → `Template.tsx`; логика остаётся в React |
 

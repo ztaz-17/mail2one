@@ -109,3 +109,64 @@ body,
   color: var(--color-primary, #1463d6);
   text-decoration: underline;
 }
+
+/* Дерево переписки (F-081): вложенность, сворачивание веток, папка письма. */
+.thread-tree,
+.thread-children {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.thread-children {
+  margin-top: 2px;
+}
+
+.thread-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+}
+
+.thread-toggle {
+  flex: none;
+  width: 24px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm, 6px);
+  background: transparent;
+  color: var(--color-text-muted, #6b7280);
+  cursor: pointer;
+}
+
+.thread-toggle:hover {
+  background: var(--color-surface-hover, rgba(127, 127, 127, 0.12));
+}
+
+.thread-toggle-spacer {
+  flex: none;
+  width: 24px;
+}
+
+.thread-row .reading-thread-item {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+
+.reading-thread-folder {
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border, #d5d9e0);
+  border-radius: 999px;
+  color: var(--color-text-muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}

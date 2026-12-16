@@ -324,6 +324,8 @@
   "read.download_all": "Скачать все вложения",
   "read.unsubscribe": "Отписаться",
   "read.thread": "Переписка",
+  "read.thread_expand": "Развернуть ветку",
+  "read.thread_collapse": "Свернуть ветку",
   "read.show_quote": "Показать цитату",
   "read.hide_quote": "Скрыть цитату",
   "templates.title": "Шаблоны писем",

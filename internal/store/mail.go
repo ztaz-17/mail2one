@@ -299,6 +299,14 @@ func (s *Store) ListMessages(ctx context.Context, folderID, beforeDate, beforeID
 	return s.queryMessages(ctx, query, args...)
 }
 
+// ListAccountMessages отдаёт все письма ящика из всех папок: нужно для
+// полного дерева переписки по References/In-Reply-To. Сортировка по дате
+// письма, затем по id.
+func (s *Store) ListAccountMessages(ctx context.Context, accountID int64) ([]Message, error) {
+	query := messageListSelect + " WHERE m.account_id = ? ORDER BY m.msg_date ASC, m.id ASC"
+	return s.queryMessages(ctx, query, accountID)
+}
+
 // ListMessagesByLabel отдаёт страницу писем с меткой из всех папок.
 func (s *Store) ListMessagesByLabel(ctx context.Context, labelID, beforeDate, beforeID int64, limit int) ([]Message, error) {
 	query := messageListSelect + " JOIN message_labels ml ON ml.message_id = m.id WHERE ml.label_id = ? AND (m.snoozed_until = 0 OR m.snoozed_until <= CAST(strftime('%s','now') AS INTEGER))"

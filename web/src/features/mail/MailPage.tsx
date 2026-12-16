@@ -14,6 +14,7 @@ import type {
   MessageFull,
   MessageSummary,
   SyncStatus,
+  ThreadNode,
   VirtualFolder
 } from '../../lib/api'
 import { MessageList } from './MessageList'
@@ -880,13 +881,40 @@ export function MailPage() {
     quickDelete
   })
 
-  const threadMessages = useMemo(() => {
+  // Полное дерево переписки приходит с сервера (References/In-Reply-To по
+  // всем папкам ящика). Пока ответ не пришёл или он не удался, показываем
+  // прежний фолбэк по теме среди загруженных писем.
+  const fallbackThread = useMemo<ThreadNode[]>(() => {
     if (!full) return []
     const key = threadKey(full.subject)
     const items = displayedMessages.filter((item) => item.account_id === full.account_id && threadKey(item.subject) === key)
     if (!items.some((item) => item.id === full.id)) items.push(full)
-    return items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+    return items
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())
+      .map((message) => ({ message, children: [] }))
   }, [full, displayedMessages])
+  const [threadNodes, setThreadNodes] = useState<ThreadNode[] | null>(null)
+  useEffect(() => {
+    if (!full?.id) {
+      setThreadNodes(null)
+      return
+    }
+    let alive = true
+    setThreadNodes(null)
+    api
+      .thread(full.id)
+      .then((result) => {
+        if (!alive) return
+        setThreadNodes(Array.isArray(result.nodes) ? result.nodes : null)
+      })
+      .catch(() => {
+        if (alive) setThreadNodes(null)
+      })
+    return () => {
+      alive = false
+    }
+  }, [full?.id])
+  const threadMessages = threadNodes ?? fallbackThread
 
   const loadImages = async (message: MessageFull) => {
     try {

@@ -45,6 +45,7 @@ interface State {
   listLoads: number
   delaySecondFirstPage: boolean
   failSecondPage: boolean
+  threadNodes: Record<number, unknown[]>
   secondLoadStarted: () => void
   secondLoadPromise: Promise<void>
 }
@@ -101,7 +102,7 @@ function pageOf(list: ReturnType<typeof summary>[], beforeId: number, limit: num
   return filtered.slice(0, limit)
 }
 
-async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean } = {}) {
+async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]> } = {}) {
   let secondLoadStarted!: () => void
   const secondLoadPromise = new Promise<void>((resolve) => { secondLoadStarted = resolve })
   const state: State = {
@@ -116,6 +117,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     listLoads: 0,
     delaySecondFirstPage: options.delaySecondFirstPage ?? false,
     failSecondPage: options.failSecondPage ?? false,
+    threadNodes: options.threadNodes ?? {},
     secondLoadStarted,
     secondLoadPromise
   }
@@ -280,6 +282,11 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
         .map(summary)
         .sort((a, b) => b.id - a.id)
       await json({ messages: matches.slice(0, 200) })
+      return
+    }
+    const threadMatch = p.match(/^\/messages\/(\d+)\/thread$/)
+    if (method === 'GET' && threadMatch) {
+      await json({ nodes: state.threadNodes[Number(threadMatch[1])] ?? [] })
       return
     }
     const messageMatch = p.match(/^\/messages\/(\d+)$/)
@@ -512,4 +519,29 @@ test('HTML-композер: форматирование и HTML в черно�
   const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
   expect(saved?.body).toContain('name="html"')
   expect(saved?.body).toMatch(/<b>|<strong>|font-weight/)
+})
+
+test('дерево переписки: ветки сворачиваются и открывают письмо из другой папки', async ({ page }) => {
+  const root = summary({ id: 1, folder_id: 1, subject: 'Проект', seen: true, flagged: false })
+  const reply = summary({ id: 2, folder_id: 2, subject: 'Re: Проект', seen: true, flagged: false })
+  const nodes = [{ message: root, children: [{ message: reply, children: [] }] }]
+  await openApp(page, [
+    { id: 1, subject: 'Проект' },
+    { id: 2, folder_id: 2, subject: 'Re: Проект' }
+  ], { route: '?folder=1&message=1', threadNodes: { 1: nodes, 2: nodes } })
+  await expect(page.locator('.reading-thread')).toBeVisible()
+  await expect(page.locator('.reading-thread-item')).toHaveCount(2)
+  await expect(page.locator('.reading-thread-item.is-current')).toContainText('Проект')
+  await expect(page.locator('.reading-thread-folder')).toContainText('Trash')
+  const toggle = page.locator('.thread-toggle')
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+  await toggle.click()
+  await expect(page.locator('.reading-thread-item')).toHaveCount(1)
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  await toggle.click()
+  await expect(page.locator('.reading-thread-item')).toHaveCount(2)
+  await page.locator('.reading-thread-item').filter({ hasText: 'Re: Проект' }).click()
+  await expect(page).toHaveURL(/message=2/)
+  await expect(page.locator('.reading-subject')).toHaveText('Re: Проект')
+  await expect(page.locator('.reading-thread-item.is-current')).toContainText('Re: Проект')
 })

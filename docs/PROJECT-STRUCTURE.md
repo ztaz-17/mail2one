@@ -12,8 +12,9 @@
 > (`mode sync`, управление 127.0.0.1:8093) - IMAP, IDLE, очередь действий,
 > без SQLite; `web` (`mode web`) - read-only SQLite, публичный API (8090),
 > статика (5174) и SSE из SQLite-Outbox `events`; прокси в core только
-> мутаций/сессий/тем. Действия над письмами local-first. Отправка/черновики/
-> outbox/папки пока в core.
+> мутаций/сессий/тем. Действия над письмами local-first. Все IMAP/SMTP-операции
+> в продакшене выполняет sync (`/mail/op` + action_queue + проходы); core в
+> режиме `core` сеть не открывает. `mode all` - режим разработки.
 
 Как читать таблицы:
 
@@ -28,7 +29,7 @@
 
 ```text
 mail2one/
-  cmd/mail2one/           вход, режимы запуска, сборка зависимостей
+  cmd/mail2one/           вход, режимы запуска, remote-адаптеры core->sync, сборка зависимостей
   internal/
     api/                  HTTP-маршруты, JSON, сессии, SSE
     core/                 бизнес-логика, локальные записи, action_queue и крон
@@ -36,15 +37,15 @@ mail2one/
     messages/             разбор MIME, вложения, текст и сниппет
     security/             санитайзер HTML, токены, CSRF
     sync/                 sync-процесс и протоколы
-      runner/             проходы IMAP, IDLE, тела, RPC в core; без SQLite
+      runner/             проходы IMAP, IDLE, тела, /mail/op (отправка, черновики, папки), RPC в core; без SQLite
       actions/            sync-воркер action_queue: IMAP-действия, без core/store
       imap/               IMAP: папки, письма, флаги, keywords, IDLE
-      smtp/               отправка писем (пока используется из core)
+      smtp/               отправка и проверка SMTP (используется sync-процессом)
     worker/               план: фоновый исполнитель (пока в core)
     themes/               встроенная тема и установка пакетов тем
     i18n/                 серверные строки и локали
     contracts/            общие команды, события, DTO и ошибки
-    platform/             config, logging, secrets
+    platform/             config, logging, secrets, detect (подбор IMAP/SMTP)
     accounts/             граница: ящики (реализация в core/store)
     journal/              граница: журнал (реализация в core/store/api)
     notify/               граница: события (реализация в core/api)

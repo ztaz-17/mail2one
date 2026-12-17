@@ -27,6 +27,7 @@ type Runner struct {
 	syncAddr string
 	requests chan syncRequest
 	open     openSyncFunc
+	openMail func(ctx context.Context, cfg contracts.AccountConfig) (mailOpsSession, error)
 }
 
 type syncRequest struct {
@@ -49,6 +50,7 @@ func New(opts Options) (*Runner, error) {
 		syncAddr: addr,
 		requests: make(chan syncRequest, 32),
 		open:     openIMAP,
+		openMail: openMailIMAP,
 	}, nil
 }
 
@@ -63,7 +65,10 @@ func (r *Runner) Run(ctx context.Context) error {
 		writeSyncJSON(w, http.StatusOK, map[string]string{"status": "ok", "role": "sync"})
 	})
 	mux.HandleFunc("POST /trigger", r.handleTrigger)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 30 * time.Second}
+	mux.HandleFunc("POST /mail/op", r.handleMailOp)
+	// Синхронные почтовые операции могут быть длинными (SMTP, большие письма),
+	// поэтому общих таймаутов на чтение/запись у управляющего сервера нет.
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	errCh := make(chan error, 1)
 	go func() { errCh <- srv.Serve(ln) }()
 	r.log.Info("sync слушает управление", "addr", ln.Addr().String())

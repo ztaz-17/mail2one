@@ -121,10 +121,9 @@ func (s *Service) CheckAccount(ctx context.Context, id int64) (AccountCheck, err
 	}
 	result := AccountCheck{}
 	started := time.Now()
-	if session, oerr := s.dialer.Open(ctx, cfg); oerr != nil {
+	if oerr := s.checkIMAP(ctx, cfg); oerr != nil {
 		result.IMAP = ProtocolStatus{OK: false, Error: oerr.Error(), MS: time.Since(started).Milliseconds()}
 	} else {
-		_ = session.Close()
 		result.IMAP = ProtocolStatus{OK: true, MS: time.Since(started).Milliseconds()}
 	}
 	started = time.Now()

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"mail2one/internal/contracts"
 	"mail2one/internal/messages"
 	"mail2one/internal/store"
 )
@@ -60,6 +61,18 @@ func (s *Service) UnsubscribeOneClick(ctx context.Context, messageID int64, targ
 	}
 	if !matched {
 		return fmt.Errorf("%w: ссылка не совпадает с заголовком письма", ErrUnsubscribeInvalid)
+	}
+	if s.remoteSync() {
+		// В режиме core внешний HTTP-запрос делает sync-процесс.
+		if _, err := s.syncMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpUnsubscribe, Target: target}); err != nil {
+			return fmt.Errorf("%w: %v", ErrUnsubscribeFailed, err)
+		}
+		host := ""
+		if parsedURL, perr := url.Parse(target); perr == nil {
+			host = parsedURL.Host
+		}
+		_ = s.addJournal(ctx, "action", 0, "Отписка в один клик", host)
+		return nil
 	}
 	if err := validatePublicURL(target); err != nil {
 		return fmt.Errorf("%w: %v", ErrUnsubscribeInvalid, err)

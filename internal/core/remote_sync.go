@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -64,4 +66,51 @@ func (s *Service) StartCoreBackground(ctx context.Context) {
 			}
 		}
 	}()
+}
+
+// syncMailOp вызывает синхронную почтовую операцию sync-процесса (detect,
+// отправка, черновики, папки). В режиме all эти операции идут локально.
+func (s *Service) syncMailOp(ctx context.Context, op contracts.MailOpRequest) (contracts.MailOpResponse, error) {
+	if s.cfg.SyncURL == "" {
+		return contracts.MailOpResponse{}, errors.New("core: адрес sync не задан")
+	}
+	data, err := json.Marshal(op)
+	if err != nil {
+		return contracts.MailOpResponse{}, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.cfg.SyncURL+"/mail/op", bytes.NewReader(data))
+	if err != nil {
+		return contracts.MailOpResponse{}, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := &http.Client{Timeout: 2 * time.Minute}
+	resp, err := client.Do(req)
+	if err != nil {
+		return contracts.MailOpResponse{}, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var opErr struct {
+			Error string `json:"error"`
+			Kind  string `json:"kind"`
+		}
+		_ = json.NewDecoder(resp.Body).Decode(&opErr)
+		msg := opErr.Error
+		if msg == "" {
+			msg = fmt.Sprintf("sync: HTTP %d", resp.StatusCode)
+		}
+		switch opErr.Kind {
+		case "conflict":
+			return contracts.MailOpResponse{}, fmt.Errorf("%w: %s", contracts.ErrConflict, msg)
+		case "keywords_unsupported":
+			return contracts.MailOpResponse{}, fmt.Errorf("%w: %s", contracts.ErrKeywordsUnsupported, msg)
+		default:
+			return contracts.MailOpResponse{}, errors.New(msg)
+		}
+	}
+	var out contracts.MailOpResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return contracts.MailOpResponse{}, err
+	}
+	return out, nil
 }

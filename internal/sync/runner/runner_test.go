@@ -310,3 +310,78 @@ func TestRunnerPlanWaitWhenPendingActions(t *testing.T) {
 		t.Fatal("при очереди действий не должно быть записи в core")
 	}
 }
+
+type fakeMailOpsSession struct {
+	*fakeSyncSession
+	appended       []string
+	deletedByID    []string
+	keywordsCalls  int
+	foldersCreated []string
+}
+
+func (s *fakeMailOpsSession) SetFlags(context.Context, string, uint32, []string, []string) error {
+	return nil
+}
+func (s *fakeMailOpsSession) MoveMessage(context.Context, string, string, uint32, string) error {
+	return nil
+}
+func (s *fakeMailOpsSession) DeleteMessage(context.Context, string, uint32) error { return nil }
+func (s *fakeMailOpsSession) CreateFolder(_ context.Context, name string) error {
+	s.foldersCreated = append(s.foldersCreated, name)
+	return nil
+}
+func (s *fakeMailOpsSession) RenameFolder(context.Context, string, string) error { return nil }
+func (s *fakeMailOpsSession) DeleteFolder(context.Context, string) error         { return nil }
+func (s *fakeMailOpsSession) Append(_ context.Context, folder string, _ []byte, _ []string) error {
+	s.appended = append(s.appended, folder)
+	return nil
+}
+func (s *fakeMailOpsSession) DeleteByMessageID(_ context.Context, folder, messageID string) error {
+	s.deletedByID = append(s.deletedByID, folder+"/"+messageID)
+	return nil
+}
+func (s *fakeMailOpsSession) SetKeywordsByMessageID(context.Context, string, string, []string, []string) error {
+	s.keywordsCalls++
+	return nil
+}
+
+func TestRunnerMailOpsDispatch(t *testing.T) {
+	base := &fakeSyncSession{
+		folders: []contracts.FolderInfo{{Name: "Drafts", Role: "drafts"}},
+	}
+	session := &fakeMailOpsSession{fakeSyncSession: base}
+	opened := 0
+	runner := &Runner{
+		log: quietLog(),
+		openMail: func(context.Context, contracts.AccountConfig) (mailOpsSession, error) {
+			opened++
+			return session, nil
+		},
+	}
+	ctx := context.Background()
+	cfg := contracts.AccountConfig{Email: "me@example.org"}
+	if _, err := runner.runMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpOpen, Account: cfg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := func() error {
+		_, err := runner.runMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpAppend, Account: cfg, Folder: "Drafts", Raw: []byte("raw"), Flags: []string{"\\Draft"}})
+		return err
+	}(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.runMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpDeleteByMessageID, Account: cfg, Folder: "Drafts", MessageID: "<m@x>"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := runner.runMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpCreateFolder, Account: cfg, Name: "Новая"}); err != nil {
+		t.Fatal(err)
+	}
+	if opened != 4 || len(session.appended) != 1 || session.appended[0] != "Drafts" {
+		t.Fatalf("вызовы: open=%d appended=%v", opened, session.appended)
+	}
+	if len(session.deletedByID) != 1 || session.deletedByID[0] != "Drafts/<m@x>" {
+		t.Fatalf("удаление по Message-ID: %v", session.deletedByID)
+	}
+	if len(session.foldersCreated) != 1 || session.foldersCreated[0] != "Новая" {
+		t.Fatalf("папки: %v", session.foldersCreated)
+	}
+}

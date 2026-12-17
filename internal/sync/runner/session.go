@@ -23,3 +23,7 @@ type openSyncFunc func(ctx context.Context, cfg contracts.AccountConfig) (syncSe
 func openIMAP(ctx context.Context, cfg contracts.AccountConfig) (syncSession, error) {
 	return imap.Open(ctx, cfg)
 }
+
+func openMailIMAP(ctx context.Context, cfg contracts.AccountConfig) (mailOpsSession, error) {
+	return imap.Open(ctx, cfg)
+}

@@ -2,43 +2,26 @@ package core
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
 	"fmt"
-	"net"
 	netmail "net/mail"
-	"sort"
-	"strconv"
 	"strings"
-	"time"
+
+	"mail2one/internal/contracts"
+	"mail2one/internal/platform/detect"
 )
 
 // DetectedServer найденные параметры сервера.
-type DetectedServer struct {
-	Host     string `json:"host"`
-	Port     int    `json:"port"`
-	Security string `json:"security"`
-	User     string `json:"user"`
-}
+type DetectedServer = contracts.DetectedServer
 
 // DetectedAccount параметры, подобранные мастером подключения.
-type DetectedAccount struct {
-	IMAP DetectedServer `json:"imap"`
-	SMTP DetectedServer `json:"smtp"`
-}
+type DetectedAccount = contracts.DetectedAccount
 
 // ErrDetectFailed не удалось определить серверы по домену.
 var ErrDetectFailed = errors.New("core: не удалось определить серверы")
 
-type hostCandidate struct {
-	host string
-	port int
-	sec  string
-}
-
-// DetectAccount подбирает IMAP и SMTP по домену адреса: сначала пробует
-// imap./smtp. и mail., затем MX-хосты и сам домен. Проверяется доступность
-// порта (TLS для ssl), без входа в ящик; пароль проверится при добавлении.
+// DetectAccount подбирает IMAP и SMTP по домену адреса. В режиме core
+// сетевые проверки выполняет sync-процесс; в all - локальный пакет detect.
 func (s *Service) DetectAccount(ctx context.Context, email string) (DetectedAccount, error) {
 	parsed, err := netmail.ParseAddress(strings.TrimSpace(email))
 	if err != nil || parsed.Address == "" {
@@ -48,110 +31,22 @@ func (s *Service) DetectAccount(ctx context.Context, email string) (DetectedAcco
 	if at < 0 || at == len(parsed.Address)-1 {
 		return DetectedAccount{}, fmt.Errorf("%w: неверный адрес", ErrAccountInvalid)
 	}
-	domain := strings.ToLower(parsed.Address[at+1:])
-	mxHosts := lookupMXHosts(domain)
-	imapCandidates := buildCandidates(domain, mxHosts, "imap", []int{993, 143}, []string{"ssl", "starttls"})
-	smtpCandidates := buildCandidates(domain, mxHosts, "smtp", []int{465, 587}, []string{"ssl", "starttls"})
-	imap, ok := probeFirst(ctx, imapCandidates)
-	if !ok {
-		return DetectedAccount{}, fmt.Errorf("%w: IMAP-сервер не найден", ErrDetectFailed)
-	}
-	smtp, ok := probeFirst(ctx, smtpCandidates)
-	if !ok {
-		return DetectedAccount{}, fmt.Errorf("%w: SMTP-сервер не найден", ErrDetectFailed)
-	}
-	return DetectedAccount{
-		IMAP: DetectedServer{Host: imap.host, Port: imap.port, Security: imap.sec, User: parsed.Address},
-		SMTP: DetectedServer{Host: smtp.host, Port: smtp.port, Security: smtp.sec, User: parsed.Address},
-	}, nil
-}
-
-func lookupMXHosts(domain string) []string {
-	records, err := net.LookupMX(domain)
-	if err != nil || len(records) == 0 {
-		return nil
-	}
-	sort.SliceStable(records, func(i, j int) bool { return records[i].Pref < records[j].Pref })
-	out := make([]string, 0, len(records))
-	for _, record := range records {
-		host := strings.ToLower(strings.TrimSuffix(strings.TrimSpace(record.Host), "."))
-		if host != "" {
-			out = append(out, host)
-		}
-	}
-	return out
-}
-
-// buildCandidates собирает хосты в порядке приоритета: imap./smtp. домена,
-// mail. домена, MX-хосты, сам домен; для каждого хоста — порты по порядку.
-func buildCandidates(domain string, mxHosts []string, role string, ports []int, securities []string) []hostCandidate {
-	hosts := make([]string, 0, len(mxHosts)+4)
-	seen := make(map[string]bool)
-	addHost := func(host string) {
-		host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
-		if host == "" || seen[host] {
-			return
-		}
-		seen[host] = true
-		hosts = append(hosts, host)
-	}
-	addHost(role + "." + domain)
-	addHost("mail." + domain)
-	for _, host := range mxHosts {
-		addHost(host)
-	}
-	addHost(domain)
-	out := make([]hostCandidate, 0, len(hosts)*len(ports))
-	for _, host := range hosts {
-		for index, port := range ports {
-			sec := "ssl"
-			if index < len(securities) {
-				sec = securities[index]
-			}
-			out = append(out, hostCandidate{host: host, port: port, sec: sec})
-		}
-	}
-	return out
-}
-
-func probeFirst(ctx context.Context, candidates []hostCandidate) (hostCandidate, bool) {
-	for _, candidate := range candidates {
-		if ctx.Err() != nil {
-			return hostCandidate{}, false
-		}
-		if probeServer(ctx, candidate) {
-			return candidate, true
-		}
-	}
-	return hostCandidate{}, false
-}
-
-func probeServer(ctx context.Context, candidate hostCandidate) bool {
-	address := net.JoinHostPort(candidate.host, strconv.Itoa(candidate.port))
-	timeout := 4 * time.Second
-	if deadline, ok := ctx.Deadline(); ok {
-		if left := time.Until(deadline); left < timeout {
-			timeout = left
-		}
-	}
-	if timeout <= 0 {
-		return false
-	}
-	if candidate.sec == "ssl" {
-		dialer := &net.Dialer{Timeout: timeout}
-		conn, err := tls.DialWithDialer(dialer, "tcp", address, &tls.Config{
-			ServerName: candidate.host, MinVersion: tls.VersionTLS12,
-		})
+	if s.remoteSync() {
+		resp, err := s.syncMailOp(ctx, contracts.MailOpRequest{Op: contracts.MailOpDetect, Email: parsed.Address})
 		if err != nil {
-			return false
+			return DetectedAccount{}, fmt.Errorf("%w: %v", ErrDetectFailed, err)
 		}
-		_ = conn.Close()
-		return true
+		if resp.Detected == nil {
+			return DetectedAccount{}, fmt.Errorf("%w: пустой ответ sync", ErrDetectFailed)
+		}
+		return *resp.Detected, nil
 	}
-	conn, err := (&net.Dialer{Timeout: timeout}).DialContext(ctx, "tcp", address)
+	result, err := detect.DetectAccount(ctx, parsed.Address)
 	if err != nil {
-		return false
+		if errors.Is(err, detect.ErrInvalid) {
+			return DetectedAccount{}, fmt.Errorf("%w: неверный адрес", ErrAccountInvalid)
+		}
+		return DetectedAccount{}, fmt.Errorf("%w: %v", ErrDetectFailed, err)
 	}
-	_ = conn.Close()
-	return true
+	return result, nil
 }

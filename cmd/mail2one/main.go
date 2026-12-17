@@ -100,7 +100,16 @@ func run() error {
 	}
 	defer st.Close()
 
-	svc := core.New(st, cfg, imapDialer{}, smtpSender{}, logger)
+	// В режиме core все IMAP/SMTP-сокеты принадлежат sync-процессу:
+	// core ходит к нему только по локальному HTTP.
+	var mailDialer core.Dialer = imapDialer{}
+	var mailSender core.Sender = smtpSender{}
+	if cfg.Mode == config.ModeCore && cfg.SyncURL != "" {
+		remote := newRemoteMailClient(cfg.SyncURL, logger)
+		mailDialer = &remoteDialer{c: remote}
+		mailSender = &remoteSender{c: remote}
+	}
+	svc := core.New(st, cfg, mailDialer, mailSender, logger)
 
 	if cfg.Mode == config.ModeSetup {
 		return runSetup(cfg, svc)

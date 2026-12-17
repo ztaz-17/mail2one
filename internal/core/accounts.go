@@ -165,11 +165,9 @@ func (s *Service) AddAccount(ctx context.Context, in AccountInput) (AccountView,
 	cfg := contracts.AccountConfig{
 		Email: in.Email, Name: in.Name, IMAP: in.IMAP, SMTP: in.SMTP,
 	}
-	session, err := s.dialer.Open(ctx, cfg)
-	if err != nil {
+	if err := s.checkIMAP(ctx, cfg); err != nil {
 		return AccountView{}, fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
 	}
-	_ = session.Close()
 	if err := s.checkSMTP(ctx, in.SMTP); err != nil {
 		return AccountView{}, fmt.Errorf("%w: проверка SMTP: %v", ErrAccountInvalid, err)
 	}
@@ -369,11 +367,9 @@ func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in Accoun
 		SMTP: contracts.ServerConfig{Host: smtpHost, Port: smtpPort, Security: smtpSecurity, User: smtpUser, Secret: smtpSecret},
 	}
 	if imapChanged || smtpChanged {
-		session, err := s.dialer.Open(ctx, cfg)
-		if err != nil {
+		if err := s.checkIMAP(ctx, cfg); err != nil {
 			return AccountView{}, fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
 		}
-		_ = session.Close()
 	}
 	if smtpChanged {
 		if err := s.checkSMTP(ctx, cfg.SMTP); err != nil {
@@ -420,11 +416,9 @@ func (s *Service) TestAccount(ctx context.Context, id int64) error {
 	if err != nil {
 		return err
 	}
-	session, err := s.dialer.Open(ctx, cfg)
-	if err != nil {
+	if err := s.checkIMAP(ctx, cfg); err != nil {
 		return fmt.Errorf("%w: проверка IMAP: %v", ErrAccountInvalid, err)
 	}
-	_ = session.Close()
 	if err := s.checkSMTP(ctx, cfg.SMTP); err != nil {
 		return fmt.Errorf("%w: проверка SMTP: %v", ErrAccountInvalid, err)
 	}

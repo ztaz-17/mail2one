@@ -104,6 +104,9 @@ type Service struct {
 	// actionWake будит sync-воркер, когда в action_queue появилось задание.
 	actionWake chan struct{}
 
+	// readOnly - сервис web-процесса: читает базу, но не пишет и не ходит в сеть.
+	readOnly bool
+
 	outboxMu sync.Mutex
 }
 
@@ -131,6 +134,12 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 	return s
 }
 
+// NewReadOnly собирает сервис для web-процесса: только чтение локальной базы,
+// без миграций, сети и фоновых задач. Мутации web отправляет в core по IPC.
+func NewReadOnly(st *store.Store, cfg config.Config, log *slog.Logger) *Service {
+	return &Service{st: st, cfg: cfg, log: log, events: newEventHub(), actionWake: make(chan struct{}, 1), readOnly: true}
+}
+
 // Box возвращает шифр текущего ключа.
 func (s *Service) Box() (*secrets.Box, error) {
 	s.keyMu.RLock()
@@ -144,6 +153,11 @@ func (s *Service) Box() (*secrets.Box, error) {
 
 // Locked сообщает, нужен ли пароль для доступа.
 func (s *Service) Locked() bool {
+	// Read-only web не держит мастер-ключ: сессия уже проверена в core, а
+	// читать зашифрованные секреты ящиков web не умеет и не должен.
+	if s.readOnly {
+		return false
+	}
 	s.keyMu.RLock()
 	defer s.keyMu.RUnlock()
 	return len(s.key) == 0

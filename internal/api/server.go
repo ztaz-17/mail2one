@@ -9,6 +9,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strings"
 	"time"
 
 	"mail2one/internal/core"
@@ -22,6 +25,7 @@ type Server struct {
 	logger *slog.Logger
 	core   *core.Service
 	themes *themes.Manager
+	proxy  *httputil.ReverseProxy
 	http   *http.Server
 }
 
@@ -43,6 +47,72 @@ func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
 		IdleTimeout:       120 * time.Second,
 	}
 	return s
+}
+
+// NewWeb собирает публичный web-процесс: GET читает SQLite read-only, а все
+// мутации, сессии, SSE и темы уходят в core по локальному HTTP.
+func NewWeb(cfg config.Config, logger *slog.Logger, svc *core.Service, coreURL string) *Server {
+	s := &Server{cfg: cfg, logger: logger, core: svc}
+	target, err := url.Parse(coreURL)
+	if err != nil || target.Scheme == "" || target.Host == "" {
+		logger.Error("web: неверный адрес core", "core_url", coreURL, "error", err)
+	} else {
+		proxy := httputil.NewSingleHostReverseProxy(target)
+		proxy.FlushInterval = -1 // SSE и большие ответы без буферизации
+		original := proxy.Director
+		proxy.Director = func(req *http.Request) {
+			original(req)
+			req.Host = target.Host
+		}
+		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, perr error) {
+			logger.Warn("web: core недоступен", "error", perr)
+			writeError(w, http.StatusBadGateway, "core.unavailable", "ядро недоступно")
+		}
+		s.proxy = proxy
+	}
+	mux := http.NewServeMux()
+	s.routes(mux)
+	handler := s.securityHeaders(s.webMiddleware(mux))
+	s.http = &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       120 * time.Second,
+	}
+	return s
+}
+
+// proxyRequest решает, что web отдаёт сам, а что пересылает в core.
+func (s *Server) proxyRequest(r *http.Request) bool {
+	if s.proxy == nil {
+		return false
+	}
+	path := r.URL.Path
+	switch {
+	case strings.HasPrefix(path, "/api/v1/themes"):
+		// Темы - файлы в data/themes; их читает и меняет core.
+		return true
+	case path == "/api/v1/events", path == "/api/v1/sync/status", path == "/api/v1/session":
+		// SSE, состояние синка и создание сессии - зона core.
+		return true
+	}
+	// Чтение локальной базы web делает сам; всё изменяющее - команда в core.
+	return r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+}
+
+func (s *Server) webMiddleware(next http.Handler) http.Handler {
+	if s.proxy == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.proxyRequest(r) {
+			s.proxy.ServeHTTP(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 // Handler отдаёт маршруты без запуска слушателя. Нужен тестам.

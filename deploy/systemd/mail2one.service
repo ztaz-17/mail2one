@@ -1,5 +1,5 @@
 [Unit]
-Description=mail2one mail hub (API, sync, worker)
+Description=mail2one core (SQLite writer, sync, worker, internal API)
 After=network.target
 
 [Service]
@@ -9,7 +9,8 @@ Environment=PATH=%h/.local/go/bin:%h/.local/node/bin:/usr/local/bin:/usr/bin:/bi
 Environment=MAIL2ONE_DATA=%h/mail2one/data
 Environment=MAIL2ONE_BASE_PATH=/mail2one
 Environment=MAIL2ONE_SYNC_EVERY=10m
-ExecStart=%h/mail2one/bin/mail2one -mode all -addr 127.0.0.1:8090 -data %h/mail2one/data
+# Внутренний API для web-процесса; наружу порт не публикуется.
+ExecStart=%h/mail2one/bin/mail2one -mode all -addr 127.0.0.1:8092 -data %h/mail2one/data
 Restart=on-failure
 RestartSec=3
 

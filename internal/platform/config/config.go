@@ -19,15 +19,19 @@ const (
 	ModeSync   Mode = "sync"
 	ModeWorker Mode = "worker"
 	ModeSetup  Mode = "setup"
+	ModeWeb    Mode = "web"
 )
 
 const (
-	defaultAddr     = "127.0.0.1:8090"
-	defaultDataDir  = "./data"
-	defaultMode     = ModeAll
-	defaultLogLevel = "info"
-	defaultSync     = "5m"
-	defaultBasePath = "/mail2one"
+	defaultAddr          = "127.0.0.1:8090"
+	defaultDataDir       = "./data"
+	defaultMode          = ModeAll
+	defaultLogLevel      = "info"
+	defaultSync          = "5m"
+	defaultBasePath      = "/mail2one"
+	defaultWebStaticAddr = "127.0.0.1:5174"
+	defaultWebDist       = "web/dist"
+	defaultCoreURL       = "http://127.0.0.1:8092"
 )
 
 // Config настройки одного процесса.
@@ -39,17 +43,24 @@ type Config struct {
 	SyncEvery time.Duration
 	SetupFile string
 	BasePath  string
+	// Web-процесс: отдельный слушатель статики и адрес внутреннего API core.
+	WebStaticAddr string
+	WebDist       string
+	CoreURL       string
 }
 
 // Load читает окружение и подставляет значения по умолчанию.
 func Load() (Config, error) {
 	cfg := Config{
-		Addr:      env("MAIL2ONE_ADDR", defaultAddr),
-		DataDir:   env("MAIL2ONE_DATA", defaultDataDir),
-		Mode:      Mode(env("MAIL2ONE_MODE", string(defaultMode))),
-		LogLevel:  env("MAIL2ONE_LOG_LEVEL", defaultLogLevel),
-		SetupFile: env("MAIL2ONE_SETUP", ""),
-		BasePath:  env("MAIL2ONE_BASE_PATH", defaultBasePath),
+		Addr:          env("MAIL2ONE_ADDR", defaultAddr),
+		DataDir:       env("MAIL2ONE_DATA", defaultDataDir),
+		Mode:          Mode(env("MAIL2ONE_MODE", string(defaultMode))),
+		LogLevel:      env("MAIL2ONE_LOG_LEVEL", defaultLogLevel),
+		SetupFile:     env("MAIL2ONE_SETUP", ""),
+		BasePath:      env("MAIL2ONE_BASE_PATH", defaultBasePath),
+		WebStaticAddr: env("MAIL2ONE_WEB_STATIC_ADDR", defaultWebStaticAddr),
+		WebDist:       env("MAIL2ONE_WEB_DIST", defaultWebDist),
+		CoreURL:       env("MAIL2ONE_CORE_URL", defaultCoreURL),
 	}
 	every, err := time.ParseDuration(env("MAIL2ONE_SYNC_EVERY", defaultSync))
 	if err != nil {
@@ -82,7 +93,7 @@ func (c Config) Validate() error {
 // Valid сообщает, знает ли ядро такой режим.
 func (m Mode) Valid() bool {
 	switch m {
-	case ModeAll, ModeAPI, ModeCore, ModeSync, ModeWorker, ModeSetup:
+	case ModeAll, ModeAPI, ModeCore, ModeSync, ModeWorker, ModeSetup, ModeWeb:
 		return true
 	default:
 		return false

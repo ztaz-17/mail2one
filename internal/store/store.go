@@ -272,6 +272,34 @@ func Open(dataDir string) (*Store, error) {
 	return s, nil
 }
 
+// OpenReadOnly открывает существующую базу только на чтение для web-процесса.
+// Миграции не запускаются: схемой владеет core. Запись через такой Store
+// невозможна на уровне SQLite.
+func OpenReadOnly(dataDir string) (*Store, error) {
+	path := filepath.Join(dataDir, "mail2one.db")
+	if _, err := os.Stat(path); err != nil {
+		return nil, fmt.Errorf("store: база не найдена: %w", err)
+	}
+	dsn := "file:" + path + "?mode=ro&_pragma=busy_timeout(5000)"
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("store: открытие только на чтение: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("store: ping только на чтение: %w", err)
+	}
+	read, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("store: пул чтения: %w", err)
+	}
+	read.SetMaxOpenConns(8)
+	return &Store{db: db, read: read}, nil
+}
+
 // Close закрывает оба пула.
 func (s *Store) Close() error {
 	err1 := s.db.Close()

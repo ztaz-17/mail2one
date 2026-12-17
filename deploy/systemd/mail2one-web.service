@@ -1,15 +1,20 @@
 [Unit]
-Description=mail2one web (static build with CSP)
+Description=mail2one web (read-only SQLite, public API and frontend)
 After=network.target mail2one.service
+Wants=mail2one.service
 
 [Service]
 Type=simple
-WorkingDirectory=%h/mail2one/web
-Environment=PATH=%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h/mail2one
+Environment=PATH=%h/.local/go/bin:%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAIL2ONE_DATA=%h/mail2one/data
 Environment=MAIL2ONE_BASE_PATH=/mail2one
-Environment=MAIL2ONE_WEB_PORT=5174
-Environment=MAIL2ONE_WEB_HOST=127.0.0.1
-ExecStart=%h/.local/node/bin/node %h/mail2one/web/scripts/serve.mjs
+Environment=MAIL2ONE_WEB_DIST=%h/mail2one/web/dist
+Environment=MAIL2ONE_WEB_STATIC_ADDR=127.0.0.1:5174
+Environment=MAIL2ONE_CORE_URL=http://127.0.0.1:8092
+# Публичный API (nginx /mail2one/api/ -> 8090) и статика (/mail2one/ -> 5174).
+# База открывается только на чтение; мутации уходят в core по HTTP.
+ExecStart=%h/mail2one/bin/mail2one -mode web -addr 127.0.0.1:8090 -data %h/mail2one/data
 Restart=on-failure
 RestartSec=3
 

@@ -19,11 +19,13 @@ SQLite, крон и очереди), `sync` (IMAP/SMTP/IDLE, без доступ
 [ADR-086](docs/DECISIONS.md#adr-086-физическое-разделение-процессов-core-бд-и-крон-sync-почта-web-чтение-и-api)
 и [ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-**Сейчас код ещё один процесс**, но шаг 1 уже сделан: действия над письмами
-пишут локальную базу сразу и уходят в durable `action_queue`, а sync-воркер
-вынесен в `internal/sync/actions`. Ещё не вынесены физические процессы
-core/sync/web, события пока в памяти, `DeleteLabel`, папки, черновики и
-отправка остаются remote-first. Переезд идёт по [ROADMAP.md](docs/ROADMAP.md).
+**Сейчас физически два процесса:** `core` (SQLite, крон, action_queue, sync и
+внутренний API на 127.0.0.1:8092) и `web` (SQLite read-only, публичный API
+8090 и статика 5174, мутации/сессии/темы/SSE - прокси в core). Действия над
+письмами пишут локальную базу сразу и уходят в durable `action_queue`. Ещё не
+выделен отдельный sync-процесс, события пока в памяти, `DeleteLabel`, папки,
+черновики и отправка остаются remote-first. Переезд идёт по
+[ROADMAP.md](docs/ROADMAP.md).
 
 ## Статус
 

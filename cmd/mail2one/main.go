@@ -7,9 +7,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"mail2one/internal/api"
 	"mail2one/internal/contracts"
@@ -30,7 +34,7 @@ func main() {
 }
 
 func run() error {
-	mode := flag.String("mode", "", "режим запуска: all, api, core, sync, worker, setup")
+	mode := flag.String("mode", "", "режим запуска: all, api, core, sync, worker, setup, web")
 	addr := flag.String("addr", "", "адрес HTTP, по умолчанию 127.0.0.1:8090")
 	data := flag.String("data", "", "каталог с данными, по умолчанию ./data")
 	setupFile := flag.String("setup", "", "JSON с первым ящиком для режима setup")
@@ -62,6 +66,14 @@ func run() error {
 		return err
 	}
 	logger.Info("запуск mail2one", "mode", string(cfg.Mode), "data", cfg.DataDir)
+
+	// Web-процесс открывает базу только на чтение и не поднимает ни синк,
+	// ни воркер; записи уходят командами в core.
+	if cfg.Mode == config.ModeWeb {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return runWeb(ctx, cfg, logger)
+	}
 
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("каталог данных: %w", err)
@@ -96,6 +108,51 @@ func run() error {
 	<-ctx.Done()
 	logger.Info("остановка по сигналу")
 	return nil
+}
+
+// runWeb поднимает web-процесс: публичный API (GET читает SQLite read-only,
+// остальное проксирует в core) и статику фронтенда на отдельном порту.
+func runWeb(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
+	st, err := store.OpenReadOnly(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	svc := core.NewReadOnly(st, cfg, logger)
+	apiSrv := api.NewWeb(cfg, logger, svc, cfg.CoreURL)
+
+	staticSrv := &http.Server{
+		Addr:              cfg.WebStaticAddr,
+		Handler:           api.NewStaticHandler(cfg.BasePath, cfg.WebDist),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute,
+		WriteTimeout:      2 * time.Minute,
+		IdleTimeout:       120 * time.Second,
+	}
+	ln, err := net.Listen("tcp", cfg.WebStaticAddr)
+	if err != nil {
+		return err
+	}
+	logger.Info("статика слушает", "addr", ln.Addr().String(), "dist", cfg.WebDist)
+
+	webCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	errCh := make(chan error, 2)
+	go func() { errCh <- apiSrv.Run(webCtx) }()
+	go func() { errCh <- staticSrv.Serve(ln) }()
+	go func() {
+		<-webCtx.Done()
+		shutdownCtx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		_ = staticSrv.Shutdown(shutdownCtx)
+	}()
+
+	err = <-errCh
+	cancel()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
 
 // imapDialer связывает ядро с модулем IMAP, не импортируя его внутри ядра.

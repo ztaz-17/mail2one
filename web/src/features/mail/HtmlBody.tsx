@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import { useTheme } from '../../theme'
-import { isMobileViewport } from '../../lib/viewport'
 
 // Стили письма живут внутри Shadow DOM, чтобы разметка письма не текла
 // в интерфейс, а интерфейс не ломал вёрстку письма.
@@ -72,24 +71,44 @@ export function HtmlBody({ html }: HtmlBodyProps) {
     let frame = 0
     let disposed = false
 
-    // Широкие фиксированные рассылки (600px и больше) на телефоне
-    // уменьшаем целиком, чтобы письмо влезало в экран, а не обрезалось.
+    // Широкие фиксированные рассылки (600px и больше) уменьшаем целиком,
+    // когда контейнер письма уже его естественной ширины. Это не только
+    // телефон: на планшете/телефоне в альбомной ориентации или в узком окне
+    // десктопа панель чтения тоже может быть уже рассылки. Раньше условие
+    // было привязано к isMobileViewport, и в окне 921-960px письмо вылезало.
     const applyFit = () => {
       if (disposed) return
-      const available = host.clientWidth
-      if (!isMobileViewport() || available <= 0) {
+      content.style.transform = 'none'
+      content.style.transformOrigin = ''
+      content.style.width = ''
+      fit.style.height = ''
+      // Доступная ширина - контентная область .mail-fit (у .mail-html могут
+      // быть боковые поля), но не шире панели чтения: если предок растянулся
+      // под содержимое, всё равно вписываем в экран.
+      let available = fit.clientWidth
+      const pane = host.closest('.reading-pane') as HTMLElement | null
+      if (pane && pane.clientWidth > 0) {
+        const paneRect = pane.getBoundingClientRect()
+        const fitRect = fit.getBoundingClientRect()
+        const gutter = Math.max(0, fitRect.left - paneRect.left)
+        const paneAvailable = Math.max(0, pane.clientWidth - gutter)
+        if (paneAvailable > 0 && available > paneAvailable) available = paneAvailable
+      }
+      if (available <= 0) {
         content.style.transform = ''
         content.style.transformOrigin = ''
         content.style.width = ''
         fit.style.height = ''
         return
       }
-      content.style.transform = 'none'
-      content.style.transformOrigin = ''
-      content.style.width = ''
-      fit.style.height = ''
       const natural = content.scrollWidth
-      if (natural <= available + 1) return
+      if (natural <= available + 1) {
+        content.style.transform = ''
+        content.style.transformOrigin = ''
+        content.style.width = ''
+        fit.style.height = ''
+        return
+      }
       const scale = available / natural
       content.style.width = natural + 'px'
       content.style.transformOrigin = 'top left'
@@ -106,9 +125,14 @@ export function HtmlBody({ html }: HtmlBodyProps) {
     const onLoad = () => schedule()
     const observer = new ResizeObserver(schedule)
     observer.observe(content)
+    // Ширина хоста меняется при повороте, показе панели чтения и смене
+    // раскладки: без наблюдения за ним масштаб мог остаться от старой ширины.
+    observer.observe(host)
     root.addEventListener('load', onLoad, true)
     root.addEventListener('error', onLoad, true)
     window.addEventListener('resize', schedule)
+    window.addEventListener('orientationchange', schedule)
+    window.visualViewport?.addEventListener('resize', schedule)
     schedule()
     return () => {
       disposed = true
@@ -117,6 +141,8 @@ export function HtmlBody({ html }: HtmlBodyProps) {
       root.removeEventListener('load', onLoad, true)
       root.removeEventListener('error', onLoad, true)
       window.removeEventListener('resize', schedule)
+      window.removeEventListener('orientationchange', schedule)
+      window.visualViewport?.removeEventListener('resize', schedule)
     }
   }, [html])
 

@@ -545,3 +545,40 @@ test('дерево переписки: ветки сворачиваются и 
   await expect(page.locator('.reading-subject')).toHaveText('Re: Проект')
   await expect(page.locator('.reading-thread-item.is-current')).toContainText('Re: Проект')
 })
+
+test('широкое письмо вписывается в узкую панель и на телефоне, и в десктопном окне', async ({ page }) => {
+  await page.setViewportSize({ width: 932, height: 900 })
+  await openApp(page, [
+    { id: 1, subject: 'Широкое письмо', html: '<div style="width:700px;height:40px;background:#ddd">Широкий блок</div>' }
+  ], { route: '?folder=1&message=1' })
+  await expect(page.locator('.reading-pane .mail-html')).toBeVisible()
+  const fitInfo = () => page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>('.reading-pane .mail-html')
+    const root = host?.shadowRoot
+    const fit = root?.querySelector<HTMLElement>('.mail-fit')
+    const content = root?.querySelector<HTMLElement>('.mail-content')
+    const fitRect = fit?.getBoundingClientRect()
+    const contentRect = content?.getBoundingClientRect()
+    return {
+      transform: content?.style.transform ?? '',
+      width: content?.style.width ?? '',
+      contentRight: contentRect?.right ?? 0,
+      fitRight: fitRect?.right ?? 0,
+      docSW: document.documentElement.scrollWidth,
+      vw: window.innerWidth
+    }
+  })
+  // 932px: десктопная раскладка, но панель чтения уже 700px-рассылки.
+  await expect.poll(async () => (await fitInfo()).transform).not.toBe('')
+  let info = await fitInfo()
+  expect(info.contentRight).toBeLessThanOrEqual(info.fitRight + 2)
+  expect(info.docSW).toBeLessThanOrEqual(info.vw)
+  // Телефон: тот же масштаб, но уже под 390px.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(async () => {
+    const next = await fitInfo()
+    return next.transform !== '' && next.contentRight <= next.fitRight + 2
+  }).toBe(true)
+  info = await fitInfo()
+  expect(info.docSW).toBeLessThanOrEqual(info.vw)
+})

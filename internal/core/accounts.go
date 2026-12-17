@@ -453,6 +453,10 @@ func (s *Service) SyncAccountNow(ctx context.Context, id int64) error {
 	if !account.Enabled {
 		return fmt.Errorf("%w: ящик выключен", ErrAccountInvalid)
 	}
+	if s.remoteSync() {
+		go s.requestRemoteSync(id, "")
+		return nil
+	}
 	s.syncMu.Lock()
 	running := s.syncState.Running
 	s.syncMu.Unlock()
@@ -518,6 +522,10 @@ func (s *Service) SyncFolderNow(ctx context.Context, accountID int64, folder str
 // TriggerFolderSync запускает синхронизацию одной папки в фоне. Если сейчас
 // идёт полный проход, ждёт его окончания и повторяет.
 func (s *Service) TriggerFolderSync(accountID int64, folder string) {
+	if s.remoteSync() {
+		go s.requestRemoteSync(accountID, folder)
+		return
+	}
 	go func() {
 		for attempt := 0; attempt < 60; attempt++ {
 			err := s.SyncFolderNow(context.Background(), accountID, folder)

@@ -1,0 +1,18 @@
+[Unit]
+Description=mail2one sync (IMAP/SMTP/IDLE, no SQLite)
+After=network.target mail2one.service
+Wants=mail2one.service
+
+[Service]
+Type=simple
+WorkingDirectory=%h/mail2one
+Environment=PATH=%h/.local/go/bin:%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
+Environment=MAIL2ONE_CORE_URL=http://127.0.0.1:8092
+Environment=MAIL2ONE_SYNC_ADDR=127.0.0.1:8093
+# Sync-процесс не открывает SQLite: состояние получает через внутренний API core.
+ExecStart=%h/mail2one/bin/mail2one -mode sync -data %h/mail2one/data
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

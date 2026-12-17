@@ -14,10 +14,13 @@ import (
 // ErrSyncRunning синхронизация уже идёт.
 var ErrSyncRunning = errors.New("core: синхронизация уже идёт")
 
-// errSyncDeferred синхронизация отложена: в action_queue есть локальные
+// ErrSyncDeferred синхронизация отложена: в action_queue есть локальные
 // изменения, которые sync-воркер ещё не применил на сервере. Иначе полный
 // проход затёр бы оптимистичное состояние устаревшими данными.
-var errSyncDeferred = errors.New("core: синхронизация отложена до применения действий")
+var ErrSyncDeferred = errors.New("core: синхронизация отложена до применения действий")
+
+// errSyncDeferred оставлен для внутренних проверок и тестов.
+var errSyncDeferred = ErrSyncDeferred
 
 // StartBackground запускает начальную синхронизацию, периодический досмотр
 // Останавливается по отмене контекста.
@@ -42,7 +45,12 @@ func (s *Service) StartBackground(ctx context.Context) {
 }
 
 // TriggerSync запускает синхронизацию в фоне и сразу возвращает управление.
+// В режиме core это команда sync-процессу; в all/sync - локальный проход.
 func (s *Service) TriggerSync() {
+	if s.remoteSync() {
+		go s.requestRemoteSync(0, "")
+		return
+	}
 	go s.runSync(context.Background())
 }
 

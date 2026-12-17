@@ -216,8 +216,14 @@ func (s *Server) clearSessionCookie(w http.ResponseWriter) {
 
 // decodeJSON читает тело запроса с ограничением размера.
 func decodeJSON(r *http.Request, out any) error {
+	return decodeJSONLimit(r, out, maxJSONBody)
+}
+
+// decodeJSONLimit нужен внутреннему API sync: пачка писем с телами больше
+// лимита публичных запросов.
+func decodeJSONLimit(r *http.Request, out any, limit int64) error {
 	defer r.Body.Close()
-	limited := io.LimitReader(r.Body, maxJSONBody)
+	limited := io.LimitReader(r.Body, limit)
 	dec := json.NewDecoder(limited)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {

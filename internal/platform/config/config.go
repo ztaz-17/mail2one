@@ -32,6 +32,7 @@ const (
 	defaultWebStaticAddr = "127.0.0.1:5174"
 	defaultWebDist       = "web/dist"
 	defaultCoreURL       = "http://127.0.0.1:8092"
+	defaultSyncAddr      = "127.0.0.1:8093"
 )
 
 // Config настройки одного процесса.
@@ -47,6 +48,9 @@ type Config struct {
 	WebStaticAddr string
 	WebDist       string
 	CoreURL       string
+	// Sync-процесс: адрес управления и адрес, куда core шлёт ему trigger.
+	SyncAddr string
+	SyncURL  string
 }
 
 // Load читает окружение и подставляет значения по умолчанию.
@@ -61,6 +65,8 @@ func Load() (Config, error) {
 		WebStaticAddr: env("MAIL2ONE_WEB_STATIC_ADDR", defaultWebStaticAddr),
 		WebDist:       env("MAIL2ONE_WEB_DIST", defaultWebDist),
 		CoreURL:       env("MAIL2ONE_CORE_URL", defaultCoreURL),
+		SyncAddr:      env("MAIL2ONE_SYNC_ADDR", defaultSyncAddr),
+		SyncURL:       env("MAIL2ONE_SYNC_URL", ""),
 	}
 	every, err := time.ParseDuration(env("MAIL2ONE_SYNC_EVERY", defaultSync))
 	if err != nil {

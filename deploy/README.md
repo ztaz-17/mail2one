@@ -1,12 +1,14 @@
 # Развёртывание на сервере
 
 Проверено на Ubuntu-сервере, где работает nginx с путём `/mail2one/`.
-Сейчас два процесса: `mail2one.service` (core: SQLite, крон, sync, worker,
-внутренний API на `127.0.0.1:8092`) и `mail2one-web.service` (web: SQLite
-read-only, публичный API на `127.0.0.1:8090` и статика на `127.0.0.1:5174`).
-Web проксирует мутации, сессии, темы и SSE в core. Nginx по-прежнему отдаёт
-`/mail2one/api/` на 8090 и `/mail2one/` на 5174, его конфиг менять не нужно.
-Отдельный sync-процесс ещё не выделен: синхронизация пока внутри core.
+Сейчас три процесса: `mail2one.service` (core: SQLite, крон, action_queue,
+внутренний API на `127.0.0.1:8092`), `mail2one-sync.service` (sync: IMAP,
+IDLE, очередь действий; управление на `127.0.0.1:8093`; SQLite не открывает) и
+`mail2one-web.service` (web: SQLite read-only, публичный API на
+`127.0.0.1:8090` и статика на `127.0.0.1:5174`). Web проксирует мутации,
+сессии, темы и SSE в core. Nginx по-прежнему отдаёт `/mail2one/api/` на 8090 и
+`/mail2one/` на 5174, его конфиг менять не нужно. Отправка, черновики, outbox и
+операции с папками пока остаются в core.
 
 ## 1. Сборка
 
@@ -52,14 +54,16 @@ rm -f /tmp/mail2one-setup.json
 месте, поправьте `WorkingDirectory` и `ExecStart`.
 
 ```bash
-cp deploy/systemd/mail2one.service deploy/systemd/mail2one-web.service ~/.config/systemd/user/
+cp deploy/systemd/mail2one.service deploy/systemd/mail2one-sync.service deploy/systemd/mail2one-web.service ~/.config/systemd/user/
 systemctl --user daemon-reload
-systemctl --user enable --now mail2one.service mail2one-web.service
+systemctl --user enable --now mail2one.service mail2one-sync.service mail2one-web.service
 ```
 
-`mail2one.service` слушает внутренний `127.0.0.1:8092`; `mail2one-web.service`
-занимает публичные `8090` (API) и `5174` (статика). Проверка:
-`curl -s http://127.0.0.1:8090/api/v1/health` должен вернуть `mode: web`.
+`mail2one.service` слушает внутренний `127.0.0.1:8092`, `mail2one-sync.service`
+управляется на `127.0.0.1:8093`, `mail2one-web.service` занимает публичные
+`8090` (API) и `5174` (статика). Проверка:
+`curl -s http://127.0.0.1:8090/api/v1/health` должен вернуть `mode: web`,
+`curl -s http://127.0.0.1:8093/health` - `role: sync`.
 
 Переменные окружения задаются в юните:
 
@@ -69,7 +73,11 @@ systemctl --user enable --now mail2one.service mail2one-web.service
 - `MAIL2ONE_WEB_STATIC_ADDR` — адрес статики web (по умолчанию `127.0.0.1:5174`);
 - `MAIL2ONE_CORE_URL` — куда web проксирует команды и SSE (по умолчанию
   `http://127.0.0.1:8092`);
-- `MAIL2ONE_WEB_DIST` — каталог собранного фронтенда (`web/dist`).
+- `MAIL2ONE_WEB_DIST` — каталог собранного фронтенда (`web/dist`);
+- `MAIL2ONE_SYNC_ADDR` — адрес управления sync-процессом (по умолчанию
+  `127.0.0.1:8093`);
+- `MAIL2ONE_SYNC_URL` — куда core шлёт команду «запусти проход» (в unit
+  `http://127.0.0.1:8093`).
 
 ## 4. nginx
 

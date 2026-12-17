@@ -12,6 +12,18 @@ const version = "0.1.0-stage0"
 // routes описывает маршруты версии v1.
 func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", s.handleRoot)
+	// Внутренний API для sync-процесса (loopback, наружу не проксируется web).
+	mux.HandleFunc("GET /internal/sync/plan", s.internalWrap(s.handleInternalSyncPlan))
+	mux.HandleFunc("POST /internal/sync/folder", s.internalWrap(s.handleInternalSyncFolder))
+	mux.HandleFunc("POST /internal/sync/bodies", s.internalWrap(s.handleInternalSyncBodies))
+	mux.HandleFunc("POST /internal/sync/finish", s.internalWrap(s.handleInternalSyncFinish))
+	mux.HandleFunc("POST /internal/sync/state", s.internalWrap(s.handleInternalSyncState))
+	mux.HandleFunc("GET /internal/accounts/{id}/config", s.internalWrap(s.handleInternalAccountConfig))
+	mux.HandleFunc("GET /internal/actions/next", s.internalWrap(s.handleInternalActionsNext))
+	mux.HandleFunc("POST /internal/actions/complete", s.internalWrap(s.handleInternalActionsComplete))
+	mux.HandleFunc("POST /internal/actions/fail", s.internalWrap(s.handleInternalActionsFail))
+	mux.HandleFunc("POST /internal/actions/labels-local-only", s.internalWrap(s.handleInternalLabelsLocalOnly))
+
 	mux.HandleFunc("GET /api/v1/health", s.handleHealth)
 	mux.HandleFunc("GET /api/v1/version", s.handleVersion)
 	mux.HandleFunc("GET /api/v1/themes", s.wrap(s.handleThemes))

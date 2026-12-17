@@ -143,7 +143,7 @@ func (s *Service) Login(ctx context.Context, login, password string) (SessionInf
 	}
 	_ = s.addJournal(ctx, journalAuthKind, 0, "Вход в хаб", login)
 	// После входа подтягиваем свежие письма в фоне.
-	go s.runSync(context.Background())
+	s.TriggerSync()
 	return session, nil
 }
 

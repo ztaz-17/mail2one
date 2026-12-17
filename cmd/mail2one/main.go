@@ -23,6 +23,7 @@ import (
 	"mail2one/internal/store"
 	syncactions "mail2one/internal/sync/actions"
 	imap "mail2one/internal/sync/imap"
+	syncrunner "mail2one/internal/sync/runner"
 	smtp "mail2one/internal/sync/smtp"
 )
 
@@ -75,6 +76,20 @@ func run() error {
 		return runWeb(ctx, cfg, logger)
 	}
 
+	// Sync-процесс не открывает SQLite: только IMAP/SMTP, IDLE и очередь
+	// действий через внутренний API core.
+	if cfg.Mode == config.ModeSync {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		runner, err := syncrunner.New(syncrunner.Options{
+			CoreURL: cfg.CoreURL, SyncAddr: cfg.SyncAddr, Log: logger,
+		})
+		if err != nil {
+			return err
+		}
+		return runner.Run(ctx)
+	}
+
 	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
 		return fmt.Errorf("каталог данных: %w", err)
 	}
@@ -93,6 +108,13 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Core-процесс: SQLite, крон и внутренний API. Проходы синка выполняет
+	// sync-процесс; core только просит его о проходах.
+	if cfg.Mode == config.ModeCore {
+		svc.StartCoreBackground(ctx)
+		return api.New(cfg, logger, svc).Run(ctx)
+	}
 
 	if cfg.Mode.RunsSync() {
 		svc.StartBackground(ctx)

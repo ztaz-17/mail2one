@@ -136,7 +136,9 @@ func (w *Worker) processAccount(ctx context.Context, accountID int64, jobs []con
 				w.log.Warn("очередь действий: перенос ошибки", "error", ferr)
 				return false
 			}
-			if job.Kind == contracts.ActionMove || job.Kind == contracts.ActionDelete {
+			// После постоянной ошибки локальная база могла разойтись с
+			// сервером: нужен проход синка для сверки.
+			if permanent || job.Kind == contracts.ActionMove || job.Kind == contracts.ActionDelete {
 				structural = true
 			}
 			continue

@@ -7,12 +7,12 @@
 (физическое разделение) и [MODULES.md](MODULES.md) (правила модулей), а
 связывает код с реестром фич.
 
-> **Статус на декабрь 2026:** физически два процесса: `core` (`mode all`,
-> 127.0.0.1:8092) - SQLite, крон, action_queue, sync и внутренний API;
-> `web` (`mode web`) - read-only SQLite, публичный API (8090), статика (5174),
-> прокси мутаций/сессий/тем/SSE в core. Действия над письмами local-first.
-> Sync-процесс ещё не выделен, события пока в памяти. Целевые три процесса -
-> в ADR-086; при переезде карта обновляется.
+> **Статус на декабрь 2026:** физически три процесса: `core` (`mode core`,
+> 127.0.0.1:8092) - SQLite, крон, action_queue, внутренний API; `sync`
+> (`mode sync`, управление 127.0.0.1:8093) - IMAP, IDLE, очередь действий,
+> без SQLite; `web` (`mode web`) - read-only SQLite, публичный API (8090),
+> статика (5174), прокси мутаций/сессий/тем/SSE в core. Действия над письмами
+> local-first. Отправка/черновики/outbox/папки и события пока в core/памяти.
 
 Как читать таблицы:
 
@@ -34,10 +34,11 @@ mail2one/
     store/                SQLite: схема, миграции, запросы
     messages/             разбор MIME, вложения, текст и сниппет
     security/             санитайзер HTML, токены, CSRF
-    sync/                 целевой процесс синка (пока протоколы и воркер действий в core)
+    sync/                 sync-процесс и протоколы
+      runner/             проходы IMAP, IDLE, тела, RPC в core; без SQLite
       actions/            sync-воркер action_queue: IMAP-действия, без core/store
       imap/               IMAP: папки, письма, флаги, keywords, IDLE
-      smtp/               отправка писем
+      smtp/               отправка писем (пока используется из core)
     worker/               план: фоновый исполнитель (пока в core)
     themes/               встроенная тема и установка пакетов тем
     i18n/                 серверные строки и локали
@@ -56,7 +57,7 @@ mail2one/
   tools/checkdeps/        линтер границ модулей
   tools/wmimport/         одноразовый импорт из прототипа
   scripts/                dev.sh, check-secrets.sh
-  deploy/                 systemd-юниты: mail2one.service (core), mail2one-web.service (web)
+  deploy/                 systemd-юниты: core, sync, web
   docs/                   документация
 ```
 

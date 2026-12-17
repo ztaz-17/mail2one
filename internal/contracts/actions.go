@@ -14,9 +14,9 @@ const (
 // ActionJob задание sync-процессу: что сделать на почтовом сервере.
 // ID и AccountID заполняет core при выдаче из action_queue.
 type ActionJob struct {
-	ID        int64      `json:"-"`
-	AccountID int64      `json:"-"`
-	Attempts  int        `json:"-"`
+	ID        int64      `json:"id"`
+	AccountID int64      `json:"account_id"`
+	Attempts  int        `json:"attempts"`
 	Kind      ActionKind `json:"kind"`
 	Folder    string     `json:"folder,omitempty"`
 	UID       uint32     `json:"uid,omitempty"`
@@ -26,4 +26,11 @@ type ActionJob struct {
 	MessageID string   `json:"message_id,omitempty"`
 	Add       []string `json:"add,omitempty"`
 	Remove    []string `json:"remove,omitempty"`
+}
+
+// ActionFailRequest результат неудачного действия для core.
+type ActionFailRequest struct {
+	Job       ActionJob `json:"job"`
+	Error     string    `json:"error"`
+	Permanent bool      `json:"permanent"`
 }

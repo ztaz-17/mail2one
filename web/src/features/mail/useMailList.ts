@@ -24,6 +24,10 @@ interface UseMailListOptions {
   pageSize: number
   navLevel: string
   pendingActionsRef: MutableRefObject<number>
+  // Счётчики незавершённых действий по видам (selectionKey). Пока действие
+  // идёт в Корзине, переход в другую папку должен загружать её список сразу,
+  // а не ждать окончания удаления.
+  pendingActionViewsRef: MutableRefObject<Map<string, number>>
   deferredRefreshRef: MutableRefObject<boolean>
   showError: () => void
 }
@@ -35,6 +39,7 @@ export function useMailList({
   pageSize,
   navLevel,
   pendingActionsRef,
+  pendingActionViewsRef,
   deferredRefreshRef,
   showError
 }: UseMailListOptions) {
@@ -77,6 +82,11 @@ export function useMailList({
     for (const id of ids) pendingRemovalsRef.current.delete(id)
   }, [])
 
+  const pendingOnView = useCallback(
+    (viewKey: string) => (pendingActionViewsRef.current.get(viewKey) ?? 0) > 0,
+    [pendingActionViewsRef]
+  )
+
   const bumpEpoch = useCallback(() => {
     cacheEpochRef.current += 1
   }, [])
@@ -91,6 +101,7 @@ export function useMailList({
     // оптимистичного удаления, он не должен воскрешать строки.
     const removedAtStart = new Set(pendingRemovalsRef.current)
     const epochAtStart = cacheEpochRef.current
+    const targetKey = target.kind + ':' + target.id
     if (beforeId === 0) {
       loadCursorRef.current = null
       setAutoLoadFailed(false)
@@ -110,8 +121,10 @@ export function useMailList({
       // запустить подгрузку заново. Устаревший ответ не должен портить список.
       if (seq !== requestSeqRef.current) return
       // Пока запрос летел, локальное действие уже изменило строки или его
-      // запрос ещё не завершился на сервере: старый ответ не применяем.
-      if (epochAtStart !== cacheEpochRef.current || pendingActionsRef.current > 0) {
+      // запрос ещё не завершился на сервере: старый ответ для этого же вида
+      // не применяем. Но если действие идёт в другом виде (например, удаляем
+      // в Корзине, а открыли Входящие), список нового вида грузим сразу.
+      if (epochAtStart !== cacheEpochRef.current || pendingOnView(targetKey)) {
         if (beforeId === 0) {
           listRefreshPendingRef.current = true
           if (pendingActionsRef.current > 0) {
@@ -149,7 +162,7 @@ export function useMailList({
         loadingListRef.current = false
       }
     }
-  }, [pageSize, pendingActionsRef, deferredRefreshRef])
+  }, [pageSize, pendingActionsRef, pendingOnView, listRefreshPendingRef, deferredRefreshRef])
 
   const refreshSearch = async () => {
     const needle = query.trim()
@@ -157,8 +170,9 @@ export function useMailList({
     try {
       const removedAtStart = new Set(pendingRemovalsRef.current)
       const epochAtStart = cacheEpochRef.current
+      const viewKey = selection ? selection.kind + ':' + selection.id : ''
       const result = await api.search(needle, 200, searchScopeFor(selection, needle))
-      if (epochAtStart !== cacheEpochRef.current) return
+      if (epochAtStart !== cacheEpochRef.current || pendingOnView(viewKey)) return
       setSearchResults(
         result.messages.filter(
           (item) => !removedAtStart.has(item.id) && !pendingRemovalsRef.current.has(item.id)
@@ -179,6 +193,8 @@ export function useMailList({
     }
     let alive = true
     let retry: number | undefined
+    const viewKey = selection ? selection.kind + ':' + selection.id : ''
+    const globalQuery = /(^|\s)in:/i.test(needle)
     const runSearch = () => {
       const removedAtStart = new Set(pendingRemovalsRef.current)
       const epochAtStart = cacheEpochRef.current
@@ -186,7 +202,9 @@ export function useMailList({
         .search(needle, 200, searchScopeFor(selection, needle))
         .then((result) => {
           if (!alive) return
-          if (epochAtStart !== cacheEpochRef.current || pendingActionsRef.current > 0) {
+          const blocked = epochAtStart !== cacheEpochRef.current || pendingOnView(viewKey) ||
+            (globalQuery && pendingActionsRef.current > 0)
+          if (blocked) {
             if (retry) window.clearTimeout(retry)
             retry = window.setTimeout(() => {
               retry = undefined
@@ -210,7 +228,7 @@ export function useMailList({
       window.clearTimeout(timer)
       if (retry) window.clearTimeout(retry)
     }
-  }, [query, selection, selectionKey, pendingActionsRef, showError])
+  }, [query, selection, selectionKey, pendingActionsRef, pendingOnView, showError])
 
   // Если выбранная папка или метка пропала, список очищается.
   useEffect(() => {
@@ -271,12 +289,12 @@ export function useMailList({
   // сенсор сам оказывается в зоне видимости, когда список докручен до низа,
   // опустел или стал короче экрана.
   const autoLoadMore = useCallback(() => {
-    if (searching || autoLoadFailed || pendingActionsRef.current > 0) return
+    if (searching || autoLoadFailed || pendingOnView(selectionKey)) return
     if (!hasMore || loadingMore || loadingList || loadingMoreRef.current || loadingListRef.current || !selection) return
     if (!listEndEl || listEndEl.offsetParent === null) return
     const rect = listEndEl.getBoundingClientRect()
     if (rect.top <= window.innerHeight + 260) void loadMore()
-  }, [searching, autoLoadFailed, hasMore, loadingMore, loadingList, selection, loadMore, listEndEl, pendingActionsRef])
+  }, [searching, autoLoadFailed, hasMore, loadingMore, loadingList, selection, selectionKey, loadMore, listEndEl, pendingOnView])
 
   // Наблюдатель нужен как сигнал прокрутки: сенсор въехал в экран — пробуем
   // догрузить. Основную проверку делает autoLoadMore по координатам сенсора.

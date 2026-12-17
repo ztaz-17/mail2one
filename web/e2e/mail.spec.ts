@@ -46,6 +46,9 @@ interface State {
   delaySecondFirstPage: boolean
   failSecondPage: boolean
   threadNodes: Record<number, unknown[]>
+  holdBulk: boolean
+  bulkStarted: Promise<void>
+  releaseBulk: () => void
   secondLoadStarted: () => void
   secondLoadPromise: Promise<void>
 }
@@ -102,7 +105,11 @@ function pageOf(list: ReturnType<typeof summary>[], beforeId: number, limit: num
   return filtered.slice(0, limit)
 }
 
-async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]> } = {}) {
+async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]>; holdBulk?: boolean } = {}) {
+  let releaseBulkGate!: () => void
+  const bulkGate = new Promise<void>((resolve) => { releaseBulkGate = resolve })
+  let markBulkStarted!: () => void
+  const bulkStarted = new Promise<void>((resolve) => { markBulkStarted = resolve })
   let secondLoadStarted!: () => void
   const secondLoadPromise = new Promise<void>((resolve) => { secondLoadStarted = resolve })
   const state: State = {
@@ -118,6 +125,9 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     delaySecondFirstPage: options.delaySecondFirstPage ?? false,
     failSecondPage: options.failSecondPage ?? false,
     threadNodes: options.threadNodes ?? {},
+    holdBulk: options.holdBulk ?? false,
+    bulkStarted,
+    releaseBulk: () => releaseBulkGate(),
     secondLoadStarted,
     secondLoadPromise
   }
@@ -315,6 +325,10 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     }
     if (method === 'POST' && p === '/messages/bulk') {
       const parsed = JSON.parse(body || '{}') as { ids?: number[]; action?: string }
+      if (state.holdBulk) {
+        markBulkStarted()
+        await bulkGate
+      }
       if (parsed.action === 'delete') {
         const ids = new Set(parsed.ids ?? [])
         state.messages = state.messages.filter((message) => !ids.has(message.id))
@@ -581,4 +595,27 @@ test('широкое письмо вписывается в узкую пане�
   }).toBe(true)
   info = await fitInfo()
   expect(info.docSW).toBeLessThanOrEqual(info.vw)
+})
+
+test('удаление в Корзине не блокирует другие папки', async ({ page }) => {
+  const state = await openApp(page, [
+    { id: 1, subject: 'Входящее 1' },
+    { id: 2, subject: 'Входящее 2' },
+    { id: 11, folder_id: 2, subject: 'Корзина 1' },
+    { id: 12, folder_id: 2, subject: 'Корзина 2' },
+    { id: 13, folder_id: 2, subject: 'Корзина 3' }
+  ], { route: '?folder=2', holdBulk: true })
+  await expect(page.locator('.mail-row')).toHaveCount(3)
+  await page.locator('.mail-list-pane .list-select, .mail-list-pane .list-toolbar > .row-check').first().click()
+  await expect(page.locator('.mail-row.is-checked')).toHaveCount(3)
+  await page.locator('.mail-list-pane .list-toolbar-actions button[title="Удалить"]').first().click()
+  await state.bulkStarted
+  // Удаление ещё висит в API; переходим в другой раздел и ждём его список.
+  await page.locator('.app-sidebar .nav-item').filter({ hasText: 'Все входящие' }).first().click()
+  await expect(page.locator('.mail-row')).toHaveCount(2)
+  await expect(page.locator('.mail-row').first()).toContainText('Входящее')
+  // После завершения удаления список не должен опустеть или откатиться.
+  state.releaseBulk()
+  await page.waitForTimeout(800)
+  await expect(page.locator('.mail-row')).toHaveCount(2)
 })

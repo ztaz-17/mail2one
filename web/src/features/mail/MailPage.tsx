@@ -85,6 +85,9 @@ export function MailPage() {
   // Пока локальное действие летит в API, фоновые обновления не должны
   // перетирать оптимистичные строки и счётчики. Их откладываем до завершения.
   const pendingActionsRef = useRef(0)
+  // Незавершённые действия по видам: пока удаление идёт в Корзине, список
+  // другой папки можно грузить и показывать сразу.
+  const pendingActionViewsRef = useRef<Map<string, number>>(new Map())
   const deferredRefreshRef = useRef(false)
   // Клавиатурная навигация на десктопе: дерево -> список -> письмо.
   const [navLevel, setNavLevel] = useState<NavLevel>(() =>
@@ -131,6 +134,7 @@ export function MailPage() {
     pageSize,
     navLevel,
     pendingActionsRef,
+    pendingActionViewsRef,
     deferredRefreshRef,
     showError
   })
@@ -508,7 +512,9 @@ export function MailPage() {
   // 4) при успехе перечитать счётчики; 5) при ошибке перечитать списки,
   // письмо и счётчики. Фоновые обновления на время запроса откладываются.
   const runOptimisticAction = (opts: OptimisticActionOptions) => {
+    const actionViewKey = selectionKey
     pendingActionsRef.current += 1
+    pendingActionViewsRef.current.set(actionViewKey, (pendingActionViewsRef.current.get(actionViewKey) ?? 0) + 1)
     // Любое локальное изменение делает уже летящие ответы списка/поиска
     // устаревшими: они не должны откатывать строки и счётчики назад.
     bumpEpoch()
@@ -545,6 +551,9 @@ export function MailPage() {
           if (cacheRef.current.searchResults !== null) void refreshSearch()
         }
       } finally {
+        const viewsLeft = (pendingActionViewsRef.current.get(actionViewKey) ?? 1) - 1
+        if (viewsLeft > 0) pendingActionViewsRef.current.set(actionViewKey, viewsLeft)
+        else pendingActionViewsRef.current.delete(actionViewKey)
         pendingActionsRef.current = Math.max(0, pendingActionsRef.current - 1)
         if (pendingActionsRef.current === 0) {
           // Действие завершилось: даём сенсору шанс догрузить страницу,
@@ -1196,7 +1205,7 @@ export function MailPage() {
   }, [full?.id])
 
   const refreshByPull = async (_pane: HTMLElement | null) => {
-    if (pendingActionsRef.current > 0) {
+    if ((pendingActionViewsRef.current.get(selectionKey) ?? 0) > 0) {
       deferredRefreshRef.current = true
     } else {
       await Promise.all([loadFolders(), loadLabels(), loadVirtual()])

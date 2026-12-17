@@ -56,30 +56,27 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 		}
 		return nil
 	}
-	session, err := s.openAccountSession(ctx, message.AccountID)
-	if err != nil {
-		return err
-	}
-	defer session.Close()
-	if err := session.MoveMessage(ctx, source.Name, target.Name, message.UID, message.MessageID); err != nil {
-		if errors.Is(err, contracts.ErrConflict) {
-			return ErrConflict
-		}
+	// Локальная запись и очередь: HTTP-ответ не ждёт IMAP. Целевая папка
+	// получает письмо после синка, но счётчик обновляем сразу, чтобы дерево
+	// не откатывалось до прихода серверных данных.
+	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
+		Target: target.Name, MessageID: message.MessageID,
+	}); err != nil {
 		return err
 	}
 	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
 		return err
 	}
-	// Исходная папка должна сразу потерять письмо в дереве; целевая
-	// доберёт его при синхронизации.
 	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
+	unreadDelta := 0
+	if !message.Seen {
+		unreadDelta = 1
+	}
+	_ = s.st.AdjustFolderCounts(ctx, target.ID, 1, unreadDelta)
 	_ = s.addJournal(ctx, "action", message.AccountID,
 		"Письмо перемещено в "+target.Name, message.Subject)
-	if triggerSync {
-		// Целевая папка догоняет новое письмо инкрементально; полный обход
-		// всех ящиков для одного переноса не нужен.
-		s.TriggerFolderSync(target.AccountID, target.Name)
-	}
+	s.BroadcastEvent("mail")
 	return nil
 }
 
@@ -158,17 +155,10 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 	if err != nil {
 		return err
 	}
-	session, err := s.openAccountSession(ctx, message.AccountID)
-	if err != nil {
-		return err
-	}
-	defer session.Close()
-
 	if source.Role == "trash" {
-		if err := session.DeleteMessage(ctx, source.Name, message.UID); err != nil {
-			if errors.Is(err, contracts.ErrConflict) {
-				return ErrConflict
-			}
+		if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionDelete, Folder: source.Name, UID: message.UID,
+		}); err != nil {
 			return err
 		}
 		if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
@@ -176,9 +166,7 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 		}
 		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
-		if triggerSync {
-			s.TriggerSync()
-		}
+		s.BroadcastEvent("mail")
 		return nil
 	}
 
@@ -186,20 +174,23 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 	if err != nil {
 		return err
 	}
-	if err := session.MoveMessage(ctx, source.Name, trash.Name, message.UID, message.MessageID); err != nil {
-		if errors.Is(err, contracts.ErrConflict) {
-			return ErrConflict
-		}
+	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
+		Target: trash.Name, MessageID: message.MessageID,
+	}); err != nil {
 		return err
 	}
 	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
 		return err
 	}
 	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
-	if triggerSync {
-		s.TriggerSync()
+	unreadDelta := 0
+	if !message.Seen {
+		unreadDelta = 1
 	}
+	_ = s.st.AdjustFolderCounts(ctx, trash.ID, 1, unreadDelta)
+	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
+	s.BroadcastEvent("mail")
 	return nil
 }
 

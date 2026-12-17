@@ -72,9 +72,8 @@ func TestLabelsFallbackLocalWhenKeywordsUnsupported(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := &fakeLabelSession{setFlagsErr: contracts.ErrKeywordsUnsupported}
-	svc.dialer = fakeLabelDialer{session: session}
 
+	// Метка сохраняется локально сразу, keywords - в очереди sync.
 	if err := svc.AddMessageLabels(ctx, messageID, []int64{label.ID}); err != nil {
 		t.Fatalf("метка должна сохраниться локально: %v", err)
 	}
@@ -82,6 +81,13 @@ func TestLabelsFallbackLocalWhenKeywordsUnsupported(t *testing.T) {
 	if err != nil || len(labels) != 1 || labels[0].Keyword != "vazhnoe" {
 		t.Fatalf("локальные метки письма: %+v, %v", labels, err)
 	}
+	jobs := queuedJobs(t, svc)
+	if len(jobs) != 1 || jobs[0].Kind != contracts.ActionKeywords || len(jobs[0].Add) != 1 || jobs[0].Add[0] != "vazhnoe" {
+		t.Fatalf("ожидалось задание keywords: %+v", jobs)
+	}
+
+	// Sync-воркер получил ErrKeywordsUnsupported и пометил ящик локальным.
+	svc.MarkLabelsLocalOnly(ctx, accountID)
 	if !svc.labelsLocalOnly(ctx, accountID) {
 		t.Fatal("ящик должен быть помечен как локальные метки")
 	}
@@ -95,18 +101,19 @@ func TestLabelsFallbackLocalWhenKeywordsUnsupported(t *testing.T) {
 		t.Fatalf("синхронизация затёрла локальную метку: %+v", labels)
 	}
 
-	callsBefore := session.setCalls
+	// Снятие метки локальное, новое задание в очередь не ставится.
+	before := len(queuedJobs(t, svc))
 	if err := svc.RemoveMessageLabels(ctx, messageID, []int64{label.ID}); err != nil {
 		t.Fatalf("снятие локальной метки: %v", err)
 	}
 	if labels, _ := svc.st.MessageLabels(ctx, messageID); len(labels) != 0 {
 		t.Fatalf("метка не снялась локально: %+v", labels)
 	}
-	if session.setCalls != callsBefore {
-		t.Fatal("для локального ящика сервер не должен трогаться при снятии метки")
+	if len(queuedJobs(t, svc)) != before {
+		t.Fatal("для локального ящика keywords не должны ставиться в очередь")
 	}
 
-	// Удаление самой метки тоже не должно падать на сервере без keywords.
+	// Удаление самой метки для локального ящика не ходит в IMAP.
 	if err := svc.AddMessageLabels(ctx, messageID, []int64{label.ID}); err != nil {
 		t.Fatal(err)
 	}
@@ -115,11 +122,13 @@ func TestLabelsFallbackLocalWhenKeywordsUnsupported(t *testing.T) {
 	}
 }
 
-func TestLabelsReturnServerErrorForNetworkFailure(t *testing.T) {
+// TestLabelsQueuedForNetworkSync: при сетевой ошибке локальная метка уже
+// сохранена, а sync-воркер повторит действие; HTTP-запрос не падает.
+func TestLabelsQueuedForNetworkSync(t *testing.T) {
 	ctx := context.Background()
-	svc, accountID, folderID := newLocalLabelService(t)
+	svc, _, folderID := newLocalLabelService(t)
 	messageID, err := svc.st.UpsertMessage(ctx, store.Message{
-		AccountID: accountID, FolderID: folderID, UID: 1, Subject: "Письмо",
+		AccountID: 1, FolderID: folderID, UID: 1, Subject: "Письмо",
 		FromAddr: "a@example.org", Date: time.Now(),
 	})
 	if err != nil {
@@ -129,12 +138,25 @@ func TestLabelsReturnServerErrorForNetworkFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session := &fakeLabelSession{setFlagsErr: errors.New("imap: connection reset")}
-	svc.dialer = fakeLabelDialer{session: session}
-	if err := svc.AddMessageLabels(ctx, messageID, []int64{label.ID}); err == nil {
-		t.Fatal("сетевая ошибка не должна молча становиться локальной меткой")
+	if err := svc.AddMessageLabels(ctx, messageID, []int64{label.ID}); err != nil {
+		t.Fatalf("локальная метка не должна зависеть от сети: %v", err)
 	}
-	if labels, _ := svc.st.MessageLabels(ctx, messageID); len(labels) != 0 {
-		t.Fatalf("при сетевой ошибке метка не должна сохраняться: %+v", labels)
+	if labels, _ := svc.st.MessageLabels(ctx, messageID); len(labels) != 1 {
+		t.Fatalf("метка не сохранилась локально: %+v", labels)
+	}
+	jobs := queuedJobs(t, svc)
+	if len(jobs) != 1 || jobs[0].Kind != contracts.ActionKeywords {
+		t.Fatalf("ожидалось задание keywords для sync: %+v", jobs)
+	}
+	// Временная ошибка: задание остаётся в очереди с backoff, без потери метки.
+	if err := svc.FailAction(ctx, jobs[0], errors.New("imap: connection reset"), false); err != nil {
+		t.Fatalf("планирование повтора: %v", err)
+	}
+	rows, err := svc.st.ListPendingActions(ctx, 10)
+	if err != nil || len(rows) != 1 || rows[0].Attempts != 1 || !rows[0].NextAt.After(time.Now()) {
+		t.Fatalf("задание должно ждать повтора: %+v, %v", rows, err)
+	}
+	if labels, _ := svc.st.MessageLabels(ctx, messageID); len(labels) != 1 {
+		t.Fatalf("метка пропала после ошибки sync: %+v", labels)
 	}
 }

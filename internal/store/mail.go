@@ -427,6 +427,22 @@ func (s *Store) ListFolderUIDs(ctx context.Context, folderID int64) (map[uint32]
 }
 
 // RecalcFolderCounts пересчитывает общее число и непрочитанные по письмам.
+// AdjustFolderCounts оптимистично меняет счётчики папки, когда письмо уже
+// ушло из локальной копии, но ещё не догружено синком в целевую папку.
+func (s *Store) AdjustFolderCounts(ctx context.Context, folderID int64, totalDelta, unreadDelta int) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+UPDATE folders SET
+	total_cnt = MAX(0, total_cnt + ?),
+	unread_cnt = MAX(0, unread_cnt + ?)
+WHERE id = ?`, totalDelta, unreadDelta, folderID)
+		if err != nil {
+			return fmt.Errorf("store: счётчики папки: %w", err)
+		}
+		return nil
+	})
+}
+
 func (s *Store) RecalcFolderCounts(ctx context.Context, folderID int64) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `

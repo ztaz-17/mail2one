@@ -14,6 +14,11 @@ import (
 // ErrSyncRunning синхронизация уже идёт.
 var ErrSyncRunning = errors.New("core: синхронизация уже идёт")
 
+// errSyncDeferred синхронизация отложена: в action_queue есть локальные
+// изменения, которые sync-воркер ещё не применил на сервере. Иначе полный
+// проход затёр бы оптимистичное состояние устаревшими данными.
+var errSyncDeferred = errors.New("core: синхронизация отложена до применения действий")
+
 // StartBackground запускает начальную синхронизацию, периодический досмотр
 // Останавливается по отмене контекста.
 func (s *Service) StartBackground(ctx context.Context) {
@@ -68,6 +73,10 @@ func (s *Service) runSync(ctx context.Context) {
 
 // runSyncAccounts синхронизирует заданный набор ящиков под общей блокировкой.
 func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account) {
+	if s.actionsPending(ctx) {
+		s.log.Info("синхронизация отложена: есть очередь действий")
+		return
+	}
 	s.syncMu.Lock()
 	if s.syncState.Running {
 		s.syncMu.Unlock()
@@ -92,6 +101,10 @@ func (s *Service) runSyncAccounts(ctx context.Context, accounts []store.Account)
 			return
 		}
 		if err := s.syncAccount(ctx, account); err != nil {
+			if errors.Is(err, errSyncDeferred) {
+				s.log.Info("синхронизация отложена: есть очередь действий", "account", account.Email)
+				return
+			}
 			s.log.Error("синхронизация ящика", "account", account.Email, "error", err)
 			_ = s.addJournal(ctx, journalSyncKind, account.ID,
 				"Ошибка синхронизации "+account.Email, err.Error())
@@ -123,6 +136,9 @@ func (s *Service) syncAccount(ctx context.Context, account store.Account) error 
 
 // syncAccountFolders синхронизирует все папки ящика или только одну (по IDLE).
 func (s *Service) syncAccountFolders(ctx context.Context, account store.Account, onlyFolder string) error {
+	if s.actionsPending(ctx) {
+		return errSyncDeferred
+	}
 	cfg, err := s.accountConfig(ctx, account)
 	if err != nil {
 		return err
@@ -157,6 +173,9 @@ func (s *Service) syncAccountFolders(ctx context.Context, account store.Account,
 		})
 		if onlyFolder != "" {
 			handled, ierr := s.syncFolderIncremental(ctx, session, account, fi, labelCache)
+			if errors.Is(ierr, errSyncDeferred) {
+				return errSyncDeferred
+			}
 			if ierr == nil && handled {
 				continue
 			}
@@ -165,6 +184,9 @@ func (s *Service) syncAccountFolders(ctx context.Context, account store.Account,
 			}
 		}
 		if err := s.syncFolder(ctx, session, account, fi, labelCache); err != nil {
+			if errors.Is(err, errSyncDeferred) {
+				return errSyncDeferred
+			}
 			_ = s.addJournal(ctx, journalSyncKind, account.ID,
 				"Ошибка папки "+fi.Name, err.Error())
 			s.log.Error("синхронизация папки", "folder", fi.Name, "error", err)
@@ -299,6 +321,9 @@ func (s *Service) fetchMissingBodies(ctx context.Context, session MailSession, f
 }
 
 func (s *Service) syncFolder(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) error {
+	if s.actionsPending(ctx) {
+		return errSyncDeferred
+	}
 	info, envelopes, err := session.FetchEnvelopes(ctx, fi.Name)
 	if err != nil {
 		return err
@@ -317,9 +342,15 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 		return err
 	}
 
+	if s.actionsPending(ctx) {
+		return errSyncDeferred
+	}
 	unread, maxUID, serverUIDs, pending, err := s.storeEnvelopes(ctx, account, folderID, envelopes)
 	if err != nil {
 		return err
+	}
+	if s.actionsPending(ctx) {
+		return errSyncDeferred
 	}
 	if err := s.syncEnvelopeLabels(ctx, account.ID, pending, labelCache); err != nil {
 		return err
@@ -358,6 +389,9 @@ func (s *Service) syncFolder(ctx context.Context, session MailSession, account s
 // Возвращает false, если нужен полный проход (удаления, смена UIDVALIDITY,
 // первый синк папки). Один новый UID в INBOX — вместо обхода всех 350 писем.
 func (s *Service) syncFolderIncremental(ctx context.Context, session MailSession, account store.Account, fi contracts.FolderInfo, labelCache map[string]int64) (bool, error) {
+	if s.actionsPending(ctx) {
+		return false, errSyncDeferred
+	}
 	folders, err := s.st.ListFolders(ctx, account.ID)
 	if err != nil {
 		return false, err
@@ -387,9 +421,15 @@ func (s *Service) syncFolderIncremental(ctx context.Context, session MailSession
 	if len(envelopes) == 0 {
 		return true, nil
 	}
+	if s.actionsPending(ctx) {
+		return false, errSyncDeferred
+	}
 	_, maxUID, _, pending, err := s.storeEnvelopes(ctx, account, local.ID, envelopes)
 	if err != nil {
 		return false, err
+	}
+	if s.actionsPending(ctx) {
+		return false, errSyncDeferred
 	}
 	if err := s.syncEnvelopeLabels(ctx, account.ID, pending, labelCache); err != nil {
 		return false, err

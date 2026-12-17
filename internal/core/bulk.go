@@ -95,12 +95,11 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 		ids = ids[:bulkLimit]
 	}
 	result := BulkResult{}
-	moved := false
 	for _, id := range ids {
 		if ctx.Err() != nil {
 			return result, ctx.Err()
 		}
-		changed, err := s.bulkActionOne(ctx, id, action, folderID)
+		_, err := s.bulkActionOne(ctx, id, action, folderID)
 		if err != nil {
 			if errors.Is(err, ErrInvalidBulkAction) {
 				return result, err
@@ -109,23 +108,10 @@ func (s *Service) BulkAction(ctx context.Context, ids []int64, action string, fo
 			result.Errors = append(result.Errors, err.Error())
 			continue
 		}
-		if changed {
-			moved = true
-		}
 		result.Updated++
 	}
-	if moved {
-		if action == "move" {
-			// Перенос в конкретную папку: обновляем только её, а не все ящики.
-			if target, err := s.st.GetFolder(ctx, folderID); err == nil {
-				s.TriggerFolderSync(target.AccountID, target.Name)
-			} else {
-				s.TriggerSync()
-			}
-		} else {
-			s.TriggerSync()
-		}
-	}
+	// Локальные изменения уже в БД и в action_queue; sync-воркер применит их
+	// на сервере и сам запустит синхронизацию для структурных действий.
 	_ = s.addJournal(ctx, "action", 0,
 		fmt.Sprintf("Массовое действие %s: %d писем", action, result.Updated), "")
 	return result, nil

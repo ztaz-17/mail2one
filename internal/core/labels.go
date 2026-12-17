@@ -286,8 +286,9 @@ func (s *Service) openAccountSession(ctx context.Context, accountID int64) (Mail
 	return s.dialer.Open(ctx, cfg)
 }
 
-// setMessageServerFlags пишет пометки в сервер и в локальную копию.
-func (s *Service) setMessageServerFlags(ctx context.Context, messageID int64, add, remove []string) error {
+// setMessageFlagsLocal сразу меняет локальную копию и ставит действие в
+// очередь sync. Сервер догонит в фоне; HTTP-ответ не ждёт IMAP.
+func (s *Service) setMessageFlagsLocal(ctx context.Context, messageID int64, seen, flagged *bool, add, remove []string) error {
 	message, err := s.st.GetMessage(ctx, messageID)
 	if err != nil {
 		return err
@@ -296,50 +297,26 @@ func (s *Service) setMessageServerFlags(ctx context.Context, messageID int64, ad
 	if err != nil {
 		return err
 	}
-	session, err := s.openAccountSession(ctx, message.AccountID)
-	if err != nil {
+	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionFlags, Folder: folder.Name, UID: message.UID, Add: add, Remove: remove,
+	}); err != nil {
 		return err
-	}
-	defer session.Close()
-	if err := session.SetFlags(ctx, folder.Name, message.UID, add, remove); err != nil {
-		return err
-	}
-	var seen, flagged *bool
-	for _, flag := range add {
-		switch flag {
-		case "\\Seen":
-			value := true
-			seen = &value
-		case "\\Flagged":
-			value := true
-			flagged = &value
-		}
-	}
-	for _, flag := range remove {
-		switch flag {
-		case "\\Seen":
-			value := false
-			seen = &value
-		case "\\Flagged":
-			value := false
-			flagged = &value
-		}
 	}
 	if seen != nil || flagged != nil {
 		if err := s.st.UpdateMessageFlags(ctx, messageID, seen, flagged); err != nil {
 			return err
 		}
-		// Счётчики папки пересчитываем сразу, чтобы дерево обновилось без
-		// ожидания полной синхронизации с IMAP.
 		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
 	}
+	s.BroadcastEvent("mail")
 	return nil
 }
 
 // SetMessageSeen ставит или снимает пометку прочитано.
 func (s *Service) SetMessageSeen(ctx context.Context, messageID int64, seen bool) error {
 	add, remove := flagOps("\\Seen", seen)
-	if err := s.setMessageServerFlags(ctx, messageID, add, remove); err != nil {
+	value := seen
+	if err := s.setMessageFlagsLocal(ctx, messageID, &value, nil, add, remove); err != nil {
 		return err
 	}
 	action := "Снята пометка прочитано"
@@ -353,7 +330,8 @@ func (s *Service) SetMessageSeen(ctx context.Context, messageID int64, seen bool
 // SetMessageFlagged ставит или снимает звёздочку.
 func (s *Service) SetMessageFlagged(ctx context.Context, messageID int64, flagged bool) error {
 	add, remove := flagOps("\\Flagged", flagged)
-	if err := s.setMessageServerFlags(ctx, messageID, add, remove); err != nil {
+	value := flagged
+	if err := s.setMessageFlagsLocal(ctx, messageID, nil, &value, add, remove); err != nil {
 		return err
 	}
 	action := "Снята звёздочка"
@@ -386,9 +364,9 @@ func (s *Service) markLabelsLocalOnly(ctx context.Context, accountID int64) {
 	}
 }
 
-// AddMessageLabels вешает метки на письмо и пишет keywords на сервер.
-// Если сервер не принимает keywords, метка сохраняется локально; синхронизация
-// такого ящика локальные метки не затирает.
+// AddMessageLabels вешает метки на письмо локально и ставит keywords в
+// очередь sync. Если сервер не принимает keywords, метка всё равно остаётся
+// локально, а sync-воркер пометит ящик как локальный.
 func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelIDs []int64) error {
 	if len(labelIDs) == 0 {
 		return nil
@@ -401,21 +379,6 @@ func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelID
 	if err != nil {
 		return err
 	}
-	localOnly := s.labelsLocalOnly(ctx, message.AccountID)
-	if !localOnly {
-		keywords := make([]string, 0, len(labels))
-		for _, l := range labels {
-			keywords = append(keywords, l.Keyword)
-		}
-		if err := s.setMessageServerFlags(ctx, messageID, keywords, nil); err != nil {
-			if errors.Is(err, contracts.ErrKeywordsUnsupported) {
-				s.markLabelsLocalOnly(ctx, message.AccountID)
-				localOnly = true
-			} else {
-				return err
-			}
-		}
-	}
 	current, err := s.st.MessageLabels(ctx, messageID)
 	if err != nil {
 		return err
@@ -426,23 +389,33 @@ func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelID
 		ids = append(ids, l.ID)
 		seen[l.ID] = true
 	}
+	keywords := make([]string, 0, len(labels))
 	for _, l := range labels {
+		keywords = append(keywords, l.Keyword)
 		if !seen[l.ID] {
 			ids = append(ids, l.ID)
+		}
+	}
+	if !s.labelsLocalOnly(ctx, message.AccountID) {
+		folder, ferr := s.st.GetFolder(ctx, message.FolderID)
+		if ferr == nil {
+			if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Add: keywords,
+			}); err != nil {
+				return err
+			}
 		}
 	}
 	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
 		return err
 	}
-	detail := keywordList(labels)
-	if localOnly {
-		detail += " (локально)"
-	}
-	_ = s.addJournal(ctx, "action", 0, "Поставлены метки", detail)
+	_ = s.addJournal(ctx, "action", 0, "Поставлены метки", keywordList(labels))
+	s.BroadcastEvent("mail")
 	return nil
 }
 
-// RemoveMessageLabels снимает метки с письма и снимает keywords на сервере.
+// RemoveMessageLabels снимает метки с письма локально и ставит снятие
+// keywords в очередь sync.
 func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labelIDs []int64) error {
 	if len(labelIDs) == 0 {
 		return nil
@@ -461,17 +434,6 @@ func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labe
 		keywords = append(keywords, l.Keyword)
 		remove[l.ID] = true
 	}
-	localOnly := s.labelsLocalOnly(ctx, message.AccountID)
-	if !localOnly {
-		if err := s.setMessageServerFlags(ctx, messageID, nil, keywords); err != nil {
-			if errors.Is(err, contracts.ErrKeywordsUnsupported) {
-				s.markLabelsLocalOnly(ctx, message.AccountID)
-				localOnly = true
-			} else {
-				return err
-			}
-		}
-	}
 	current, err := s.st.MessageLabels(ctx, messageID)
 	if err != nil {
 		return err
@@ -482,14 +444,21 @@ func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labe
 			ids = append(ids, l.ID)
 		}
 	}
+	if !s.labelsLocalOnly(ctx, message.AccountID) {
+		folder, ferr := s.st.GetFolder(ctx, message.FolderID)
+		if ferr == nil {
+			if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Remove: keywords,
+			}); err != nil {
+				return err
+			}
+		}
+	}
 	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
 		return err
 	}
-	detail := keywordList(labels)
-	if localOnly {
-		detail += " (локально)"
-	}
-	_ = s.addJournal(ctx, "action", 0, "Сняты метки", detail)
+	_ = s.addJournal(ctx, "action", 0, "Сняты метки", keywordList(labels))
+	s.BroadcastEvent("mail")
 	return nil
 }
 

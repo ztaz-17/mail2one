@@ -1,0 +1,125 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"mail2one/internal/contracts"
+)
+
+const (
+	actionMaxAttempts = 5
+	actionBaseBackoff = 5 * time.Second
+	actionMaxBackoff  = 10 * time.Minute
+)
+
+// enqueueAction кладёт отложенное действие в durable-очередь и будит
+// sync-воркер. Сеть в этом вызове не участвует.
+func (s *Service) enqueueAction(ctx context.Context, accountID int64, job contracts.ActionJob) error {
+	payload, err := json.Marshal(job)
+	if err != nil {
+		return err
+	}
+	if _, err := s.st.EnqueueAction(ctx, accountID, string(job.Kind), string(payload), time.Now()); err != nil {
+		return err
+	}
+	s.wakeActionWorker()
+	return nil
+}
+
+func (s *Service) wakeActionWorker() {
+	select {
+	case s.actionWake <- struct{}{}:
+	default:
+	}
+}
+
+// ActionsWake канал для sync-воркера: появилось новое действие.
+func (s *Service) ActionsWake() <-chan struct{} {
+	return s.actionWake
+}
+
+// PendingActionsCount количество действий, ожидающих синка.
+func (s *Service) PendingActionsCount(ctx context.Context) int {
+	count, err := s.st.ActionCount(ctx)
+	if err != nil {
+		return 0
+	}
+	return count
+}
+
+// actionsPending сообщает синхронизации, что локальные изменения ещё не
+// применены на сервере: полный проход сейчас затрёт их устаревшими данными.
+func (s *Service) actionsPending(ctx context.Context) bool {
+	return s.PendingActionsCount(ctx) > 0
+}
+
+// NextActions выдаёт sync-воркеру порцию действий, время которых пришло.
+func (s *Service) NextActions(ctx context.Context, limit int) ([]contracts.ActionJob, error) {
+	rows, err := s.st.ListDueActions(ctx, time.Now(), limit)
+	if err != nil {
+		return nil, err
+	}
+	jobs := make([]contracts.ActionJob, 0, len(rows))
+	for _, row := range rows {
+		var job contracts.ActionJob
+		if err := json.Unmarshal([]byte(row.Payload), &job); err != nil {
+			s.log.Warn("очередь действий: битый payload", "id", row.ID, "error", err)
+			_ = s.st.CompleteAction(ctx, row.ID)
+			continue
+		}
+		job.ID = row.ID
+		job.AccountID = row.AccountID
+		job.Attempts = row.Attempts
+		jobs = append(jobs, job)
+	}
+	return jobs, nil
+}
+
+// CompleteAction убирает выполненное действие из очереди.
+func (s *Service) CompleteAction(ctx context.Context, job contracts.ActionJob) error {
+	return s.st.CompleteAction(ctx, job.ID)
+}
+
+// FailAction решает судьбу невыполненного действия: временная ошибка -
+// повтор с backoff, постоянная или исчерпание попыток - запись в журнал и
+// сверка локальной базы с сервером через синхронизацию.
+func (s *Service) FailAction(ctx context.Context, job contracts.ActionJob, cause error, permanent bool) error {
+	attempts := job.Attempts + 1
+	if permanent || attempts >= actionMaxAttempts {
+		if err := s.st.CompleteAction(ctx, job.ID); err != nil {
+			return err
+		}
+		detail := "действие " + string(job.Kind) + " не выполнено"
+		if cause != nil {
+			detail += ": " + cause.Error()
+		}
+		_ = s.addJournal(ctx, "action", job.AccountID, "Ошибка действия с письмом", detail)
+		s.log.Warn("действие не выполнено", "kind", job.Kind, "id", job.ID, "error", cause)
+		// После постоянной ошибки локальная копия могла разойтись с сервером.
+		s.TriggerSync()
+		s.BroadcastEvent("mail")
+		return nil
+	}
+	backoff := actionBaseBackoff << (attempts - 1)
+	if backoff > actionMaxBackoff {
+		backoff = actionMaxBackoff
+	}
+	return s.st.FailAction(ctx, job.ID, attempts, time.Now().Add(backoff))
+}
+
+// ActionsProcessed вызывается sync-воркером после пачки действий. Структурные
+// изменения (перенос/удаление) требуют догнать папки; флаги и метки уже
+// применены на сервере и локально.
+func (s *Service) ActionsProcessed(ctx context.Context, accountID int64, structural bool) {
+	if structural {
+		s.TriggerSync()
+	}
+}
+
+// MarkLabelsLocalOnly фиксирует, что сервер не принимает keywords: метки
+// этого ящика живут только в локальной базе.
+func (s *Service) MarkLabelsLocalOnly(ctx context.Context, accountID int64) {
+	s.markLabelsLocalOnly(ctx, accountID)
+}

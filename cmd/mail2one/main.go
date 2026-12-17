@@ -17,6 +17,7 @@ import (
 	"mail2one/internal/platform/config"
 	"mail2one/internal/platform/logging"
 	"mail2one/internal/store"
+	syncactions "mail2one/internal/sync/actions"
 	imap "mail2one/internal/sync/imap"
 	smtp "mail2one/internal/sync/smtp"
 )
@@ -83,6 +84,9 @@ func run() error {
 
 	if cfg.Mode.RunsSync() {
 		svc.StartBackground(ctx)
+		// Sync-воркер действий: IMAP-часть вынесена в отдельный пакет и
+		// процесс; ядро только ведёт durable-очередь и локальную базу.
+		go syncactions.New(svc, logger).Run(ctx)
 	}
 	if cfg.Mode.RunsHTTP() {
 		return api.New(cfg, logger, svc).Run(ctx)

@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"fmt"
+
+	"mail2one/internal/contracts"
 )
 
 // BulkFolderAction применяет действие ко всем письмам папки. Сейчас это
@@ -24,35 +26,31 @@ func (s *Service) BulkFolderAction(ctx context.Context, folderID int64, action s
 	if len(messages) == 0 {
 		return result, nil
 	}
-	session, err := s.openAccountSession(ctx, folder.AccountID)
-	if err != nil {
+	uids := make([]uint32, 0, len(messages))
+	for _, message := range messages {
+		uids = append(uids, message.UID)
+	}
+	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionFlags, Folder: folder.Name, UIDs: uids, Add: []string{"\\Seen"},
+	}); err != nil {
 		return BulkResult{}, err
 	}
-	defer session.Close()
+	seen := true
+	updated := 0
 	for _, message := range messages {
-		if ctx.Err() != nil {
-			return result, ctx.Err()
-		}
-		if err := session.SetFlags(ctx, folder.Name, message.UID, []string{"\\Seen"}, nil); err != nil {
-			result.Failed++
-			result.Errors = append(result.Errors, err.Error())
-			continue
-		}
-		seen := true
 		if err := s.st.UpdateMessageFlags(ctx, message.ID, &seen, nil); err != nil {
 			result.Failed++
 			result.Errors = append(result.Errors, err.Error())
 			continue
 		}
-		result.Updated++
+		updated++
 	}
+	result.Updated = updated
 	_ = s.st.RecalcFolderCounts(ctx, folderID)
 	if result.Updated > 0 {
 		_ = s.addJournal(ctx, "action", folder.AccountID,
 			fmt.Sprintf("Вся папка прочитана: %s", folder.Name), fmt.Sprintf("писем: %d", result.Updated))
 	}
-	if result.Failed > 0 && result.Updated == 0 {
-		return result, fmt.Errorf("core: массовая операция не удалась: %s", result.Errors[0])
-	}
+	s.BroadcastEvent("mail")
 	return result, nil
 }

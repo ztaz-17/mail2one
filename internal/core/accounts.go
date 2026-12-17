@@ -501,6 +501,10 @@ func (s *Service) SyncFolderNow(ctx context.Context, accountID int64, folder str
 		s.syncMu.Unlock()
 	}()
 	if err := s.syncAccountFolders(ctx, account, folder); err != nil {
+		if errors.Is(err, errSyncDeferred) {
+			s.log.Info("синхронизация папки отложена: есть очередь действий", "account", account.Email, "folder", folder)
+			return nil
+		}
 		s.setSyncState(func(st *SyncStatus) { st.LastError = account.Email + ": " + err.Error() })
 		s.log.Error("синхронизация папки", "account", account.Email, "folder", folder, "error", err)
 		_ = s.addJournal(ctx, journalSyncKind, account.ID, "Ошибка синхронизации папки "+folder, err.Error())

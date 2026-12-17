@@ -101,12 +101,15 @@ type Service struct {
 
 	events *eventHub
 
+	// actionWake будит sync-воркер, когда в action_queue появилось задание.
+	actionWake chan struct{}
+
 	outboxMu sync.Mutex
 }
 
 // New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
-	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, events: newEventHub()}
+	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, events: newEventHub(), actionWake: make(chan struct{}, 1)}
 	ctx := context.Background()
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")

@@ -99,8 +99,6 @@ type Service struct {
 	syncMu    sync.Mutex
 	syncState SyncStatus
 
-	events *eventHub
-
 	// actionWake будит sync-воркер, когда в action_queue появилось задание.
 	actionWake chan struct{}
 
@@ -112,7 +110,7 @@ type Service struct {
 
 // New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
-	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, events: newEventHub(), actionWake: make(chan struct{}, 1)}
+	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, actionWake: make(chan struct{}, 1)}
 	ctx := context.Background()
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")
@@ -137,7 +135,7 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 // NewReadOnly собирает сервис для web-процесса: только чтение локальной базы,
 // без миграций, сети и фоновых задач. Мутации web отправляет в core по IPC.
 func NewReadOnly(st *store.Store, cfg config.Config, log *slog.Logger) *Service {
-	return &Service{st: st, cfg: cfg, log: log, events: newEventHub(), actionWake: make(chan struct{}, 1), readOnly: true}
+	return &Service{st: st, cfg: cfg, log: log, actionWake: make(chan struct{}, 1), readOnly: true}
 }
 
 // Box возвращает шифр текущего ключа.

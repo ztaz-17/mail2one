@@ -129,3 +129,28 @@ func TestSyncDeferredWhileActionsPending(t *testing.T) {
 		t.Fatal("очередь должна быть пуста")
 	}
 }
+
+// TestLocalActionWritesEventOutbox: локальное действие пишет событие mail в
+// SQLite-Outbox, чтобы web-процесс отдал SSE без памяти core.
+func TestLocalActionWritesEventOutbox(t *testing.T) {
+	ctx := context.Background()
+	svc, accountID, folderID := newLocalLabelService(t)
+	messageID, err := svc.st.UpsertMessage(ctx, store.Message{
+		AccountID: accountID, FolderID: folderID, UID: 11, Subject: "Письмо",
+		FromAddr: "a@example.org", Date: time.Now(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetMessageSeen(ctx, messageID, true); err != nil {
+		t.Fatal(err)
+	}
+	events, err := svc.EventsAfter(ctx, 0, 10)
+	if err != nil || len(events) == 0 {
+		t.Fatalf("событие не записано: %+v, %v", events, err)
+	}
+	last := events[len(events)-1]
+	if last.Type != "mail" {
+		t.Fatalf("ожидалось событие mail, получили %q", last.Type)
+	}
+}

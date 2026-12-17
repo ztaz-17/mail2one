@@ -58,6 +58,10 @@ func TestWebReadsLocalAndProxiesWrites(t *testing.T) {
 	cfg := config.Config{DataDir: dir, BasePath: "/mail2one", Addr: "127.0.0.1:0"}
 	srv := NewWeb(cfg, quietLogger(), svc, coreSrv.URL)
 	handler := srv.Handler()
+	// SSE читается из SQLite-Outbox локально, в core не проксируется.
+	if srv.proxyRequest(httptest.NewRequest(http.MethodGet, "/api/v1/events", nil)) {
+		t.Fatal("SSE не должен проксироваться в core")
+	}
 
 	do := func(method, path string, withCookie bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))

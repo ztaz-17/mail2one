@@ -78,8 +78,9 @@ func NewWeb(cfg config.Config, logger *slog.Logger, svc *core.Service, coreURL s
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       2 * time.Minute,
-		WriteTimeout:      2 * time.Minute,
-		IdleTimeout:       120 * time.Second,
+		// SSE живёт долго: общий WriteTimeout обрывал бы поток.
+		WriteTimeout: 0,
+		IdleTimeout:  120 * time.Second,
 	}
 	return s
 }
@@ -94,8 +95,9 @@ func (s *Server) proxyRequest(r *http.Request) bool {
 	case strings.HasPrefix(path, "/api/v1/themes"):
 		// Темы - файлы в data/themes; их читает и меняет core.
 		return true
-	case path == "/api/v1/events", path == "/api/v1/sync/status", path == "/api/v1/session":
-		// SSE, состояние синка и создание сессии - зона core.
+	case path == "/api/v1/sync/status", path == "/api/v1/session":
+		// Состояние синка и создание сессии - зона core; SSE web читает
+		// из SQLite-Outbox сам.
 		return true
 	}
 	// Чтение локальной базы web делает сам; всё изменяющее - команда в core.

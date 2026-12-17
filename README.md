@@ -26,9 +26,10 @@ SQLite, кроном, action_queue и внутренним API; `sync` (`mode sy
 core; `web` (`mode web`) читает SQLite read-only, отдаёт публичный API (8090)
 и статику (5174), а мутации, сессии, темы и SSE проксирует в core. Действия
 над письмами пишут локальную базу сразу и уходят в durable `action_queue`.
-Ещё не перенесены в sync отправка, черновики, outbox, операции с папками и
-`DeleteLabel` (пока идут из core), события пока в памяти core. Переезд идёт по
-[ROADMAP.md](docs/ROADMAP.md).
+События и хуки идут через SQLite-Outbox `events`: core пишет событие в базу,
+web читает его read-only и отдаёт SSE сам. Ещё не перенесены в sync отправка,
+черновики, outbox, операции с папками и `DeleteLabel` (пока идут из core).
+Переезд идёт по [ROADMAP.md](docs/ROADMAP.md).
 
 ## Статус
 

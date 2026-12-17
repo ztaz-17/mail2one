@@ -1,45 +1,32 @@
 package core
 
-import "sync"
+import (
+	"context"
+	"time"
 
-// eventHub рассылает живые события подписчикам SSE.
-type eventHub struct {
-	mu   sync.Mutex
-	subs map[chan string]struct{}
-}
+	"mail2one/internal/contracts"
+)
 
-func newEventHub() *eventHub {
-	return &eventHub{subs: make(map[chan string]struct{})}
-}
-
-// SubscribeEvents подписывается на события; возвращает канал и отписку.
-func (s *Service) SubscribeEvents() (<-chan string, func()) {
-	if s.events == nil {
-		ch := make(chan string)
-		return ch, func() {}
-	}
-	ch := make(chan string, 8)
-	s.events.mu.Lock()
-	s.events.subs[ch] = struct{}{}
-	s.events.mu.Unlock()
-	return ch, func() {
-		s.events.mu.Lock()
-		delete(s.events.subs, ch)
-		s.events.mu.Unlock()
-	}
-}
-
-// BroadcastEvent отправляет событие всем подписчикам, не блокируясь.
+// BroadcastEvent пишет событие в SQLite-Outbox. Web читает его из базы и
+// отдаёт SSE; память процесса core больше не является транспортом событий.
+// Read-only сервис web события не пишет.
 func (s *Service) BroadcastEvent(event string) {
-	if s.events == nil {
+	if s.readOnly || s.st == nil {
 		return
 	}
-	s.events.mu.Lock()
-	defer s.events.mu.Unlock()
-	for ch := range s.events.subs {
-		select {
-		case ch <- event:
-		default:
-		}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if _, err := s.st.AddEvent(ctx, event, "", time.Now()); err != nil {
+		s.log.Warn("событие не записано", "type", event, "error", err)
 	}
+}
+
+// MaxEventSeq начальная точка SSE: старые события при подключении не шлём.
+func (s *Service) MaxEventSeq(ctx context.Context) (int64, error) {
+	return s.st.MaxEventSeq(ctx)
+}
+
+// EventsAfter читает новые события из outbox для SSE.
+func (s *Service) EventsAfter(ctx context.Context, afterSeq int64, limit int) ([]contracts.Event, error) {
+	return s.st.EventsAfter(ctx, afterSeq, limit)
 }

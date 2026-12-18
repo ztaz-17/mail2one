@@ -52,6 +52,7 @@ export function MessageRow({
       subject: message.subject || t('list.no_subject'),
       snippet: message.snippet,
       accountEmail: account?.email ?? '',
+      unread: !message.seen,
       time,
       hasAttach: message.has_attach,
       flagged: message.flagged,

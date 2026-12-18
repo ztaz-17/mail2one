@@ -37,6 +37,7 @@ interface UseMailKeyboardOptions {
   helpOpen: boolean
   setHelpOpen: (open: boolean) => void
   selectMessage: (id: number | null, options?: { replace?: boolean }) => void
+  toggleSelect: (id: number) => void
   toggleFlagged: (flagged: boolean) => void
   toggleSeen: (seen: boolean) => void
   quickToggleStar: (message: MessageSummary) => void
@@ -67,6 +68,7 @@ export function useMailKeyboard({
   helpOpen,
   setHelpOpen,
   selectMessage,
+  toggleSelect,
   toggleFlagged,
   toggleSeen,
   quickToggleStar,
@@ -456,6 +458,19 @@ export function useMailKeyboard({
       return
     }
     if (isMobileViewport()) return
+
+    if (event.key === ' ' && navLevelRef.current === 'list' && target?.closest('.mail-row .row-main')) {
+      // Пробел в списке выделяет письмо под курсором (чекбокс).
+      // На кнопках управления (чекбокс, звезда, конверт) оставляем
+      // родное действие пробела, чтобы не переключать две вещи сразу.
+      event.preventDefault()
+      if (event.repeat) return
+      const message = focusedListMessage()
+      if (!message) return
+      markListFocusPending()
+      toggleSelect(message.id)
+      return
+    }
 
     if (event.key === '/') {
       // Поиск живёт на уровне списка; из письма в 12+3 он скрыт.

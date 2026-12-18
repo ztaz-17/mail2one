@@ -890,6 +890,7 @@ export function MailPage() {
     helpOpen,
     setHelpOpen,
     selectMessage,
+    toggleSelect,
     toggleFlagged,
     toggleSeen,
     quickToggleStar,

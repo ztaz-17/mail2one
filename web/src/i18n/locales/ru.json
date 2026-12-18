@@ -446,7 +446,7 @@
   "settings.after_action.list": "К списку",
   "settings.send_delay_hint": "Сразу или через выбранное время после нажатия «Отправить».",
   "settings.idle_lock_hint": "Через сколько бездействия закрывать сеанс. Можно выключить.",
-  "settings.hotkeys_hint": "Основные сочетания: стрелки, Enter, Backspace, s, u, Delete, /, ?, Esc.",
+  "settings.hotkeys_hint": "Основные сочетания: стрелки, Enter, Backspace, Пробел, s, u, Delete, /, ?, Esc.",
   "settings.language_hint": "Язык интерфейса.",
   "settings.accounts_hint": "Подключение и состояние почтовых ящиков.",
   "settings.labels_hint": "Имя и цвет можно менять; ключ IMAP задаётся латиницей при создании и остаётся прежним.",
@@ -563,5 +563,6 @@
   "external.domain": "Домен",
   "external.url": "Ссылка",
   "external.allow": "Разрешить",
-  "external.cancel": "Отмена"
+  "external.cancel": "Отмена",
+  "help.select": "Выделить письмо в списке"
 }

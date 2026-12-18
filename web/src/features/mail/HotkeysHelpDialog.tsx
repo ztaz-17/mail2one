@@ -13,6 +13,7 @@ const ROWS = [
   ['← / Backspace', 'help.back'],
   ['s', 'help.s'],
   ['u', 'help.u'],
+  ['Пробел', 'help.select'],
   ['Delete', 'help.del'],
   ['/', 'help.search'],
   ['?', 'help.help'],

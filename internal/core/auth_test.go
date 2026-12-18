@@ -19,9 +19,13 @@ func newAuthService(t *testing.T) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = st.Close() })
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	return New(st, config.Config{}, nil, nil, log)
+	svc := New(st, config.Config{}, nil, nil, log)
+	t.Cleanup(func() {
+		svc.WaitBackground()
+		_ = st.Close()
+	})
+	return svc
 }
 
 func TestLoginNameAndValidation(t *testing.T) {

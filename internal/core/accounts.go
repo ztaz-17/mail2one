@@ -520,7 +520,9 @@ func (s *Service) TriggerFolderSync(accountID int64, folder string) {
 		go s.requestRemoteSync(accountID, folder)
 		return
 	}
+	s.bgWG.Add(1)
 	go func() {
+		defer s.bgWG.Done()
 		for attempt := 0; attempt < 60; attempt++ {
 			err := s.SyncFolderNow(context.Background(), accountID, folder)
 			if err == nil || !errors.Is(err, ErrSyncRunning) {

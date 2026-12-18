@@ -105,6 +105,10 @@ type Service struct {
 	// readOnly - сервис web-процесса: читает базу, но не пишет и не ходит в сеть.
 	readOnly bool
 
+	// bgWG ждёт фоновые проходы, запущенные TriggerSync/TriggerFolderSync;
+	// нужен тестам и аккуратному закрытию базы.
+	bgWG sync.WaitGroup
+
 	outboxMu sync.Mutex
 }
 

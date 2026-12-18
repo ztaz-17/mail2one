@@ -51,7 +51,16 @@ func (s *Service) TriggerSync() {
 		go s.requestRemoteSync(0, "")
 		return
 	}
-	go s.runSync(context.Background())
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		s.runSync(context.Background())
+	}()
+}
+
+// WaitBackground ждёт запущенные фоновые проходы синка.
+func (s *Service) WaitBackground() {
+	s.bgWG.Wait()
 }
 
 // SyncStatus отдаёт состояние последнего прохода.

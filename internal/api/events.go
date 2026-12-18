@@ -41,7 +41,11 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) error {
 				return err
 			}
 			for _, ev := range events {
-				_, _ = fmt.Fprintf(w, "event: %s\ndata: {}\n\n", ev.Type)
+				data := "{}"
+				if len(ev.Payload) > 0 {
+					data = string(ev.Payload)
+				}
+				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", ev.Type, data)
 				last = ev.Seq
 			}
 			if len(events) > 0 {

@@ -88,20 +88,28 @@ func (h *fakeHost) ActionsProcessed(_ context.Context, accountID int64, structur
 func (h *fakeHost) ActionsWake() <-chan struct{} { return h.wake }
 
 type fakeSession struct {
-	mu          sync.Mutex
-	flagsCalls  int
-	moveCalls   int
-	deleteCalls int
-	closed      int
-	failFlags   error
-	failMove    error
-	failDelete  error
-	keywordsErr error
+	mu             sync.Mutex
+	flagsCalls     int
+	moveCalls      int
+	deleteCalls    int
+	closed         int
+	failFlags      error
+	failMove       error
+	failDelete     error
+	keywordsErr    error
+	createdFolders []string
+	renamedFolders []string
+	deletedFolders []string
+	appended       []string
+	deletedByID    []string
+	keywordsByID   int
+	keywordUIDs    []uint32
 }
 
-func (s *fakeSession) SetFlags(_ context.Context, _ string, _ uint32, add, _ []string) error {
+func (s *fakeSession) SetFlags(_ context.Context, _ string, uid uint32, add, _ []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.keywordUIDs = append(s.keywordUIDs, uid)
 	for _, flag := range add {
 		if flag == "work" {
 			return s.keywordsErr
@@ -131,6 +139,48 @@ func (s *fakeSession) DeleteMessage(_ context.Context, _ string, _ uint32) error
 		return s.failDelete
 	}
 	s.deleteCalls++
+	return nil
+}
+
+func (s *fakeSession) CreateFolder(_ context.Context, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.createdFolders = append(s.createdFolders, name)
+	return nil
+}
+
+func (s *fakeSession) RenameFolder(_ context.Context, oldName, newName string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.renamedFolders = append(s.renamedFolders, oldName+"->"+newName)
+	return nil
+}
+
+func (s *fakeSession) DeleteFolder(_ context.Context, name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deletedFolders = append(s.deletedFolders, name)
+	return nil
+}
+
+func (s *fakeSession) Append(_ context.Context, folder string, _ []byte, _ []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.appended = append(s.appended, folder)
+	return nil
+}
+
+func (s *fakeSession) DeleteByMessageID(_ context.Context, folder, messageID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.deletedByID = append(s.deletedByID, folder+"/"+messageID)
+	return nil
+}
+
+func (s *fakeSession) SetKeywordsByMessageID(_ context.Context, _ string, _ string, _, _ []string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.keywordsByID++
 	return nil
 }
 
@@ -223,5 +273,51 @@ func TestWorkerOpenFailureSchedulesRetry(t *testing.T) {
 	}
 	if host.structural[7] {
 		t.Fatal("сессия не открылась, структурных изменений не было")
+	}
+}
+
+func TestWorkerFolderAndDraftActions(t *testing.T) {
+	host := &fakeHost{wake: make(chan struct{}), jobs: []contracts.ActionJob{
+		{ID: 1, AccountID: 7, Kind: contracts.ActionFolderCreate, Folder: "Новая"},
+		{ID: 2, AccountID: 7, Kind: contracts.ActionFolderRename, Folder: "Новая", Target: "Переименованная"},
+		{ID: 3, AccountID: 7, Kind: contracts.ActionFolderDelete, Folder: "Переименованная"},
+		{ID: 4, AccountID: 7, Kind: contracts.ActionDraftSave, Folder: "Drafts", MessageID: "<d@x>", Raw: []byte("raw draft")},
+		{ID: 5, AccountID: 7, Kind: contracts.ActionDraftKeywords, Folder: "Drafts", MessageID: "<d@x>", Add: []string{"pending"}},
+		{ID: 6, AccountID: 7, Kind: contracts.ActionDraftDelete, Folder: "Drafts", MessageID: "<d@x>"},
+		{ID: 7, AccountID: 7, Kind: contracts.ActionKeywords, Folder: "INBOX", UIDs: []uint32{31, 32}, Remove: []string{"work"}},
+	}}
+	session := &fakeSession{}
+	worker := NewWithOpener(host, quietLog(), func(context.Context, contracts.AccountConfig) (Session, error) {
+		return session, nil
+	})
+	worker.process(context.Background())
+
+	if len(host.completed) != 7 || len(host.failed) != 0 {
+		t.Fatalf("завершено=%v ошибки=%v", host.completed, host.failed)
+	}
+	if len(session.createdFolders) != 1 || session.createdFolders[0] != "Новая" {
+		t.Fatalf("папки create: %v", session.createdFolders)
+	}
+	if len(session.renamedFolders) != 1 || session.renamedFolders[0] != "Новая->Переименованная" {
+		t.Fatalf("папки rename: %v", session.renamedFolders)
+	}
+	if len(session.deletedFolders) != 1 || session.deletedFolders[0] != "Переименованная" {
+		t.Fatalf("папки delete: %v", session.deletedFolders)
+	}
+	if len(session.appended) != 1 || session.appended[0] != "Drafts" {
+		t.Fatalf("черновик не добавлен: %v", session.appended)
+	}
+	// DeleteByMessageID: одна старая копия перед Append и одна при удалении.
+	if len(session.deletedByID) != 2 || session.deletedByID[0] != "Drafts/<d@x>" || session.deletedByID[1] != "Drafts/<d@x>" {
+		t.Fatalf("копии черновика: %v", session.deletedByID)
+	}
+	if session.keywordsByID != 1 {
+		t.Fatalf("keywords черновика: %d", session.keywordsByID)
+	}
+	if len(session.keywordUIDs) != 2 || session.keywordUIDs[0] != 31 || session.keywordUIDs[1] != 32 {
+		t.Fatalf("keywords метки по UID: %v", session.keywordUIDs)
+	}
+	if !host.structural[7] {
+		t.Fatal("папки должны запросить синхронизацию")
 	}
 }

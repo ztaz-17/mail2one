@@ -102,7 +102,9 @@ func (s *Service) CreateLabel(ctx context.Context, name, keyword, color string) 
 	return LabelView{ID: id, Keyword: keyword, Name: name, Color: color}, nil
 }
 
-// DeleteLabel снимает keyword с писем на сервере и удаляет метку локально.
+// DeleteLabel удаляет метку локально и ставит снятие keywords в очередь sync.
+// Синхронизация на это время откладывается, чтобы проход не вернул метку
+// обратно из keywords на сервере.
 func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 	label, err := s.st.GetLabel(ctx, id)
 	if err != nil {
@@ -114,12 +116,6 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 	messages, err := s.st.ListMessagesByLabel(ctx, id, 0, 0, 100000)
 	if err != nil {
 		return err
-	}
-	// Группируем письма по ящику и папке, чтобы не открывать сессию на каждое.
-	type target struct {
-		accountID int64
-		folder    string
-		uids      []uint32
 	}
 	byAccount := make(map[int64]map[string][]uint32)
 	folderNames := make(map[int64]string)
@@ -142,35 +138,19 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 		if s.labelsLocalOnly(ctx, accountID) {
 			continue
 		}
-		session, err := s.openAccountSession(ctx, accountID)
-		if err != nil {
-			return err
-		}
-		localOnly := false
 		for folderName, uids := range folders {
-			for _, uid := range uids {
-				if err := session.SetFlags(ctx, folderName, uid, nil, []string{label.Keyword}); err != nil {
-					if errors.Is(err, contracts.ErrKeywordsUnsupported) {
-						s.markLabelsLocalOnly(ctx, accountID)
-						localOnly = true
-						break
-					}
-					_ = session.Close()
-					return err
-				}
+			if err := s.enqueueAction(ctx, accountID, contracts.ActionJob{
+				Kind: contracts.ActionKeywords, Folder: folderName, UIDs: uids, Remove: []string{label.Keyword},
+			}); err != nil {
+				return err
 			}
-			if localOnly {
-				break
-			}
-		}
-		if err := session.Close(); err != nil {
-			return err
 		}
 	}
 	if err := s.st.DeleteLabel(ctx, id); err != nil {
 		return err
 	}
 	_ = s.addJournal(ctx, "action", 0, "Удалена метка "+label.Name, label.Keyword)
+	s.BroadcastEvent("mail")
 	return nil
 }
 

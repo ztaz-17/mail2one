@@ -31,7 +31,24 @@ type Session interface {
 	SetFlags(ctx context.Context, folder string, uid uint32, add, remove []string) error
 	MoveMessage(ctx context.Context, folder, target string, uid uint32, messageID string) error
 	DeleteMessage(ctx context.Context, folder string, uid uint32) error
+	CreateFolder(ctx context.Context, name string) error
+	RenameFolder(ctx context.Context, oldName, newName string) error
+	DeleteFolder(ctx context.Context, name string) error
+	Append(ctx context.Context, folder string, raw []byte, flags []string) error
+	DeleteByMessageID(ctx context.Context, folder, messageID string) error
+	SetKeywordsByMessageID(ctx context.Context, folder, messageID string, add, remove []string) error
 	Close() error
+}
+
+// structuralKind: после такого действия нужно догнать папки синком.
+func structuralKind(kind contracts.ActionKind) bool {
+	switch kind {
+	case contracts.ActionMove, contracts.ActionDelete,
+		contracts.ActionFolderCreate, contracts.ActionFolderRename, contracts.ActionFolderDelete:
+		return true
+	default:
+		return false
+	}
 }
 
 type openFunc func(ctx context.Context, cfg contracts.AccountConfig) (Session, error)
@@ -138,7 +155,7 @@ func (w *Worker) processAccount(ctx context.Context, accountID int64, jobs []con
 			}
 			// После постоянной ошибки локальная база могла разойтись с
 			// сервером: нужен проход синка для сверки.
-			if permanent || job.Kind == contracts.ActionMove || job.Kind == contracts.ActionDelete {
+			if permanent || structuralKind(job.Kind) {
 				structural = true
 			}
 			continue
@@ -147,7 +164,7 @@ func (w *Worker) processAccount(ctx context.Context, accountID int64, jobs []con
 			w.log.Warn("очередь действий: завершение", "error", cerr)
 			return false
 		}
-		if job.Kind == contracts.ActionMove || job.Kind == contracts.ActionDelete {
+		if structuralKind(job.Kind) {
 			structural = true
 		}
 	}
@@ -169,11 +186,34 @@ func (w *Worker) execute(ctx context.Context, session Session, job contracts.Act
 		}
 		return nil
 	case contracts.ActionKeywords:
-		return session.SetFlags(ctx, job.Folder, job.UID, job.Add, job.Remove)
+		uids := job.UIDs
+		if len(uids) == 0 {
+			uids = []uint32{job.UID}
+		}
+		for _, uid := range uids {
+			if err := session.SetFlags(ctx, job.Folder, uid, job.Add, job.Remove); err != nil {
+				return err
+			}
+		}
+		return nil
 	case contracts.ActionMove:
 		return session.MoveMessage(ctx, job.Folder, job.Target, job.UID, job.MessageID)
 	case contracts.ActionDelete:
 		return session.DeleteMessage(ctx, job.Folder, job.UID)
+	case contracts.ActionFolderCreate:
+		return session.CreateFolder(ctx, job.Folder)
+	case contracts.ActionFolderRename:
+		return session.RenameFolder(ctx, job.Folder, job.Target)
+	case contracts.ActionFolderDelete:
+		return session.DeleteFolder(ctx, job.Folder)
+	case contracts.ActionDraftSave:
+		// Старая серверная копия черновика не должна мешать новой.
+		_ = session.DeleteByMessageID(ctx, job.Folder, job.MessageID)
+		return session.Append(ctx, job.Folder, job.Raw, []string{"\\Draft"})
+	case contracts.ActionDraftDelete:
+		return session.DeleteByMessageID(ctx, job.Folder, job.MessageID)
+	case contracts.ActionDraftKeywords:
+		return session.SetKeywordsByMessageID(ctx, job.Folder, job.MessageID, job.Add, job.Remove)
 	default:
 		return errors.New("неизвестное действие: " + string(job.Kind))
 	}

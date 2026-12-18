@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"mail2one/internal/contracts"
+	"mail2one/internal/store"
 )
 
 const (
@@ -97,6 +98,13 @@ func (s *Service) FailAction(ctx context.Context, job contracts.ActionJob, cause
 		}
 		_ = s.addJournal(ctx, "action", job.AccountID, "Ошибка действия с письмом", detail)
 		s.log.Warn("действие не выполнено", "kind", job.Kind, "id", job.ID, "error", cause)
+		// Локальные оптимистичные сущности, которых нет на сервере,
+		// убираем; остальное вернёт сверка синком.
+		message := s.cleanupFailedAction(ctx, job)
+		if message != "" {
+			payload, _ := json.Marshal(map[string]string{"message": message})
+			s.BroadcastEventWithPayload("action_error", string(payload))
+		}
 		// После постоянной ошибки локальная копия могла разойтись с сервером.
 		s.TriggerSync()
 		s.BroadcastEvent("mail")
@@ -122,4 +130,44 @@ func (s *Service) ActionsProcessed(ctx context.Context, accountID int64, structu
 // этого ящика живут только в локальной базе.
 func (s *Service) MarkLabelsLocalOnly(ctx context.Context, accountID int64) {
 	s.markLabelsLocalOnly(ctx, accountID)
+}
+
+// cleanupFailedAction убирает оптимистичную локальную сущность после
+// окончательной ошибки. Возвращает текст для всплывающей ошибки, если он нужен.
+func (s *Service) cleanupFailedAction(ctx context.Context, job contracts.ActionJob) string {
+	switch job.Kind {
+	case contracts.ActionFolderCreate:
+		folder, err := s.folderByName(ctx, job.AccountID, job.Folder)
+		if err == nil {
+			if derr := s.st.DeleteFolderLocal(ctx, folder.ID); derr != nil {
+				s.log.Warn("удаление несостоявшейся папки", "folder", job.Folder, "error", derr)
+			}
+		}
+		return "Не удалось создать папку «" + job.Folder + "»"
+	case contracts.ActionFolderRename:
+		folder, err := s.folderByName(ctx, job.AccountID, job.Target)
+		if err == nil {
+			if uerr := s.st.UpdateFolderName(ctx, folder.ID, job.Folder); uerr != nil {
+				s.log.Warn("возврат имени папки", "folder", job.Target, "error", uerr)
+			}
+		}
+		return "Не удалось переименовать папку «" + job.Folder + "»"
+	case contracts.ActionDraftSave:
+		return "Черновик сохранён локально, но не на сервере"
+	default:
+		return ""
+	}
+}
+
+func (s *Service) folderByName(ctx context.Context, accountID int64, name string) (store.Folder, error) {
+	folders, err := s.st.ListFolders(ctx, accountID)
+	if err != nil {
+		return store.Folder{}, err
+	}
+	for _, folder := range folders {
+		if folder.Name == name {
+			return folder, nil
+		}
+	}
+	return store.Folder{}, store.ErrNotFound
 }

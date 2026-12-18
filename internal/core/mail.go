@@ -195,7 +195,7 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 	if err != nil {
 		return MessageFull{}, err
 	}
-	raw, err := s.st.GetBody(ctx, id)
+	raw, err := s.loadBody(ctx, id)
 	if err != nil {
 		return MessageFull{}, fmt.Errorf("core: тело письма %d: %w", id, err)
 	}
@@ -283,7 +283,7 @@ func DangerousAttachment(filename string) bool {
 
 // Attachment отдаёт вложение письма по индексу.
 func (s *Service) Attachment(ctx context.Context, messageID int64, index int) (messages.Attachment, error) {
-	raw, err := s.st.GetBody(ctx, messageID)
+	raw, err := s.loadBody(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return messages.Attachment{}, ErrNotFound
@@ -307,7 +307,7 @@ func (s *Service) Attachment(ctx context.Context, messageID int64, index int) (m
 
 // CIDAttachment отдаёт встроенную картинку по Content-ID.
 func (s *Service) CIDAttachment(ctx context.Context, messageID int64, cid string) (messages.Attachment, error) {
-	raw, err := s.st.GetBody(ctx, messageID)
+	raw, err := s.loadBody(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return messages.Attachment{}, ErrNotFound
@@ -338,7 +338,7 @@ func (s *Service) CIDAttachment(ctx context.Context, messageID int64, cid string
 
 // MessageRaw отдаёт исходное письмо целиком для .eml.
 func (s *Service) MessageRaw(ctx context.Context, id int64) ([]byte, error) {
-	raw, err := s.st.GetBody(ctx, id)
+	raw, err := s.loadBody(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return nil, ErrNotFound

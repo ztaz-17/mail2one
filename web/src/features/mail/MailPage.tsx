@@ -403,6 +403,14 @@ export function MailPage() {
       source = new EventSource(`${import.meta.env.BASE_URL}api/v1/events`)
       source.addEventListener('mail', refresh)
       source.addEventListener('sync', refresh)
+      source.addEventListener('action_error', (event) => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { message?: string }
+          if (data.message) showToast(data.message)
+        } catch {
+          showToast(t('common.error'))
+        }
+      })
     }
     const poll = window.setInterval(async () => {
       try {
@@ -421,7 +429,7 @@ export function MailPage() {
       window.clearInterval(poll)
       if (timer) window.clearTimeout(timer)
     }
-  }, [selectionKey, pageSize, loadFolders, loadLabels, loadVirtual, loadPage])
+  }, [selectionKey, pageSize, loadFolders, loadLabels, loadVirtual, loadPage, showToast, t])
 
   useEffect(() => {
     let alive = true

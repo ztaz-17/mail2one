@@ -5,10 +5,16 @@ package contracts
 type ActionKind string
 
 const (
-	ActionFlags    ActionKind = "flags"
-	ActionMove     ActionKind = "move"
-	ActionDelete   ActionKind = "delete"
-	ActionKeywords ActionKind = "keywords"
+	ActionFlags         ActionKind = "flags"
+	ActionMove          ActionKind = "move"
+	ActionDelete        ActionKind = "delete"
+	ActionKeywords      ActionKind = "keywords"
+	ActionFolderCreate  ActionKind = "folder_create"
+	ActionFolderRename  ActionKind = "folder_rename"
+	ActionFolderDelete  ActionKind = "folder_delete"
+	ActionDraftSave     ActionKind = "draft_save"
+	ActionDraftDelete   ActionKind = "draft_delete"
+	ActionDraftKeywords ActionKind = "draft_keywords"
 )
 
 // ActionJob задание sync-процессу: что сделать на почтовом сервере.
@@ -26,6 +32,8 @@ type ActionJob struct {
 	MessageID string   `json:"message_id,omitempty"`
 	Add       []string `json:"add,omitempty"`
 	Remove    []string `json:"remove,omitempty"`
+	// Raw готовое письмо для сохранения черновика на сервере.
+	Raw []byte `json:"raw,omitempty"`
 }
 
 // ActionFailRequest результат неудачного действия для core.

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode"
 
+	"mail2one/internal/contracts"
 	"mail2one/internal/store"
 )
 
@@ -67,16 +68,22 @@ func (s *Service) CreateFolder(ctx context.Context, accountID int64, name string
 			return ErrFolderExists
 		}
 	}
-	session, err := s.openAccountSession(ctx, accountID)
-	if err != nil {
+	delimiter := "/"
+	if len(folders) > 0 && folders[0].Delimiter != "" {
+		delimiter = folders[0].Delimiter
+	}
+	if _, err := s.st.UpsertFolder(ctx, store.Folder{
+		AccountID: accountID, Name: name, Delimiter: delimiter, Role: "", UIDValidity: 0,
+	}); err != nil {
 		return err
 	}
-	defer session.Close()
-	if err := session.CreateFolder(ctx, name); err != nil {
+	if err := s.enqueueAction(ctx, accountID, contracts.ActionJob{
+		Kind: contracts.ActionFolderCreate, Folder: name,
+	}); err != nil {
 		return err
 	}
 	_ = s.addJournal(ctx, journalSystemKind, accountID, "Создана папка "+name, "")
-	s.TriggerSync()
+	s.BroadcastEvent("mail")
 	return nil
 }
 
@@ -115,20 +122,17 @@ func (s *Service) RenameFolder(ctx context.Context, folderID int64, name string)
 			return ErrFolderExists
 		}
 	}
-	session, err := s.openAccountSession(ctx, folder.AccountID)
-	if err != nil {
-		return err
-	}
-	defer session.Close()
-	if err := session.RenameFolder(ctx, folder.Name, name); err != nil {
+	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionFolderRename, Folder: folder.Name, Target: name,
+	}); err != nil {
 		return err
 	}
 	if err := s.st.UpdateFolderName(ctx, folder.ID, name); err != nil {
-		s.log.Warn("локальное переименование папки", "error", err)
+		return err
 	}
 	_ = s.addJournal(ctx, journalSystemKind, folder.AccountID,
 		"Папка переименована: "+folder.Name+" -> "+name, "")
-	s.TriggerSync()
+	s.BroadcastEvent("mail")
 	return nil
 }
 
@@ -155,12 +159,9 @@ func (s *Service) DeleteFolder(ctx context.Context, folderID int64, allowNonEmpt
 	if !account.Enabled {
 		return fmt.Errorf("%w: ящик выключен", ErrInvalidFolder)
 	}
-	session, err := s.openAccountSession(ctx, folder.AccountID)
-	if err != nil {
-		return err
-	}
-	defer session.Close()
-	if err := session.DeleteFolder(ctx, folder.Name); err != nil {
+	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
+		Kind: contracts.ActionFolderDelete, Folder: folder.Name,
+	}); err != nil {
 		return err
 	}
 	if err := s.st.DeleteFolderLocal(ctx, folder.ID); err != nil {
@@ -168,7 +169,7 @@ func (s *Service) DeleteFolder(ctx context.Context, folderID int64, allowNonEmpt
 	}
 	_ = s.addJournal(ctx, journalSystemKind, folder.AccountID,
 		"Удалена папка "+folder.Name, fmt.Sprintf("писем: %d", folder.Total))
-	s.TriggerSync()
+	s.BroadcastEvent("mail")
 	return nil
 }
 

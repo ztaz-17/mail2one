@@ -12,9 +12,10 @@
 > (`mode sync`, управление 127.0.0.1:8093) - IMAP, IDLE, очередь действий,
 > без SQLite; `web` (`mode web`) - read-only SQLite, публичный API (8090),
 > статика (5174) и SSE из SQLite-Outbox `events`; прокси в core только
-> мутаций/сессий/тем. Действия над письмами local-first. Все IMAP/SMTP-операции
-> в продакшене выполняет sync (`/mail/op` + action_queue + проходы); core в
-> режиме `core` сеть не открывает. `mode all` - режим разработки.
+> мутаций/сессий/тем. Действия над письмами, черновики, папки, метки и
+> отправка local-first (ADR-088). Все IMAP/SMTP-операции в продакшене выполняет
+> sync (`/mail/op` + action_queue + проходы); core в режиме `core` сеть не
+> открывает. `mode all` - режим разработки.
 
 Как читать таблицы:
 
@@ -37,8 +38,8 @@ mail2one/
     messages/             разбор MIME, вложения, текст и сниппет
     security/             санитайзер HTML, токены, CSRF
     sync/                 sync-процесс и протоколы
-      runner/             проходы IMAP, IDLE, тела, /mail/op (отправка, черновики, папки), RPC в core; без SQLite
-      actions/            sync-воркер action_queue: IMAP-действия, без core/store
+      runner/             проходы IMAP, IDLE, тела, /mail/op (проверки, detect, отписка, перенос), RPC в core; без SQLite
+      actions/            sync-воркер action_queue: IMAP-действия, черновики, папки, метки; без core/store
       imap/               IMAP: папки, письма, флаги, keywords, IDLE
       smtp/               отправка и проверка SMTP (используется sync-процессом)
     worker/               план: фоновый исполнитель (пока в core)

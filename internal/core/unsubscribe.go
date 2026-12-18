@@ -28,7 +28,7 @@ var ErrUnsubscribeFailed = errors.New("core: сервер отписки не п
 // UnsubscribeOneClick отправляет POST List-Unsubscribe=One-Click по ссылке
 // из заголовков письма (RFC 8058).
 func (s *Service) UnsubscribeOneClick(ctx context.Context, messageID int64, target string) error {
-	raw, err := s.st.GetBody(ctx, messageID)
+	raw, err := s.loadBody(ctx, messageID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return ErrNotFound

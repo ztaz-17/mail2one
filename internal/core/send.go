@@ -12,6 +12,7 @@ import (
 	"github.com/emersion/go-message/mail"
 
 	"mail2one/internal/security"
+	"mail2one/internal/store"
 )
 
 // MaxAttachmentBytes общий лимит вложений в одном письме.
@@ -95,17 +96,31 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		fromName = cfg.Name
 	}
 
-	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, in, "")
+	messageID := generateMessageID()
+	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, in, messageID)
 	if err != nil {
 		return err
 	}
-	if err := s.sender.Send(ctx, cfg.SMTP, fromAddr, envelope, raw); err != nil {
-		_ = s.addJournal(ctx, journalSendKind, cfg.ID, "Ошибка отправки письма", err.Error())
+	// Локально принимаем письмо в outbox и сразу отвечаем. SMTP выполнит
+	// sync-процесс в фоне; ошибка отправки останется в статусе черновика.
+	if err := s.st.SaveDraft(ctx, store.Draft{
+		MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
+		ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "),
+		Subject: in.Subject, Raw: raw,
+	}); err != nil {
+		return err
+	}
+	if err := s.st.UpsertOutbox(ctx, store.Outbox{
+		MessageID: messageID, AccountID: account.ID, FromAddr: fromAddr,
+		Recipients: strings.Join(envelope, ", "), ScheduledAt: time.Now(),
+		Status: "pending", Attempts: 0,
+	}); err != nil {
 		return err
 	}
 	_ = s.addJournal(ctx, journalSendKind, cfg.ID,
-		"Письмо отправлено: "+strings.Join(envelope, ", "), in.Subject)
-	s.appendSentCopy(ctx, cfg.ID, raw)
+		"Письмо поставлено в очередь: "+strings.Join(envelope, ", "), in.Subject)
+	s.BroadcastEvent("mail")
+	go s.processOutbox(context.Background())
 	return nil
 }
 

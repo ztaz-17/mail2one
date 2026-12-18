@@ -619,3 +619,11 @@ test('удаление в Корзине не блокирует другие п
   await page.waitForTimeout(800)
   await expect(page.locator('.mail-row')).toHaveCount(2)
 })
+
+test('название ящика в списке окрашено в цвет ящика', async ({ page }) => {
+  await openApp(page, [{ id: 1, subject: 'Письмо с цветным ящиком' }])
+  const account = page.locator('.mail-row .row-account').first()
+  await expect(account).toHaveText('test@example.org')
+  const color = await account.evaluate((el) => getComputedStyle(el).color)
+  expect(color).toBe('rgb(0, 0, 255)')
+})

@@ -132,7 +132,7 @@ export function MessageRow({
         </span>
       </button>
       <span className="row-side">
-        <span className="row-account">{account?.email ?? ''}</span>
+        <span className="row-account" style={{ color: account?.color || 'var(--color-primary)' }}>{account?.email ?? ''}</span>
         <span className="row-time">{time}</span>
         <span className="row-actions">
           <button

@@ -122,7 +122,7 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
         'data-action-arg-field', 'data-slot', 'data-i18n', 'data-model',
         'data-class-extra', 'data-class-if', 'data-class-field', 'data-icon',
         'data-icon-field', 'data-icon-size', 'data-icon-filled', 'data-icon-filled-field',
-        'data-disabled-if', 'data-style-background-field', 'data-style-field', 'data-checked-field'
+        'data-disabled-if', 'data-style-background-field', 'data-style-color-field', 'data-style-field', 'data-checked-field'
       ])
       if (!control.has(name)) {
         props[name] = attr.value
@@ -164,6 +164,11 @@ function renderNode(node: Node, ctx: RenderContext, key: string): ReactNode {
   if (backgroundField) {
     const color = valueOf(ctx.data, backgroundField)
     if (typeof color === 'string' && color) props.style = { ...(props.style as CSSProperties | undefined), background: color }
+  }
+  const colorField = element.getAttribute('data-style-color-field')
+  if (colorField) {
+    const color = valueOf(ctx.data, colorField)
+    if (typeof color === 'string' && color) props.style = { ...(props.style as CSSProperties | undefined), color }
   }
   const styleField = element.getAttribute('data-style-field')
   if (styleField) {

@@ -81,7 +81,10 @@ export function MessageRow({
         event?.stopPropagation?.()
         onToggleStar(message)
       },
-      toggleSeen: () => onToggleSeen(message),
+      toggleSeen: (event?: { stopPropagation?: () => void }) => {
+        event?.stopPropagation?.()
+        onToggleSeen(message)
+      },
       delete: () => onDelete(message)
     }
     return <ThemeTemplate html={templates['message-row']} t={t} data={data} actions={actions} />

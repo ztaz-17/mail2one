@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestSearchMessages(t *testing.T) {
@@ -196,5 +197,47 @@ func TestSearchStrictSender(t *testing.T) {
 	}
 	if len(got) != 3 {
 		t.Fatalf("body:face: ожидали три письма, получили %d", len(got))
+	}
+}
+
+// TestSearchResultsSortedByDate: поиск не должен переставлять письма по
+// релевантности FTS. Как и обычный список, результаты идут от новых к старым.
+func TestSearchResultsSortedByDate(t *testing.T) {
+	ctx := context.Background()
+	st, err := Open(filepath.Join(t.TempDir(), "s.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	accountID, _ := st.InsertAccount(ctx, Account{Email: "s@example.org", IMAPHost: "h", IMAPPort: 993, SMTPHost: "h", SMTPPort: 465})
+	folderID, _ := st.UpsertFolder(ctx, Folder{AccountID: accountID, Name: "INBOX", Role: "inbox", UIDValidity: 1})
+	add := func(uid int64, subject, body string, date time.Time) int64 {
+		id, err := st.UpsertMessage(ctx, Message{AccountID: accountID, FolderID: folderID, UID: uint32(uid), Subject: subject, FromAddr: "ofd@example.org", Date: date})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.IndexMessage(ctx, id, subject, body, "ОФД", "ofd@example.org"); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	// Старое письмо лучше всего совпадает по теме, но должно быть последним.
+	old := add(1, "ОФД", "ОФД", time.Date(2023, 3, 1, 12, 0, 0, 0, time.UTC))
+	aug := add(2, "Чек", "ОФД август", time.Date(2026, 8, 15, 12, 0, 0, 0, time.UTC))
+	nov := add(3, "Чек", "ОФД ноябрь", time.Date(2026, 11, 20, 12, 0, 0, 0, time.UTC))
+	jul := add(4, "Чек", "ОФД июль", time.Date(2026, 7, 10, 12, 0, 0, 0, time.UTC))
+
+	got, err := st.SearchMessagesScoped(ctx, "ОФД", SearchScope{FolderID: folderID}, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []int64{nov, aug, jul, old}
+	if len(got) != len(want) {
+		t.Fatalf("ожидали %d письма, получили %+v", len(want), got)
+	}
+	for i, id := range want {
+		if got[i].ID != id {
+			t.Fatalf("порядок поиска нарушен: позиция %d получила %d, ожидали %d (%+v)", i, got[i].ID, id, got)
+		}
 	}
 }

@@ -143,7 +143,9 @@ func (s *Store) SearchMessagesScoped(ctx context.Context, query string, scope Se
 JOIN (SELECT CAST(message_id AS INTEGER) AS id, rank FROM messages_fts WHERE messages_fts MATCH ?) ft
 	ON ft.id = m.id`
 		args = append([]any{fts}, args...)
-		order = " ORDER BY ft.rank, m.msg_date DESC"
+		// В списке поиск остаётся хронологическим, как обычный список писем.
+		// rank FTS5 нужен только для фильтрации совпадений; порядок по дате.
+		order = " ORDER BY m.msg_date DESC, m.id DESC"
 	}
 	if len(where) > 0 {
 		sqlQuery += " WHERE " + strings.Join(where, " AND ")

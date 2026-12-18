@@ -109,7 +109,8 @@ TLS завершается на nginx. Cookie сессии ставится с `
 
 ```bash
 curl -s http://127.0.0.1:8090/api/v1/health
-systemctl --user status mail2one.service mail2one-web.service
+curl -s http://127.0.0.1:8093/health
+systemctl --user status mail2one.service mail2one-sync.service mail2one-web.service
 ```
 
 В браузере открыть `https://<host>/mail2one/`, войти мастер-паролем, проверить
@@ -121,8 +122,13 @@ systemctl --user status mail2one.service mail2one-web.service
 cd <каталог проекта>
 go build -trimpath -o bin/mail2one ./cmd/mail2one
 cd web && npm run build
-systemctl --user restart mail2one.service mail2one-web.service
+systemctl --user restart mail2one.service mail2one-sync.service mail2one-web.service
 ```
+
+Перезапускать нужно все три юнита: web и sync — отдельные процессы со своей
+копией кода, поэтому после изменения backend без рестарта web продолжит
+отдавать GET-API по старой логике. Сессии после рестарта core сбрасываются,
+нужно войти заново.
 
 Отдельно: при смене пароля в настройках все пароли ящиков перешифровываются
 новым ключом, сессии сбрасываются.

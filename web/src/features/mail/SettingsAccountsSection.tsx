@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { ColorPicker } from '../../components/ColorPicker'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
-import { ApiError, api, type Account, type Folder, type OAuthCatalogProvider, type OAuthProvider } from '../../lib/api'
+import { ApiError, api, type Account, type Folder, type OAuthCatalogProvider, type OAuthProvider, type OAuthProviderPayload } from '../../lib/api'
 import { COLOR_PRESETS, colorHex, isPresetColor } from '../../lib/colors'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -43,9 +43,25 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const [oauthBusy, setOauthBusy] = useState('')
   const [oauthFormOpen, setOauthFormOpen] = useState(false)
   const [oauthAddOpen, setOauthAddOpen] = useState(false)
-  const [oauthProviderId, setOauthProviderId] = useState('google')
+  const [oauthPresetId, setOauthPresetId] = useState('google')
+  const [oauthId, setOauthId] = useState('')
+  const [oauthName, setOauthName] = useState('')
   const [oauthClientId, setOauthClientId] = useState('')
   const [oauthClientSecret, setOauthClientSecret] = useState('')
+  const [oauthAuthUrl, setOauthAuthUrl] = useState('')
+  const [oauthTokenUrl, setOauthTokenUrl] = useState('')
+  const [oauthUserinfoUrl, setOauthUserinfoUrl] = useState('')
+  const [oauthScopes, setOauthScopes] = useState('')
+  const [oauthEmailFields, setOauthEmailFields] = useState('')
+  const [oauthTokenAuth, setOauthTokenAuth] = useState('form')
+  const [oauthUserinfoMethod, setOauthUserinfoMethod] = useState('GET')
+  const [oauthExtraParams, setOauthExtraParams] = useState('')
+  const [oauthImapHost, setOauthImapHost] = useState('')
+  const [oauthImapPort, setOauthImapPort] = useState('993')
+  const [oauthImapSecurity, setOauthImapSecurity] = useState('ssl')
+  const [oauthSmtpHost, setOauthSmtpHost] = useState('')
+  const [oauthSmtpPort, setOauthSmtpPort] = useState('465')
+  const [oauthSmtpSecurity, setOauthSmtpSecurity] = useState('ssl')
   const [oauthSaveBusy, setOauthSaveBusy] = useState(false)
   const [isOAuthAccount, setIsOAuthAccount] = useState(false)
 
@@ -152,15 +168,82 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const closeOAuthForm = () => {
     setOauthFormOpen(false)
     setOauthAddOpen(false)
+    clearOAuthFields()
+  }
+
+  const formatExtraParams = (params?: Record<string, string>) =>
+    Object.entries(params ?? {}).map(([key, value]) => value ? key + '=' + value : key).join(', ')
+
+  const parseExtraParams = (value: string): Record<string, string> => {
+    const out: Record<string, string> = {}
+    for (const part of value.split(/[\n;,]+/)) {
+      const trimmed = part.trim()
+      if (!trimmed) continue
+      const index = trimmed.indexOf('=')
+      if (index > 0) out[trimmed.slice(0, index).trim()] = trimmed.slice(index + 1).trim()
+      else out[trimmed] = ''
+    }
+    return out
+  }
+
+  const splitList = (value: string) => value.split(/[\s,]+/).map((item) => item.trim()).filter(Boolean)
+
+  const applyOAuthCatalogProvider = (provider: OAuthCatalogProvider) => {
+    setOauthId(provider.id)
+    setOauthName(provider.name)
+    setOauthClientId(provider.client_id ?? '')
+    setOauthClientSecret('')
+    setOauthAuthUrl(provider.auth_url ?? '')
+    setOauthTokenUrl(provider.token_url ?? '')
+    setOauthUserinfoUrl(provider.userinfo_url ?? '')
+    setOauthScopes((provider.scopes ?? []).join(' '))
+    setOauthEmailFields((provider.email_fields ?? []).join(', '))
+    setOauthTokenAuth(provider.token_auth || 'form')
+    setOauthUserinfoMethod(provider.userinfo_method || 'GET')
+    setOauthExtraParams(formatExtraParams(provider.extra_auth_params))
+    setOauthImapHost(provider.imap_host ?? '')
+    setOauthImapPort(String(provider.imap_port || 993))
+    setOauthImapSecurity(provider.imap_security || 'ssl')
+    setOauthSmtpHost(provider.smtp_host ?? '')
+    setOauthSmtpPort(String(provider.smtp_port || 465))
+    setOauthSmtpSecurity(provider.smtp_security || 'ssl')
+  }
+
+  const clearOAuthFields = () => {
+    setOauthId('')
+    setOauthName('')
     setOauthClientId('')
     setOauthClientSecret('')
+    setOauthAuthUrl('')
+    setOauthTokenUrl('')
+    setOauthUserinfoUrl('')
+    setOauthScopes('')
+    setOauthEmailFields('')
+    setOauthTokenAuth('form')
+    setOauthUserinfoMethod('GET')
+    setOauthExtraParams('')
+    setOauthImapHost('')
+    setOauthImapPort('993')
+    setOauthImapSecurity('ssl')
+    setOauthSmtpHost('')
+    setOauthSmtpPort('465')
+    setOauthSmtpSecurity('ssl')
   }
+
+  useEffect(() => {
+    if (!oauthAddOpen) return
+    if (oauthPresetId === '__custom__') {
+      clearOAuthFields()
+      return
+    }
+    const provider = oauthCatalog.find((item) => item.id === oauthPresetId)
+    if (provider) applyOAuthCatalogProvider(provider)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [oauthAddOpen, oauthPresetId, oauthCatalog])
 
   const openOAuthAdd = () => {
     const firstFree = oauthCatalog.find((provider) => !provider.configured) ?? oauthCatalog[0]
-    setOauthProviderId(firstFree?.id ?? 'google')
-    setOauthClientId('')
-    setOauthClientSecret('')
+    setOauthPresetId(firstFree?.id ?? '__custom__')
     setOauthAddOpen(true)
     requestAnimationFrame(() => {
       document.querySelector('.oauth-add-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -169,26 +252,60 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
 
   const cancelOAuthAdd = () => {
     setOauthAddOpen(false)
-    setOauthClientId('')
     setOauthClientSecret('')
   }
+
+  const selectedOAuthCatalog = oauthCatalog.find((provider) => provider.id === oauthPresetId)
+  const oauthPresetOptions = [
+    ...oauthCatalog.map((provider) => ({ id: provider.id, name: provider.name })),
+    { id: '__custom__', name: t('account.oauth_custom_provider') }
+  ]
 
   const saveOAuthProvider = async (event: React.FormEvent) => {
     event.preventDefault()
     if (oauthSaveBusy) return
-    const providerId = oauthProviderId.trim()
+    const id = oauthId.trim().toLowerCase()
     const clientId = oauthClientId.trim()
     const clientSecret = oauthClientSecret.trim()
-    if (!providerId || !clientId || !clientSecret) {
+    const authUrl = oauthAuthUrl.trim()
+    const tokenUrl = oauthTokenUrl.trim()
+    const userinfoUrl = oauthUserinfoUrl.trim()
+    const imapHost = oauthImapHost.trim()
+    const smtpHost = oauthSmtpHost.trim()
+    const imapPort = Number(oauthImapPort) || 0
+    const smtpPort = Number(oauthSmtpPort) || 0
+    if (!id || !clientId || !authUrl || !tokenUrl || !userinfoUrl || !imapHost || !imapPort || !smtpHost || !smtpPort) {
       onMessage(t('account.oauth_fields_required'))
       return
     }
+    if (!clientSecret && !selectedOAuthCatalog?.has_secret) {
+      onMessage(t('account.oauth_secret_required'))
+      return
+    }
+    const payload: OAuthProviderPayload = {
+      name: oauthName.trim(),
+      client_id: clientId,
+      client_secret: clientSecret,
+      auth_url: authUrl,
+      token_url: tokenUrl,
+      userinfo_url: userinfoUrl,
+      scopes: splitList(oauthScopes),
+      email_fields: splitList(oauthEmailFields),
+      imap_host: imapHost,
+      imap_port: imapPort,
+      imap_security: oauthImapSecurity,
+      smtp_host: smtpHost,
+      smtp_port: smtpPort,
+      smtp_security: oauthSmtpSecurity,
+      token_auth: oauthTokenAuth,
+      userinfo_method: oauthUserinfoMethod,
+      extra_auth_params: parseExtraParams(oauthExtraParams)
+    }
     setOauthSaveBusy(true)
     try {
-      await api.oauthSaveProvider(providerId, clientId, clientSecret)
+      await api.oauthSaveProvider(id, payload)
       await refreshOAuth()
       setOauthAddOpen(false)
-      setOauthClientId('')
       setOauthClientSecret('')
       onMessage(t('account.oauth_provider_saved'))
     } catch (err) {
@@ -374,9 +491,29 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
         oauthFormOpen,
         oauthAddOpen,
         oauthCatalog,
-        oauthProviderId,
+        oauthPresetId,
+        oauthPresetOptions,
+        oauthId,
+        oauthName,
         oauthClientId,
         oauthClientSecret,
+        oauthAuthUrl,
+        oauthTokenUrl,
+        oauthUserinfoUrl,
+        oauthScopes,
+        oauthEmailFields,
+        oauthTokenAuth,
+        oauthUserinfoMethod,
+        oauthExtraParams,
+        oauthImapHost,
+        oauthImapPort,
+        oauthImapSecurity,
+        oauthSmtpHost,
+        oauthSmtpPort,
+        oauthSmtpSecurity,
+        oauthSecretPlaceholder: selectedOAuthCatalog?.has_secret ? t('account.oauth_keep_secret') : t('account.oauth_client_secret'),
+        oauthIdLabel: t('account.oauth_id'),
+        oauthNameLabel: t('account.oauth_name'),
         oauthSaveBusy,
         oauthBusy: Boolean(oauthBusy),
         oauthFormTitle: t('account.oauth_form_title'),
@@ -461,9 +598,25 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
         smtpHost: { value: smtpHost, onChange: setSmtpHost },
         smtpPort: { value: smtpPort, onChange: setSmtpPort },
         smtpSecurity: { value: smtpSecurity, onChange: setSmtpSecurity },
-        oauthProviderId: { value: oauthProviderId, onChange: setOauthProviderId },
+        oauthPresetId: { value: oauthPresetId, onChange: setOauthPresetId },
+        oauthId: { value: oauthId, onChange: setOauthId },
+        oauthName: { value: oauthName, onChange: setOauthName },
         oauthClientId: { value: oauthClientId, onChange: setOauthClientId },
-        oauthClientSecret: { value: oauthClientSecret, onChange: setOauthClientSecret }
+        oauthClientSecret: { value: oauthClientSecret, onChange: setOauthClientSecret },
+        oauthAuthUrl: { value: oauthAuthUrl, onChange: setOauthAuthUrl },
+        oauthTokenUrl: { value: oauthTokenUrl, onChange: setOauthTokenUrl },
+        oauthUserinfoUrl: { value: oauthUserinfoUrl, onChange: setOauthUserinfoUrl },
+        oauthScopes: { value: oauthScopes, onChange: setOauthScopes },
+        oauthEmailFields: { value: oauthEmailFields, onChange: setOauthEmailFields },
+        oauthTokenAuth: { value: oauthTokenAuth, onChange: setOauthTokenAuth },
+        oauthUserinfoMethod: { value: oauthUserinfoMethod, onChange: setOauthUserinfoMethod },
+        oauthExtraParams: { value: oauthExtraParams, onChange: setOauthExtraParams },
+        oauthImapHost: { value: oauthImapHost, onChange: setOauthImapHost },
+        oauthImapPort: { value: oauthImapPort, onChange: setOauthImapPort },
+        oauthImapSecurity: { value: oauthImapSecurity, onChange: setOauthImapSecurity },
+        oauthSmtpHost: { value: oauthSmtpHost, onChange: setOauthSmtpHost },
+        oauthSmtpPort: { value: oauthSmtpPort, onChange: setOauthSmtpPort },
+        oauthSmtpSecurity: { value: oauthSmtpSecurity, onChange: setOauthSmtpSecurity }
       }}
       actions={{
         toggleEnabled: (event, id) => {
@@ -724,36 +877,102 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
               )}
               {oauthAddOpen ? (
                 <form className="oauth-add-form" onSubmit={(event) => void saveOAuthProvider(event)}>
-                  <div className="account-form-row oauth-add-row">
+                  <p className="dialog-hint">{t('account.oauth_preset_hint')}</p>
+                  <div className="account-form-row oauth-field-row">
                     <span className="settings-label">{t('account.oauth_provider')}</span>
                     <select
-                      value={oauthProviderId}
+                      value={oauthPresetId}
                       aria-label={t('account.oauth_provider')}
-                      onChange={(event) => setOauthProviderId(event.target.value)}
+                      onChange={(event) => setOauthPresetId(event.target.value)}
                     >
-                      {oauthCatalog.map((provider) => (
+                      {oauthPresetOptions.map((provider) => (
                         <option key={provider.id} value={provider.id}>{provider.name}</option>
                       ))}
                     </select>
                   </div>
-                  <input
-                    value={oauthClientId}
-                    placeholder={t('account.oauth_client_id')}
-                    aria-label={t('account.oauth_client_id')}
-                    autoComplete="off"
-                    onChange={(event) => setOauthClientId(event.target.value)}
-                  />
-                  <input
-                    type="password"
-                    value={oauthClientSecret}
-                    placeholder={t('account.oauth_client_secret')}
-                    aria-label={t('account.oauth_client_secret')}
-                    autoComplete="new-password"
-                    onChange={(event) => setOauthClientSecret(event.target.value)}
-                  />
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_id')}</span>
+                    <input value={oauthId} placeholder={t('account.oauth_id')} autoComplete="off" onChange={(event) => setOauthId(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_name')}</span>
+                    <input value={oauthName} placeholder={t('account.oauth_name')} onChange={(event) => setOauthName(event.target.value)} />
+                  </div>
+                  <div className="oauth-form-section-title">{t('account.oauth_section_oauth')}</div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_client_id')}</span>
+                    <input value={oauthClientId} placeholder={t('account.oauth_client_id')} autoComplete="off" onChange={(event) => setOauthClientId(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_client_secret')}</span>
+                    <input
+                      type="password"
+                      value={oauthClientSecret}
+                      placeholder={selectedOAuthCatalog?.has_secret ? t('account.oauth_keep_secret') : t('account.oauth_client_secret')}
+                      autoComplete="new-password"
+                      onChange={(event) => setOauthClientSecret(event.target.value)}
+                    />
+                  </div>
                   {oauthRedirectURI ? (
                     <p className="dialog-hint">{t('account.oauth_redirect_hint', { uri: oauthRedirectURI })}</p>
                   ) : null}
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_auth_url')}</span>
+                    <input value={oauthAuthUrl} placeholder="https://..." onChange={(event) => setOauthAuthUrl(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_token_url')}</span>
+                    <input value={oauthTokenUrl} placeholder="https://..." onChange={(event) => setOauthTokenUrl(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_userinfo_url')}</span>
+                    <input value={oauthUserinfoUrl} placeholder="https://..." onChange={(event) => setOauthUserinfoUrl(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_scopes')}</span>
+                    <input value={oauthScopes} onChange={(event) => setOauthScopes(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_email_fields')}</span>
+                    <input value={oauthEmailFields} onChange={(event) => setOauthEmailFields(event.target.value)} />
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_token_auth')}</span>
+                    <select value={oauthTokenAuth} onChange={(event) => setOauthTokenAuth(event.target.value)}>
+                      <option value="form">{t('account.oauth_token_auth_form')}</option>
+                      <option value="basic">{t('account.oauth_token_auth_basic')}</option>
+                    </select>
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_userinfo_method')}</span>
+                    <select value={oauthUserinfoMethod} onChange={(event) => setOauthUserinfoMethod(event.target.value)}>
+                      <option value="GET">{t('account.oauth_userinfo_get')}</option>
+                      <option value="POST">{t('account.oauth_userinfo_post')}</option>
+                    </select>
+                  </div>
+                  <div className="account-form-row oauth-field-row">
+                    <span className="settings-label">{t('account.oauth_extra_params')}</span>
+                    <input value={oauthExtraParams} onChange={(event) => setOauthExtraParams(event.target.value)} />
+                  </div>
+                  <div className="oauth-form-section-title">{t('account.oauth_section_mail')}</div>
+                  <div className="account-form-row account-form-row-server">
+                    <span className="settings-label">{t('account.imap')}</span>
+                    <input value={oauthImapHost} placeholder="imap.example.org" onChange={(event) => setOauthImapHost(event.target.value)} />
+                    <input value={oauthImapPort} placeholder="993" onChange={(event) => setOauthImapPort(event.target.value)} />
+                    <select value={oauthImapSecurity} onChange={(event) => setOauthImapSecurity(event.target.value)}>
+                      <option value="ssl">SSL</option>
+                      <option value="starttls">STARTTLS</option>
+                    </select>
+                  </div>
+                  <div className="account-form-row account-form-row-server">
+                    <span className="settings-label">{t('account.smtp')}</span>
+                    <input value={oauthSmtpHost} placeholder="smtp.example.org" onChange={(event) => setOauthSmtpHost(event.target.value)} />
+                    <input value={oauthSmtpPort} placeholder="465" onChange={(event) => setOauthSmtpPort(event.target.value)} />
+                    <select value={oauthSmtpSecurity} onChange={(event) => setOauthSmtpSecurity(event.target.value)}>
+                      <option value="ssl">SSL</option>
+                      <option value="starttls">STARTTLS</option>
+                    </select>
+                  </div>
                   <p className="dialog-hint">{t('account.oauth_add_hint')}</p>
                   <div className="rule-inline">
                     <button type="button" className="ghost-button" onClick={cancelOAuthAdd}>

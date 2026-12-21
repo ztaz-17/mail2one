@@ -48,6 +48,7 @@ interface State {
   threadNodes: Record<number, unknown[]>
   filesEnabled: boolean
   oauthConfigured: string[]
+  oauthProviderNames: Record<string, string>
   files: { id: number; folder_id: number; name: string; size: number; mime: string; created_at: string }[]
   fileFolders: { id: number; parent_id: number; name: string; created_at: string }[]
   holdBulk: boolean
@@ -56,6 +57,47 @@ interface State {
   secondLoadStarted: () => void
   secondLoadPromise: Promise<void>
 }
+
+const OAUTH_CATALOG = [
+  {
+    id: 'google', name: 'Google', client_id: 'google-client-id',
+    auth_url: 'https://accounts.google.com/o/oauth2/v2/auth', token_url: 'https://oauth2.googleapis.com/token',
+    userinfo_url: 'https://openidconnect.googleapis.com/v1/userinfo',
+    scopes: ['openid', 'email', 'https://mail.google.com/'], email_fields: ['email'],
+    imap_host: 'imap.gmail.com', imap_port: 993, imap_security: 'ssl',
+    smtp_host: 'smtp.gmail.com', smtp_port: 465, smtp_security: 'ssl',
+    token_auth: 'form', userinfo_method: 'GET', extra_auth_params: { access_type: 'offline', prompt: 'consent' }
+  },
+  {
+    id: 'yandex', name: 'Яндекс', client_id: '',
+    auth_url: 'https://oauth.yandex.ru/authorize', token_url: 'https://oauth.yandex.ru/token',
+    userinfo_url: 'https://login.yandex.ru/info?format=json',
+    scopes: ['mail:imap_full', 'mail:smtp', 'login:email', 'login:info'], email_fields: ['default_email', 'email', 'emails'],
+    imap_host: 'imap.yandex.ru', imap_port: 993, imap_security: 'ssl',
+    smtp_host: 'smtp.yandex.ru', smtp_port: 465, smtp_security: 'ssl',
+    token_auth: 'form', userinfo_method: 'GET'
+  },
+  {
+    id: 'mailru', name: 'Mail.ru', client_id: '',
+    auth_url: 'https://oauth.mail.ru/login', token_url: 'https://oauth.mail.ru/token',
+    userinfo_url: 'https://oauth.mail.ru/api/v1/oidc/userinfo',
+    scopes: ['openid', 'email', 'profile', 'mail.imap', 'offline_access'], email_fields: ['email', 'default_email', 'emails'],
+    imap_host: 'imap.mail.ru', imap_port: 993, imap_security: 'ssl',
+    smtp_host: 'smtp.mail.ru', smtp_port: 465, smtp_security: 'ssl',
+    token_auth: 'basic', userinfo_method: 'POST', extra_auth_params: { prompt: 'consent' }
+  },
+  {
+    id: 'outlook', name: 'Outlook / Microsoft 365', client_id: '',
+    auth_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize',
+    token_url: 'https://login.microsoftonline.com/common/oauth2/v2.0/token',
+    userinfo_url: 'https://graph.microsoft.com/oidc/userinfo',
+    scopes: ['openid', 'profile', 'email', 'offline_access', 'https://outlook.office.com/IMAP.AccessAsUser.All', 'https://outlook.office.com/SMTP.Send'],
+    email_fields: ['email', 'preferred_username', 'upn'],
+    imap_host: 'outlook.office365.com', imap_port: 993, imap_security: 'ssl',
+    smtp_host: 'smtp.office365.com', smtp_port: 587, smtp_security: 'starttls',
+    token_auth: 'form', userinfo_method: 'GET'
+  }
+]
 
 const FOLDERS = [
   { id: 1, name: 'INBOX', role: 'inbox' },
@@ -131,6 +173,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     threadNodes: options.threadNodes ?? {},
     filesEnabled: options.filesEnabled ?? false,
     oauthConfigured: ['google'],
+    oauthProviderNames: { google: 'Google' },
     files: [],
     fileFolders: [],
     holdBulk: options.holdBulk ?? false,
@@ -251,31 +294,34 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       return
     }
     if (method === 'GET' && p === '/oauth/providers') {
-      const names: Record<string, string> = { google: 'Google', yandex: 'Яндекс' }
-      await json({ providers: state.oauthConfigured.map((id) => ({ id, name: names[id] ?? id })) })
+      await json({ providers: state.oauthConfigured.map((id) => ({ id, name: state.oauthProviderNames[id] ?? id })) })
       return
     }
     if (method === 'GET' && p === '/oauth/catalog') {
-      const names: Record<string, string> = { google: 'Google', yandex: 'Яндекс' }
       await json({
-        providers: Object.entries(names).map(([id, name]) => ({ id, name, configured: state.oauthConfigured.includes(id) })),
+        providers: OAUTH_CATALOG.map((provider) => {
+          const configured = state.oauthConfigured.includes(provider.id)
+          return { ...provider, configured, has_secret: configured, client_id: configured ? provider.client_id : '' }
+        }),
         redirect_uri: 'https://mail.unr.ru/api/v1/oauth/callback'
       })
       return
     }
     if (method === 'PUT' && p.startsWith('/oauth/providers/')) {
       const id = p.slice('/oauth/providers/'.length)
-      const payload = JSON.parse(body || '{}') as { client_id?: string; client_secret?: string }
-      if (!payload.client_id || !payload.client_secret) {
-        await json({ error: 'oauth.invalid', detail: 'нужны client_id и client_secret' }, 400)
+      const payload = JSON.parse(body || '{}') as { name?: string; client_id?: string; client_secret?: string; auth_url?: string }
+      if (!payload.client_id || !payload.auth_url) {
+        await json({ error: 'oauth.invalid', detail: 'нужны поля провайдера' }, 400)
         return
       }
       if (!state.oauthConfigured.includes(id)) state.oauthConfigured.push(id)
+      state.oauthProviderNames[id] = payload.name || id
       await json({ ok: true })
       return
     }
     if (method === 'POST' && p === '/oauth/start') {
-      await json({ url: '/mail2one/?settings=accounts&oauth=ok&provider=google' })
+      const payload = JSON.parse(body || '{}') as { provider?: string }
+      await json({ url: `/mail2one/?settings=accounts&oauth=ok&provider=${payload.provider ?? 'google'}` })
       return
     }
     if (method === 'GET' && p === '/folders') {
@@ -736,7 +782,7 @@ test('название ящика в списке окрашено в цвет �
   expect(color).toBe('rgb(0, 0, 255)')
 })
 
-test('OAuth: две кнопки рядом, форма поставщиков, добавление ключей и подключение', async ({ page }) => {
+test('OAuth: две кнопки рядом, пресеты заполняют поля, Mail.ru сохраняется и подключается', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?settings=accounts' })
   const buttons = page.locator('.account-add-row button')
   await expect(buttons).toHaveCount(2)
@@ -749,28 +795,97 @@ test('OAuth: две кнопки рядом, форма поставщиков, 
   expect(layout[0].left).toBeLessThan(layout[1].left)
   await page.locator('.account-add-oauth').click()
   await expect(page.locator('.oauth-form')).toBeVisible()
-  await expect(page.locator('.account-add-row')).toHaveCount(0)
-  await expect(page.locator('.oauth-provider-row')).toHaveCount(1)
   await page.locator('.oauth-form button').filter({ hasText: 'Добавить поставщика' }).click()
   await expect(page.locator('.oauth-add-form')).toBeVisible()
-  await page.locator('.oauth-add-form select').selectOption('yandex')
-  await expect(page.locator('.oauth-add-form')).toContainText('https://mail.unr.ru/api/v1/oauth/callback')
-  await page.locator('.oauth-add-form input').first().fill('yandex-client-id')
-  await page.locator('.oauth-add-form input[type="password"]').fill('yandex-secret')
-  await page.locator('.oauth-add-form button[type="submit"]').click()
-  await expect.poll(() => {
-    const save = state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/yandex')
-    return save?.body ?? ''
-  }).toContain('"client_id":"yandex-client-id"')
-  expect(state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/yandex')?.body).toContain('"client_secret":"yandex-secret"')
+  const form = page.locator('.oauth-add-form')
+  const row = (label: string) => form.locator('.oauth-field-row').filter({ hasText: label })
+  const field = (label: string) => row(label).locator('input, select').first()
+  const preset = row('Поставщик').locator('select')
+  expect(await preset.locator('option').evaluateAll((els) => els.map((el) => el.textContent))).toEqual([
+    'Google', 'Яндекс', 'Mail.ru', 'Outlook / Microsoft 365', 'Свой провайдер'
+  ])
+  await preset.selectOption('mailru')
+  await expect(field('ID провайдера')).toHaveValue('mailru')
+  await expect(field('Название')).toHaveValue('Mail.ru')
+  await expect(field('Auth URL')).toHaveValue('https://oauth.mail.ru/login')
+  await expect(field('Token URL')).toHaveValue('https://oauth.mail.ru/token')
+  await expect(field('Userinfo URL')).toHaveValue('https://oauth.mail.ru/api/v1/oidc/userinfo')
+  await expect(field('Scopes')).toHaveValue(/mail\.imap/)
+  await expect(field('Авторизация token endpoint')).toHaveValue('basic')
+  await expect(field('Метод userinfo')).toHaveValue('POST')
+  const imap = form.locator('.account-form-row-server').filter({ hasText: 'IMAP' })
+  const smtp = form.locator('.account-form-row-server').filter({ hasText: 'SMTP' })
+  await expect(imap.locator('input').nth(0)).toHaveValue('imap.mail.ru')
+  await expect(imap.locator('input').nth(1)).toHaveValue('993')
+  await expect(smtp.locator('input').nth(0)).toHaveValue('smtp.mail.ru')
+  await expect(smtp.locator('input').nth(1)).toHaveValue('465')
+  await expect(form).toContainText('https://mail.unr.ru/api/v1/oauth/callback')
+  // «Свой провайдер» очищает поля для ручного ввода.
+  await preset.selectOption('__custom__')
+  await expect(field('ID провайдера')).toHaveValue('')
+  await expect(field('Auth URL')).toHaveValue('')
+  await preset.selectOption('mailru')
+  await expect(field('Auth URL')).toHaveValue('https://oauth.mail.ru/login')
+  await row('Client ID').locator('input').fill('mailru-client-id')
+  await form.locator('input[type="password"]').fill('mailru-secret')
+  await form.locator('button[type="submit"]').click()
+  await expect.poll(() => state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/mailru')?.body ?? '').toContain('"client_id":"mailru-client-id"')
+  const saved = JSON.parse(state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/mailru')?.body ?? '{}')
+  expect(saved).toMatchObject({
+    name: 'Mail.ru', auth_url: 'https://oauth.mail.ru/login', token_url: 'https://oauth.mail.ru/token',
+    imap_host: 'imap.mail.ru', smtp_host: 'smtp.mail.ru', token_auth: 'basic', userinfo_method: 'POST',
+    client_secret: 'mailru-secret'
+  })
+  expect(saved.scopes).toContain('mail.imap')
   await expect(page.locator('.oauth-provider-row')).toHaveCount(2)
-  await expect(page.locator('.oauth-add-form')).toHaveCount(0)
-  await page.locator('.oauth-provider-row').filter({ hasText: 'Яндекс' }).locator('button').click()
+  await page.locator('.oauth-provider-row').filter({ hasText: 'Mail.ru' }).locator('button').click()
   await page.waitForURL(/oauth=ok/)
   await expect(page.locator('.toast')).toContainText('OAuth')
   const start = state.requests.find((r) => r.method === 'POST' && r.path === '/oauth/start')
-  expect(start?.body).toContain('"provider":"yandex"')
+  expect(start?.body).toContain('"provider":"mailru"')
   await expect(page.locator('.oauth-form')).toHaveCount(0)
+})
+
+test('OAuth: свой провайдер со всеми полями сохраняется вручную', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?settings=accounts' })
+  await page.locator('.account-add-oauth').click()
+  await page.locator('.oauth-form button').filter({ hasText: 'Добавить поставщика' }).click()
+  const form = page.locator('.oauth-add-form')
+  const row = (label: string) => form.locator('.oauth-field-row').filter({ hasText: label })
+  const fill = (label: string, value: string) => row(label).locator('input').first().fill(value)
+  await row('Поставщик').locator('select').selectOption('__custom__')
+  await fill('ID провайдера', 'myprovider')
+  await fill('Название', 'My Provider')
+  await fill('Client ID', 'my-client')
+  await form.locator('input[type="password"]').fill('my-secret')
+  await fill('Auth URL', 'https://auth.example.org/authorize')
+  await fill('Token URL', 'https://auth.example.org/token')
+  await fill('Userinfo URL', 'https://auth.example.org/userinfo')
+  await fill('Scopes', 'openid email mail')
+  await fill('Поля email', 'email, preferred_username')
+  await fill('Доп. параметры', 'prompt=consent')
+  const imap = form.locator('.account-form-row-server').filter({ hasText: 'IMAP' })
+  const smtp = form.locator('.account-form-row-server').filter({ hasText: 'SMTP' })
+  await imap.locator('input').nth(0).fill('imap.example.org')
+  await imap.locator('input').nth(1).fill('993')
+  await smtp.locator('input').nth(0).fill('smtp.example.org')
+  await smtp.locator('input').nth(1).fill('587')
+  await smtp.locator('select').selectOption('starttls')
+  await form.locator('button[type="submit"]').click()
+  await expect.poll(() => state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/myprovider')?.body ?? '').toContain('"auth_url":"https://auth.example.org/authorize"')
+  const saved = JSON.parse(state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/myprovider')?.body ?? '{}')
+  expect(saved).toMatchObject({
+    name: 'My Provider', client_id: 'my-client', client_secret: 'my-secret',
+    auth_url: 'https://auth.example.org/authorize', token_url: 'https://auth.example.org/token',
+    userinfo_url: 'https://auth.example.org/userinfo',
+    imap_host: 'imap.example.org', imap_port: 993, imap_security: 'ssl',
+    smtp_host: 'smtp.example.org', smtp_port: 587, smtp_security: 'starttls',
+    token_auth: 'form', userinfo_method: 'GET', extra_auth_params: { prompt: 'consent' }
+  })
+  expect(saved.scopes).toEqual(['openid', 'email', 'mail'])
+  expect(saved.email_fields).toEqual(['email', 'preferred_username'])
+  await expect(page.locator('.oauth-provider-row')).toHaveCount(2)
+  await expect(page.locator('.oauth-provider-row').filter({ hasText: 'My Provider' })).toHaveCount(1)
 })
 
 test('общая папка: настройка картинок сохраняется', async ({ page }) => {

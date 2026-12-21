@@ -97,15 +97,88 @@
     </div>
     <p class="dialog-hint" data-if="!oauthAvailable" data-i18n="account.oauth_no_providers"></p>
     <form class="oauth-add-form" data-if="oauthAddOpen" data-action="saveOAuthProvider">
-      <div class="account-form-row oauth-add-row">
+      <p class="dialog-hint" data-i18n="account.oauth_preset_hint"></p>
+      <div class="account-form-row oauth-field-row">
         <span class="settings-label" data-i18n="account.oauth_provider"></span>
-        <select data-model="oauthProviderId" data-attr-aria-label="oauthProviderLabel">
-          <option data-repeat="oauthCatalog" data-attr-value="id" data-field="name"></option>
+        <select data-model="oauthPresetId" data-attr-aria-label="oauthProviderLabel">
+          <option data-repeat="oauthPresetOptions" data-attr-value="id" data-field="name"></option>
         </select>
       </div>
-      <input data-model="oauthClientId" data-attr-placeholder="oauthClientIdLabel" data-attr-aria-label="oauthClientIdLabel" autocomplete="off" />
-      <input type="password" data-model="oauthClientSecret" data-attr-placeholder="oauthClientSecretLabel" data-attr-aria-label="oauthClientSecretLabel" autocomplete="new-password" />
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_id"></span>
+        <input data-model="oauthId" data-attr-placeholder="oauthIdLabel" data-attr-aria-label="oauthIdLabel" autocomplete="off" />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_name"></span>
+        <input data-model="oauthName" data-attr-placeholder="oauthNameLabel" data-attr-aria-label="oauthNameLabel" />
+      </div>
+      <div class="oauth-form-section-title" data-i18n="account.oauth_section_oauth"></div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_client_id"></span>
+        <input data-model="oauthClientId" data-attr-placeholder="oauthClientIdLabel" data-attr-aria-label="oauthClientIdLabel" autocomplete="off" />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_client_secret"></span>
+        <input type="password" data-model="oauthClientSecret" data-attr-placeholder="oauthSecretPlaceholder" data-attr-aria-label="oauthClientSecretLabel" autocomplete="new-password" />
+      </div>
       <p class="dialog-hint" data-if="oauthRedirectHint" data-field="oauthRedirectHint"></p>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_auth_url"></span>
+        <input data-model="oauthAuthUrl" placeholder="https://..." />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_token_url"></span>
+        <input data-model="oauthTokenUrl" placeholder="https://..." />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_userinfo_url"></span>
+        <input data-model="oauthUserinfoUrl" placeholder="https://..." />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_scopes"></span>
+        <input data-model="oauthScopes" />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_email_fields"></span>
+        <input data-model="oauthEmailFields" />
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_token_auth"></span>
+        <select data-model="oauthTokenAuth">
+          <option value="form" data-i18n="account.oauth_token_auth_form"></option>
+          <option value="basic" data-i18n="account.oauth_token_auth_basic"></option>
+        </select>
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_userinfo_method"></span>
+        <select data-model="oauthUserinfoMethod">
+          <option value="GET" data-i18n="account.oauth_userinfo_get"></option>
+          <option value="POST" data-i18n="account.oauth_userinfo_post"></option>
+        </select>
+      </div>
+      <div class="account-form-row oauth-field-row">
+        <span class="settings-label" data-i18n="account.oauth_extra_params"></span>
+        <input data-model="oauthExtraParams" />
+      </div>
+      <div class="oauth-form-section-title" data-i18n="account.oauth_section_mail"></div>
+      <div class="account-form-row account-form-row-server">
+        <span class="settings-label" data-i18n="account.imap"></span>
+        <input data-model="oauthImapHost" placeholder="imap.example.org" />
+        <input data-model="oauthImapPort" placeholder="993" />
+        <select data-model="oauthImapSecurity">
+          <option value="ssl">SSL</option>
+          <option value="starttls">STARTTLS</option>
+        </select>
+      </div>
+      <div class="account-form-row account-form-row-server">
+        <span class="settings-label" data-i18n="account.smtp"></span>
+        <input data-model="oauthSmtpHost" placeholder="smtp.example.org" />
+        <input data-model="oauthSmtpPort" placeholder="465" />
+        <select data-model="oauthSmtpSecurity">
+          <option value="ssl">SSL</option>
+          <option value="starttls">STARTTLS</option>
+        </select>
+      </div>
       <p class="dialog-hint" data-i18n="account.oauth_add_hint"></p>
       <div class="rule-inline">
         <button type="button" class="ghost-button" data-action="cancelOAuthAdd" data-i18n="actions.cancel"></button>

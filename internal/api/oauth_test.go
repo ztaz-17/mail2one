@@ -113,8 +113,13 @@ func TestOAuthCatalogAndSaveProvider(t *testing.T) {
 	for _, p := range catalog.Providers {
 		configured[p.ID] = p.Configured
 	}
-	if len(catalog.Providers) < 2 || configured["google"] || configured["yandex"] {
+	if len(catalog.Providers) < 4 || configured["google"] || configured["yandex"] || configured["mailru"] || configured["outlook"] {
 		t.Fatalf("каталог до настройки: %+v", catalog.Providers)
+	}
+	for _, p := range catalog.Providers {
+		if p.ID == "mailru" && (p.TokenAuth != "basic" || p.UserInfoMethod != "POST" || p.IMAPHost != "imap.mail.ru") {
+			t.Fatalf("каталог mailru: %+v", p)
+		}
 	}
 
 	saveReq := httptest.NewRequest(http.MethodPut, "/api/v1/oauth/providers/google", strings.NewReader(`{"client_id":"cid.apps.googleusercontent.com","client_secret":"GOCSPX-test"}`))
@@ -146,6 +151,32 @@ func TestOAuthCatalogAndSaveProvider(t *testing.T) {
 	providers, err := svc.OAuthProviders()
 	if err != nil || len(providers) != 1 || providers[0].ID != "google" {
 		t.Fatalf("OAuthProviders: %+v err=%v", providers, err)
+	}
+
+	// Свой провайдер со всеми полями сохраняется и появляется в списке.
+	customBody := `{"name":"Custom","client_id":"cid","client_secret":"csecret","auth_url":"https://auth.example/a","token_url":"https://auth.example/t","userinfo_url":"https://auth.example/u","scopes":["openid","mail"],"email_fields":["email"],"imap_host":"imap.example","imap_port":993,"imap_security":"ssl","smtp_host":"smtp.example","smtp_port":587,"smtp_security":"starttls","token_auth":"basic","userinfo_method":"POST","extra_auth_params":{"prompt":"consent"}}`
+	customReq := httptest.NewRequest(http.MethodPut, "/api/v1/oauth/providers/custom", strings.NewReader(customBody))
+	customReq.SetPathValue("id", "custom")
+	customRec := httptest.NewRecorder()
+	if err := srv.handleOAuthSaveProvider(customRec, customReq); err != nil {
+		t.Fatalf("сохранение custom: %v", err)
+	}
+	allProviders, err := svc.OAuthCatalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var custom *core.OAuthCatalogView
+	for i := range allProviders {
+		if allProviders[i].ID == "custom" {
+			custom = &allProviders[i]
+		}
+	}
+	if custom == nil || !custom.Configured || !custom.HasSecret || custom.TokenAuth != "basic" || custom.UserInfoMethod != "POST" || custom.IMAPHost != "imap.example" || custom.SMTPPort != 587 {
+		t.Fatalf("custom в каталоге: %+v", custom)
+	}
+	customJSON, _ := json.Marshal(custom)
+	if strings.Contains(strings.ToLower(string(customJSON)), "csecret") {
+		t.Fatalf("секрет попал в каталог: %s", customJSON)
 	}
 
 	badReq := httptest.NewRequest(http.MethodPut, "/api/v1/oauth/providers/nope", strings.NewReader(`{"client_id":"a","client_secret":"b"}`))

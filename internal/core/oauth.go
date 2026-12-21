@@ -20,11 +20,50 @@ type OAuthProviderView struct {
 }
 
 // OAuthCatalogView провайдер в каталоге для формы добавления: встроенные
-// пресеты и записи файла, в том числе ещё не настроенные.
+// пресеты и записи файла, в том числе ещё не настроенные. Секрет клиента
+// сюда не попадает; ClientID нужен, чтобы форма показала текущий ключ.
 type OAuthCatalogView struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Configured bool   `json:"configured"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Configured      bool              `json:"configured"`
+	HasSecret       bool              `json:"has_secret"`
+	ClientID        string            `json:"client_id"`
+	AuthURL         string            `json:"auth_url"`
+	TokenURL        string            `json:"token_url"`
+	UserInfoURL     string            `json:"userinfo_url"`
+	Scopes          []string          `json:"scopes"`
+	EmailFields     []string          `json:"email_fields"`
+	IMAPHost        string            `json:"imap_host"`
+	IMAPPort        int               `json:"imap_port"`
+	IMAPSecurity    string            `json:"imap_security"`
+	SMTPHost        string            `json:"smtp_host"`
+	SMTPPort        int               `json:"smtp_port"`
+	SMTPSecurity    string            `json:"smtp_security"`
+	TokenAuth       string            `json:"token_auth"`
+	UserInfoMethod  string            `json:"userinfo_method"`
+	ExtraAuthParams map[string]string `json:"extra_auth_params,omitempty"`
+}
+
+// OAuthProviderInput поля формы добавления/изменения поставщика. Пустые
+// поля при сохранении не затирают уже заданные (кроме нового провайдера).
+type OAuthProviderInput struct {
+	Name            string
+	ClientID        string
+	ClientSecret    string
+	AuthURL         string
+	TokenURL        string
+	UserInfoURL     string
+	Scopes          []string
+	EmailFields     []string
+	IMAPHost        string
+	IMAPPort        int
+	IMAPSecurity    string
+	SMTPHost        string
+	SMTPPort        int
+	SMTPSecurity    string
+	TokenAuth       string
+	UserInfoMethod  string
+	ExtraAuthParams map[string]string
 }
 
 // OAuthCallbackResult итог успешного входа через OAuth.
@@ -64,17 +103,33 @@ func (s *Service) OAuthCatalog() ([]OAuthCatalogView, error) {
 	}
 	out := make([]OAuthCatalogView, 0, len(all))
 	for _, p := range all {
-		out = append(out, OAuthCatalogView{ID: p.ID, Name: p.Name, Configured: p.Configured()})
+		out = append(out, OAuthCatalogView{
+			ID: p.ID, Name: p.Name, Configured: p.Configured(), HasSecret: p.ClientSecret != "",
+			ClientID: p.ClientID, AuthURL: p.AuthURL, TokenURL: p.TokenURL, UserInfoURL: p.UserInfoURL,
+			Scopes: p.Scopes, EmailFields: p.EmailFields,
+			IMAPHost: p.IMAPHost, IMAPPort: p.IMAPPort, IMAPSecurity: p.IMAPSecurity,
+			SMTPHost: p.SMTPHost, SMTPPort: p.SMTPPort, SMTPSecurity: p.SMTPSecurity,
+			TokenAuth: p.TokenAuth, UserInfoMethod: p.UserInfoMethod, ExtraAuthParams: p.ExtraAuthParams,
+		})
 	}
 	return out, nil
 }
 
-// SaveOAuthProvider сохраняет client_id/client_secret в data/oauth.json.
-func (s *Service) SaveOAuthProvider(ctx context.Context, id, clientID, clientSecret string) error {
+// SaveOAuthProvider сохраняет провайдера в data/oauth.json: ключи, адреса
+// OAuth и почтовых серверов. Секрет не возвращается наружу.
+func (s *Service) SaveOAuthProvider(ctx context.Context, id string, in OAuthProviderInput) error {
 	if s.readOnly {
 		return errors.New("core: OAuth недоступен в read-only процессе")
 	}
-	if err := oauth.SaveProvider(s.cfg.DataDir, id, clientID, clientSecret); err != nil {
+	provider := oauth.Provider{
+		ID: id, Name: in.Name, ClientID: in.ClientID, ClientSecret: in.ClientSecret,
+		AuthURL: in.AuthURL, TokenURL: in.TokenURL, UserInfoURL: in.UserInfoURL,
+		Scopes: in.Scopes, EmailFields: in.EmailFields,
+		IMAPHost: in.IMAPHost, IMAPPort: in.IMAPPort, IMAPSecurity: in.IMAPSecurity,
+		SMTPHost: in.SMTPHost, SMTPPort: in.SMTPPort, SMTPSecurity: in.SMTPSecurity,
+		TokenAuth: in.TokenAuth, UserInfoMethod: in.UserInfoMethod, ExtraAuthParams: in.ExtraAuthParams,
+	}
+	if err := oauth.SaveProviderConfig(s.cfg.DataDir, provider); err != nil {
 		return fmt.Errorf("%w: %v", ErrOAuthConfig, err)
 	}
 	return nil

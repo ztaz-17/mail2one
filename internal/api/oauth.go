@@ -39,8 +39,23 @@ func (s *Server) handleOAuthProviders(w http.ResponseWriter, r *http.Request) er
 }
 
 type oauthSaveRequest struct {
-	ClientID     string `json:"client_id"`
-	ClientSecret string `json:"client_secret"`
+	Name            string            `json:"name"`
+	ClientID        string            `json:"client_id"`
+	ClientSecret    string            `json:"client_secret"`
+	AuthURL         string            `json:"auth_url"`
+	TokenURL        string            `json:"token_url"`
+	UserInfoURL     string            `json:"userinfo_url"`
+	Scopes          []string          `json:"scopes"`
+	EmailFields     []string          `json:"email_fields"`
+	IMAPHost        string            `json:"imap_host"`
+	IMAPPort        int               `json:"imap_port"`
+	IMAPSecurity    string            `json:"imap_security"`
+	SMTPHost        string            `json:"smtp_host"`
+	SMTPPort        int               `json:"smtp_port"`
+	SMTPSecurity    string            `json:"smtp_security"`
+	TokenAuth       string            `json:"token_auth"`
+	UserInfoMethod  string            `json:"userinfo_method"`
+	ExtraAuthParams map[string]string `json:"extra_auth_params"`
 }
 
 // handleOAuthCatalog отдаёт всех известных провайдеров (включая ещё не
@@ -64,7 +79,15 @@ func (s *Server) handleOAuthSaveProvider(w http.ResponseWriter, r *http.Request)
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	if err := s.core.SaveOAuthProvider(r.Context(), r.PathValue("id"), req.ClientID, req.ClientSecret); err != nil {
+	err := s.core.SaveOAuthProvider(r.Context(), r.PathValue("id"), core.OAuthProviderInput{
+		Name: req.Name, ClientID: req.ClientID, ClientSecret: req.ClientSecret,
+		AuthURL: req.AuthURL, TokenURL: req.TokenURL, UserInfoURL: req.UserInfoURL,
+		Scopes: req.Scopes, EmailFields: req.EmailFields,
+		IMAPHost: req.IMAPHost, IMAPPort: req.IMAPPort, IMAPSecurity: req.IMAPSecurity,
+		SMTPHost: req.SMTPHost, SMTPPort: req.SMTPPort, SMTPSecurity: req.SMTPSecurity,
+		TokenAuth: req.TokenAuth, UserInfoMethod: req.UserInfoMethod, ExtraAuthParams: req.ExtraAuthParams,
+	})
+	if err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

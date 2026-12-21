@@ -208,3 +208,118 @@ func TestSaveProviderWritesFileAndPreservesOthers(t *testing.T) {
 		t.Fatal("пустой client_id должен отклоняться")
 	}
 }
+
+func TestPresetsAndCustomProviderConfig(t *testing.T) {
+	all, err := All(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailru, ok := Find(all, "mailru")
+	if !ok || mailru.TokenAuth != "basic" || mailru.UserInfoMethod != "POST" || mailru.IMAPHost != "imap.mail.ru" {
+		t.Fatalf("пресет mailru: %+v", mailru)
+	}
+	if mailru.Configured() {
+		t.Fatal("mailru без client_id не должен быть настроен")
+	}
+	outlook, ok := Find(all, "outlook")
+	if !ok || outlook.IMAPHost != "outlook.office365.com" || outlook.SMTPPort != 587 || outlook.SMTPSecurity != "starttls" {
+		t.Fatalf("пресет outlook: %+v", outlook)
+	}
+
+	dir := t.TempDir()
+	custom := Provider{
+		ID: "custom-mail", Name: "Custom Mail", ClientID: "cid", ClientSecret: "sec",
+		AuthURL: "https://auth.example/a", TokenURL: "https://auth.example/t", UserInfoURL: "https://auth.example/u",
+		Scopes: []string{"openid", "mail"}, EmailFields: []string{"email"},
+		IMAPHost: "imap.example", IMAPPort: 993, IMAPSecurity: "ssl",
+		SMTPHost: "smtp.example", SMTPPort: 587, SMTPSecurity: "starttls",
+	}
+	if err := SaveProviderConfig(dir, custom); err != nil {
+		t.Fatalf("SaveProviderConfig custom: %v", err)
+	}
+	providers, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Find(providers, "custom-mail")
+	if !ok || !got.Configured() || got.Name != "Custom Mail" || got.IMAPHost != "imap.example" || got.TokenAuth != "form" || got.UserInfoMethod != "GET" {
+		t.Fatalf("custom после сохранения: %+v", got)
+	}
+	// Редактирование без секрета сохраняет старый секрет и меняет имя.
+	if err := SaveProviderConfig(dir, Provider{ID: "custom-mail", Name: "Custom Mail 2", ClientID: "cid2"}); err != nil {
+		t.Fatalf("редактирование custom: %v", err)
+	}
+	providers, _ = Load(dir)
+	got, _ = Find(providers, "custom-mail")
+	if got.Name != "Custom Mail 2" || got.ClientID != "cid2" || got.ClientSecret != "sec" || got.AuthURL != "https://auth.example/a" {
+		t.Fatalf("редактирование сохранило не всё: %+v", got)
+	}
+	// Новый провайдер без адресов и серверов отклоняется как неизвестный.
+	if err := SaveProviderConfig(dir, Provider{ID: "ghost", ClientID: "id", ClientSecret: "secret"}); !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("ghost: %v", err)
+	}
+	// Неполная конфигурация нового провайдера отклоняется.
+	if err := SaveProviderConfig(dir, Provider{ID: "half", AuthURL: "https://a", ClientID: "id", ClientSecret: "secret"}); err == nil {
+		t.Fatal("неполный custom должен отклоняться")
+	}
+}
+
+func TestBasicTokenAuthAndPostUserinfo(t *testing.T) {
+	var sawRefresh bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			user, pass, ok := r.BasicAuth()
+			if !ok || user != "cid" || pass != "sec" {
+				t.Errorf("нужен Basic auth cid:sec, получили %v %q", ok, user)
+			}
+			if err := r.ParseForm(); err != nil {
+				t.Fatal(err)
+			}
+			if r.Form.Get("client_secret") != "" {
+				t.Errorf("client_secret не должен быть в форме при basic: %v", r.Form)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if r.Form.Get("grant_type") == "refresh_token" {
+				sawRefresh = true
+				if r.Form.Get("client_id") != "cid" {
+					t.Errorf("refresh без client_id: %v", r.Form)
+				}
+				_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-2", "refresh_token": "refresh-2", "expires_in": 3600})
+				return
+			}
+			if r.Form.Get("client_id") != "" {
+				t.Errorf("authorization_code при basic не должен слать client_id в форме: %v", r.Form)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"access_token": "access-1", "refresh_token": "refresh-1", "expires_in": 3600})
+		case "/userinfo":
+			if r.Method != http.MethodPost {
+				t.Errorf("userinfo должен быть POST, получили %s", r.Method)
+			}
+			if r.Header.Get("Authorization") != "Bearer access-1" {
+				t.Errorf("userinfo без токена: %q", r.Header.Get("Authorization"))
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"email": "user@mail.ru"})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	p := Provider{
+		ID: "mailru", ClientID: "cid", ClientSecret: "sec",
+		TokenURL: srv.URL + "/token", UserInfoURL: srv.URL + "/userinfo",
+		TokenAuth: "basic", UserInfoMethod: "POST", EmailFields: []string{"email"},
+	}
+	token, err := p.Exchange(context.Background(), srv.Client(), "code-1", "verifier", "https://app/cb")
+	if err != nil || token.AccessToken != "access-1" || token.RefreshToken != "refresh-1" {
+		t.Fatalf("Exchange: %+v err=%v", token, err)
+	}
+	email, err := p.UserEmail(context.Background(), srv.Client(), token.AccessToken)
+	if err != nil || email != "user@mail.ru" {
+		t.Fatalf("UserEmail: %q err=%v", email, err)
+	}
+	refreshed, err := p.Refresh(context.Background(), srv.Client(), token.RefreshToken)
+	if err != nil || refreshed.AccessToken != "access-2" || !sawRefresh {
+		t.Fatalf("Refresh: %+v err=%v", refreshed, err)
+	}
+}

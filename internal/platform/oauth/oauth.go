@@ -50,8 +50,11 @@ type Provider struct {
 	SMTPPort        int               `json:"smtp_port"`
 	SMTPSecurity    string            `json:"smtp_security"`
 	ExtraAuthParams map[string]string `json:"extra_auth_params,omitempty"`
-	// RefreshNeedsSecret: некоторым провайдерам нужен client_secret и при
-	// обновлении; по умолчанию он передаётся, если задан.
+	// TokenAuth: "form" (по умолчанию: client_id/client_secret в теле запроса)
+	// или "basic" (HTTP Basic для token endpoint, нужно Mail.ru).
+	TokenAuth string `json:"token_auth,omitempty"`
+	// UserInfoMethod: GET (по умолчанию) или POST (нужно Mail.ru OIDC).
+	UserInfoMethod string `json:"userinfo_method,omitempty"`
 }
 
 // Token ответ token endpoint.
@@ -86,6 +89,31 @@ func defaults() map[string]Provider {
 			EmailFields: []string{"default_email", "email", "emails"},
 			IMAPHost:    "imap.yandex.ru", IMAPPort: 993, IMAPSecurity: "ssl",
 			SMTPHost: "smtp.yandex.ru", SMTPPort: 465, SMTPSecurity: "ssl",
+		},
+		"mailru": {
+			ID: "mailru", Name: "Mail.ru",
+			AuthURL: "https://oauth.mail.ru/login", TokenURL: "https://oauth.mail.ru/token",
+			UserInfoURL: "https://oauth.mail.ru/api/v1/oidc/userinfo",
+			Scopes:      []string{"openid", "email", "profile", "mail.imap", "offline_access"},
+			EmailFields: []string{"email", "default_email", "emails"},
+			IMAPHost:    "imap.mail.ru", IMAPPort: 993, IMAPSecurity: "ssl",
+			SMTPHost: "smtp.mail.ru", SMTPPort: 465, SMTPSecurity: "ssl",
+			ExtraAuthParams: map[string]string{"prompt": "consent"},
+			TokenAuth:       "basic", UserInfoMethod: "POST",
+		},
+		"outlook": {
+			ID: "outlook", Name: "Outlook / Microsoft 365",
+			AuthURL:     "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
+			TokenURL:    "https://login.microsoftonline.com/common/oauth2/v2.0/token",
+			UserInfoURL: "https://graph.microsoft.com/oidc/userinfo",
+			Scopes: []string{
+				"openid", "profile", "email", "offline_access",
+				"https://outlook.office.com/IMAP.AccessAsUser.All",
+				"https://outlook.office.com/SMTP.Send",
+			},
+			EmailFields: []string{"email", "preferred_username", "upn"},
+			IMAPHost:    "outlook.office365.com", IMAPPort: 993, IMAPSecurity: "ssl",
+			SMTPHost: "smtp.office365.com", SMTPPort: 587, SMTPSecurity: "starttls",
 		},
 	}
 }
@@ -207,6 +235,12 @@ func mergeProvider(base, over Provider) Provider {
 	if over.SMTPSecurity != "" {
 		base.SMTPSecurity = over.SMTPSecurity
 	}
+	if over.TokenAuth != "" {
+		base.TokenAuth = over.TokenAuth
+	}
+	if over.UserInfoMethod != "" {
+		base.UserInfoMethod = over.UserInfoMethod
+	}
 	if len(over.ExtraAuthParams) > 0 {
 		merged := make(map[string]string, len(base.ExtraAuthParams)+len(over.ExtraAuthParams))
 		for k, v := range base.ExtraAuthParams {
@@ -223,19 +257,70 @@ func mergeProvider(base, over Provider) Provider {
 
 var saveProviderMu sync.Mutex
 
-// SaveProvider сохраняет client_id/client_secret провайдера в data/oauth.json,
-// не трогая остальные записи. Файл пишется атомарно с правами 0600; Load
-// читает его на каждый запрос, поэтому перезапуск не нужен. Неизвестный id
-// (не пресет и не существующая запись) отклоняется.
+// validProviderID: строчная латиница, цифры, точка, дефис, подчёркивание.
+// ID попадает в имя переменной окружения и в путь API, поэтому без пробелов
+// и слэшей.
+func validProviderID(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		switch {
+		case r >= 'a' && r <= 'z':
+		case r >= '0' && r <= '9':
+		case r == '.' || r == '-' || r == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// SaveProvider оставлен для простого сохранения client_id/client_secret:
+// остальные поля берутся из пресета или существующей записи.
 func SaveProvider(dataDir, id, clientID, clientSecret string) error {
-	id = strings.ToLower(strings.TrimSpace(id))
-	clientID = strings.TrimSpace(clientID)
-	clientSecret = strings.TrimSpace(clientSecret)
+	return SaveProviderConfig(dataDir, Provider{ID: id, ClientID: clientID, ClientSecret: clientSecret})
+}
+
+// SaveProviderConfig сохраняет провайдера в data/oauth.json: пресет,
+// существующую запись и переданные поля. Пустые поля не затирают уже
+// заданные значения (кроме случаев, когда провайдер новый). Файл пишется
+// атомарно с правами 0600; Load читает его на каждый запрос, перезапуск не
+// нужен. Полностью новый провайдер допустим, только если переданы его
+// OAuth-адреса и почтовые серверы; иначе возвращается ErrUnknownProvider.
+func SaveProviderConfig(dataDir string, in Provider) error {
+	in.Name = strings.TrimSpace(in.Name)
+	in.ClientID = strings.TrimSpace(in.ClientID)
+	in.ClientSecret = strings.TrimSpace(in.ClientSecret)
+	in.AuthURL = strings.TrimSpace(in.AuthURL)
+	in.TokenURL = strings.TrimSpace(in.TokenURL)
+	in.UserInfoURL = strings.TrimSpace(in.UserInfoURL)
+	in.IMAPHost = strings.TrimSpace(in.IMAPHost)
+	in.IMAPSecurity = strings.TrimSpace(in.IMAPSecurity)
+	in.SMTPHost = strings.TrimSpace(in.SMTPHost)
+	in.SMTPSecurity = strings.TrimSpace(in.SMTPSecurity)
+	in.TokenAuth = strings.TrimSpace(in.TokenAuth)
+	in.UserInfoMethod = strings.TrimSpace(in.UserInfoMethod)
+	in.Scopes = trimList(in.Scopes)
+	in.EmailFields = trimList(in.EmailFields)
+	if len(in.ExtraAuthParams) > 0 {
+		params := make(map[string]string, len(in.ExtraAuthParams))
+		for k, v := range in.ExtraAuthParams {
+			if key := strings.TrimSpace(k); key != "" {
+				params[key] = strings.TrimSpace(v)
+			}
+		}
+		in.ExtraAuthParams = params
+	}
+	if in.ClientID == "" {
+		return errors.New("oauth: нужен client_id")
+	}
+	id := strings.ToLower(strings.TrimSpace(in.ID))
 	if id == "" {
 		return errors.New("oauth: пустой id провайдера")
 	}
-	if clientID == "" || clientSecret == "" {
-		return errors.New("oauth: нужны client_id и client_secret")
+	if !validProviderID(id) {
+		return errors.New("oauth: id провайдера: латиница, цифры, точка, дефис, подчёркивание")
 	}
 	saveProviderMu.Lock()
 	defer saveProviderMu.Unlock()
@@ -252,16 +337,72 @@ func SaveProvider(dataDir, id, clientID, clientSecret string) error {
 	if file.Providers == nil {
 		file.Providers = map[string]Provider{}
 	}
-	if _, known := defaults()[id]; !known {
-		if _, exists := file.Providers[id]; !exists {
-			return fmt.Errorf("%w: %s", ErrUnknownProvider, id)
+	preset, hasPreset := defaults()[id]
+	existing, hasExisting := file.Providers[id]
+	if !hasPreset && !hasExisting && in.AuthURL == "" && in.TokenURL == "" && in.UserInfoURL == "" && in.IMAPHost == "" && in.SMTPHost == "" {
+		return fmt.Errorf("%w: %s", ErrUnknownProvider, id)
+	}
+
+	base := Provider{ID: id}
+	if hasPreset {
+		base = preset
+	}
+	if hasExisting {
+		if hasPreset {
+			base = mergeProvider(base, existing)
+		} else {
+			base = existing
+			base.ID = id
 		}
 	}
-	entry := file.Providers[id]
-	entry.ClientID = clientID
-	entry.ClientSecret = clientSecret
-	file.Providers[id] = entry
-
+	in.ID = id
+	merged := mergeProvider(base, in)
+	merged.ID = id
+	if merged.Name == "" {
+		merged.Name = id
+	}
+	// Секрет при редактировании можно не вводить заново: он сохраняется из
+	// файла, а если задан только окружением - считаем, что он есть.
+	secretSatisfied := merged.ClientSecret != ""
+	if !secretSatisfied {
+		prefix := "MAIL2ONE_OAUTH_" + strings.ToUpper(strings.ReplaceAll(id, "-", "_")) + "_"
+		secretSatisfied = strings.TrimSpace(os.Getenv(prefix+"CLIENT_SECRET")) != ""
+	}
+	merged.TokenAuth = strings.ToLower(strings.TrimSpace(merged.TokenAuth))
+	if merged.TokenAuth == "" {
+		merged.TokenAuth = "form"
+	}
+	if merged.TokenAuth != "form" && merged.TokenAuth != "basic" {
+		return errors.New("oauth: token_auth должен быть form или basic")
+	}
+	merged.UserInfoMethod = strings.ToUpper(strings.TrimSpace(merged.UserInfoMethod))
+	if merged.UserInfoMethod == "" {
+		merged.UserInfoMethod = http.MethodGet
+	}
+	if merged.UserInfoMethod != http.MethodGet && merged.UserInfoMethod != http.MethodPost {
+		return errors.New("oauth: userinfo_method должен быть GET или POST")
+	}
+	if merged.ClientID == "" {
+		return errors.New("oauth: нужен client_id")
+	}
+	if !secretSatisfied {
+		return errors.New("oauth: нужен client_secret")
+	}
+	if merged.AuthURL == "" || merged.TokenURL == "" || merged.UserInfoURL == "" {
+		return errors.New("oauth: нужны auth_url, token_url и userinfo_url")
+	}
+	if merged.IMAPHost == "" || merged.IMAPPort <= 0 || merged.SMTPHost == "" || merged.SMTPPort <= 0 {
+		return errors.New("oauth: нужны IMAP/SMTP host и port")
+	}
+	merged.IMAPSecurity = strings.ToLower(strings.TrimSpace(merged.IMAPSecurity))
+	merged.SMTPSecurity = strings.ToLower(strings.TrimSpace(merged.SMTPSecurity))
+	if merged.IMAPSecurity == "" {
+		merged.IMAPSecurity = "ssl"
+	}
+	if merged.SMTPSecurity == "" {
+		merged.SMTPSecurity = "ssl"
+	}
+	file.Providers[id] = merged
 	raw, err := json.MarshalIndent(file, "", "  ")
 	if err != nil {
 		return fmt.Errorf("oauth: сериализация: %w", err)
@@ -294,6 +435,16 @@ func SaveProvider(dataDir, id, clientID, clientSecret string) error {
 		return fmt.Errorf("oauth: сохранение %s: %w", path, err)
 	}
 	return nil
+}
+
+func trimList(items []string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if value := strings.TrimSpace(item); value != "" {
+			out = append(out, value)
+		}
+	}
+	return out
 }
 
 // Configured проверяет, что провайдер готов к использованию.
@@ -369,10 +520,12 @@ func (p Provider) Exchange(ctx context.Context, client *http.Client, code, verif
 	form.Set("grant_type", "authorization_code")
 	form.Set("code", code)
 	form.Set("redirect_uri", redirectURI)
-	form.Set("client_id", p.ClientID)
 	form.Set("code_verifier", verifier)
-	if p.ClientSecret != "" {
-		form.Set("client_secret", p.ClientSecret)
+	if p.TokenAuth != "basic" {
+		form.Set("client_id", p.ClientID)
+		if p.ClientSecret != "" {
+			form.Set("client_secret", p.ClientSecret)
+		}
 	}
 	return p.tokenRequest(ctx, client, form)
 }
@@ -383,7 +536,7 @@ func (p Provider) Refresh(ctx context.Context, client *http.Client, refreshToken
 	form.Set("grant_type", "refresh_token")
 	form.Set("refresh_token", refreshToken)
 	form.Set("client_id", p.ClientID)
-	if p.ClientSecret != "" {
+	if p.TokenAuth != "basic" && p.ClientSecret != "" {
 		form.Set("client_secret", p.ClientSecret)
 	}
 	return p.tokenRequest(ctx, client, form)
@@ -399,6 +552,9 @@ func (p Provider) tokenRequest(ctx context.Context, client *http.Client, form ur
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
+	if p.TokenAuth == "basic" {
+		req.SetBasicAuth(p.ClientID, p.ClientSecret)
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return Token{}, fmt.Errorf("oauth: token endpoint %s: %w", p.TokenURL, err)
@@ -437,7 +593,11 @@ func (p Provider) UserEmail(ctx context.Context, client *http.Client, accessToke
 	if client == nil {
 		client = &http.Client{Timeout: HTTPTimeout}
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.UserInfoURL, nil)
+	method := http.MethodGet
+	if strings.EqualFold(p.UserInfoMethod, http.MethodPost) {
+		method = http.MethodPost
+	}
+	req, err := http.NewRequestWithContext(ctx, method, p.UserInfoURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("oauth: запрос профиля: %w", err)
 	}

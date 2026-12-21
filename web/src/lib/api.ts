@@ -103,6 +103,42 @@ export interface OAuthCatalogProvider {
   id: string
   name: string
   configured: boolean
+  has_secret: boolean
+  client_id: string
+  auth_url: string
+  token_url: string
+  userinfo_url: string
+  scopes: string[]
+  email_fields: string[]
+  imap_host: string
+  imap_port: number
+  imap_security: string
+  smtp_host: string
+  smtp_port: number
+  smtp_security: string
+  token_auth: string
+  userinfo_method: string
+  extra_auth_params?: Record<string, string>
+}
+
+export interface OAuthProviderPayload {
+  name: string
+  client_id: string
+  client_secret: string
+  auth_url: string
+  token_url: string
+  userinfo_url: string
+  scopes: string[]
+  email_fields: string[]
+  imap_host: string
+  imap_port: number
+  imap_security: string
+  smtp_host: string
+  smtp_port: number
+  smtp_security: string
+  token_auth: string
+  userinfo_method: string
+  extra_auth_params: Record<string, string>
 }
 
 export interface Folder {
@@ -490,10 +526,10 @@ export const api = {
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
   oauthProviders: () => request<{ providers: OAuthProvider[] }>('/oauth/providers'),
   oauthCatalog: () => request<{ providers: OAuthCatalogProvider[]; redirect_uri: string }>('/oauth/catalog'),
-  oauthSaveProvider: (id: string, clientId: string, clientSecret: string) =>
+  oauthSaveProvider: (id: string, provider: OAuthProviderPayload) =>
     request<{ ok: boolean }>(`/oauth/providers/${encodeURIComponent(id)}`, {
       method: 'PUT',
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret })
+      body: JSON.stringify(provider)
     }),
   plugins: () => request<{ plugins: PluginInfo[] }>('/plugins'),
   setPlugin: (id: string, enabled: boolean) =>

@@ -714,7 +714,8 @@ test('черновик с вложением сразу открывается �
   await expect(page.locator('.reading-draft')).toHaveCount(0)
   await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
   await expect(composer.locator('.compose-file-size')).not.toHaveText('')
-  await expect(composer.locator('.compose-sender-input')).toHaveValue('Test <test@example.org>')
+  // У черновика своё «От кого» — при открытии его не перезаписываем ящиком.
+  await expect(composer.locator('.compose-sender-input')).toHaveValue('Я <me@example.org>')
   expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
 })
 
@@ -758,9 +759,12 @@ test('Черновики: письмо, перенесённое из друго
   const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
   await expect(field('Кому')).toHaveValue('to@example.org')
   await expect(field('Тема')).toHaveValue('Перенесено из отправленных')
+  await expect(composer.locator('.compose-sender-input')).toHaveValue('Test <test@example.org>')
   await expect(composer.locator('.compose-cc-row input')).toHaveValue('copy@example.org')
   await expect(composer.locator('.compose-bcc-row input')).toHaveValue('hidden@example.org')
   await expect(composer.locator('.rich-editor')).toContainText('Тело перенесённого письма')
+  // Свой отправитель черновика сохраняется при открытии.
+  await expect(composer.locator('.compose-sender-input')).toHaveValue('Test <test@example.org>')
 })
 
 test('черновик из списка открывается сразу в редакторе', async ({ page }) => {
@@ -782,6 +786,15 @@ test('Письмо: компактная форма, отправитель из
   await expect(composer.locator('.compose-row-label').filter({ hasText: 'От кого' })).toBeVisible()
   await expect(composer.locator('.compose-attach-row')).toContainText('Прикрепить файл')
   await expect(composer.locator('.compose-attach-row')).toContainText('Из облака')
+  // Композер занимает весь экран, а не обрубок в колонке.
+  const fullScreen = await page.evaluate(() => {
+    const box = document.querySelector('.compose-pane')?.getBoundingClientRect()
+    return { x: box?.x ?? -1, y: box?.y ?? -1, w: box?.width ?? 0, h: box?.height ?? 0, iw: window.innerWidth, ih: window.innerHeight }
+  })
+  expect(fullScreen.x).toBeLessThan(2)
+  expect(fullScreen.y).toBeLessThan(2)
+  expect(fullScreen.w).toBeGreaterThan(fullScreen.iw - 3)
+  expect(fullScreen.h).toBeGreaterThan(fullScreen.ih - 3)
   // Ссылки «копия» и «скрытая» раскрывают поля ниже; крестик прячет поле.
   await composer.locator('button.compose-link').filter({ hasText: 'копия' }).click()
   const ccRow = composer.locator('.compose-cc-row')
@@ -802,17 +815,28 @@ test('Письмо: компактная форма, отправитель из
   await field('Тема').fill('Компактная форма')
   await sender.fill('Свой <custom@example.org>')
   const order = await composer.evaluate((el) => {
-    const subject = el.querySelector('.compose-subject-line')?.getBoundingClientRect().top ?? 0
+    const subject = el.querySelector('.compose-subject-row')?.getBoundingClientRect().top ?? 0
     const attach = el.querySelector('.compose-attach-row')?.getBoundingClientRect().top ?? 0
     const toolbar = el.querySelector('.rich-editor-toolbar')?.getBoundingClientRect().top ?? 0
     const editor = el.querySelector('.rich-editor')?.getBoundingClientRect().top ?? 0
+    const subjectInput = el.querySelector('.compose-subject-row input')?.getBoundingClientRect()
+    const editorRect = el.querySelector('.rich-editor')?.getBoundingClientRect()
     const buttons = [...el.querySelectorAll('.compose-pane-foot > .send-actions > button, .compose-pane-foot > .send-actions > details > summary, .compose-pane-foot > button')].map((item) => item.textContent?.trim() || item.getAttribute('aria-label') || '')
-    return { subject, attach, toolbar, editor, buttons }
+    return { subject, attach, toolbar, editor, buttons, subjectRight: subjectInput?.right ?? 0, editorRight: editorRect?.right ?? 0 }
   })
   expect(order.subject).toBeLessThan(order.attach)
   expect(order.attach).toBeLessThan(order.toolbar)
   expect(order.toolbar).toBeLessThan(order.editor)
+  expect(Math.abs(order.subjectRight - order.editorRight)).toBeLessThan(3)
   expect(order.buttons).toEqual(['Отправить', 'Отправить позже', 'Сохранить', 'Отмена'])
+  await composer.locator('.rich-editor').click()
+  const editorFocus = await composer.locator('.rich-editor').evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { border: cs.borderTopColor, shadow: cs.boxShadow, outline: cs.outlineStyle }
+  })
+  expect(editorFocus.border).not.toBe('rgb(20, 99, 214)')
+  expect(editorFocus.shadow).not.toContain('20, 99, 214')
+  expect(editorFocus.outline).toBe('none')
   await composer.locator('.compose-pane-foot button').filter({ hasText: 'Сохранить' }).click()
   await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
   const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')

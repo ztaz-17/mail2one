@@ -63,9 +63,14 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   const fallbackAccount = available[0] ?? accounts[0]
   const initialAccount = accounts.find((item) => item.id === (initial?.account_id ?? fallbackAccount?.id)) ?? fallbackAccount
   const [accountID, setAccountID] = useState(initialAccount?.id ?? 0)
-  // Отправитель собирается из настроек выбранного ящика и меняется вместе с ним;
-  // поле можно отредактировать вручную.
-  const [fromText, setFromText] = useState(formatSender(initialAccount?.name || '', initialAccount?.email || ''))
+  // При открытии черновика сохраняем его «От кого»; если оно пустое или это
+  // новое письмо — берём из выбранного ящика. При смене ящика отправитель
+  // всегда собирается заново из его настроек.
+  const accountSender = formatSender(initialAccount?.name || '', initialAccount?.email || '')
+  const initialSender = initial
+    ? (formatSender(initial.from_name ?? '', initial.from_addr ?? '') || accountSender)
+    : accountSender
+  const [fromText, setFromText] = useState(initialSender)
   const [to, setTo] = useState(initial?.to ?? '')
   const [cc, setCc] = useState(initial?.cc ?? '')
   const [bcc, setBcc] = useState(initial?.bcc ?? '')
@@ -808,7 +813,6 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
               value={subject}
               onChange={(event) => { setSubject(event.target.value); markDirty() }}
             />
-            <span className="compose-row-right" aria-hidden="true" />
           </div>
         </div>
         <div className="compose-divider" aria-hidden="true" />

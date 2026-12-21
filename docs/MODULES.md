@@ -82,7 +82,9 @@ internal/<module>/
 - `mail2one/internal/platform` и его подпакеты;
 - свои подпакеты (`sync` видит `sync/imap`);
 - нижние библиотечные слои по матрице: `core` видит `store`, `messages`,
-  `security`; `api` видит `core` и `security`. Это не «всё со всем»: слои
+  `security`, а также модули `files` и `plugins` (ядро собирает плагины и
+  файловый сервер); `api` видит `core`, `security`, `themes`, `files`;
+  `files` видит `store` и `plugins`. Это не «всё со всем»: слои
   односторонние, циклов нет, сетевые модули (`sync/imap`, `sync/smtp`) не
   импортируют никого, кроме contracts и platform.
 

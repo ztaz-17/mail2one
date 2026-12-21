@@ -464,7 +464,6 @@ export function VirtualFoldersSection({
         />
 
         <div className="vf-group">
-          <div className="vf-group-title">{t('virtual.section.images')}</div>
           <label className="image-setting-row">
             <span>{t('virtual.images.load')}</span>
             <input
@@ -473,7 +472,7 @@ export function VirtualFoldersSection({
               onChange={(event) => setLoadImages(event.target.checked)}
             />
           </label>
-          <p className="vf-hint">{t('virtual.images.hint')}</p>
+          <p className="image-setting-hint">{t('virtual.images.hint')}</p>
         </div>
 
         <p className="vf-hint">{t('virtual.hint.and')}</p>

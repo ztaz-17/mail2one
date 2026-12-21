@@ -705,6 +705,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                   value={account.color || COLOR_PRESETS[0].hex}
                   onChange={(color) => void changeAccountColor(account, color)}
                 />
+                <div className="account-actions">
                 {account.auth_type === 'oauth2' ? (
                   <button
                     type="button"
@@ -717,7 +718,6 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                     {t('account.oauth_badge')}
                   </button>
                 ) : null}
-                <div className="account-actions">
                   <button
                     type="button"
                     className="icon-button"

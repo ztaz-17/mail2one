@@ -1,12 +1,15 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	netmail "net/mail"
+	"net/textproto"
 	"net/url"
 	"strings"
 	"time"
@@ -156,6 +159,127 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 		return DraftView{}, err
 	}
 	return s.draftView(ctx, messageID)
+}
+
+// EditMessageAsDraft открывает письмо из папки «Черновики» в редакторе.
+// Письмо могло попасть туда переносом из «Отправленных» или из другого
+// клиента: записи в drafts ещё нет, поэтому создаём её из сырого письма,
+// сохраняя адреса, тему, текст и вложения. Bcc из заголовков убираем, адреса
+// держим в bcc_addrs, чтобы скрытая копия не утекла при отправке.
+func (s *Service) EditMessageAsDraft(ctx context.Context, numericID int64) (DraftContent, error) {
+	msg, err := s.st.GetMessage(ctx, numericID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return DraftContent{}, ErrDraftNotFound
+		}
+		return DraftContent{}, err
+	}
+	folder, err := s.st.GetFolder(ctx, msg.FolderID)
+	if err != nil {
+		return DraftContent{}, err
+	}
+	if folder.Role != "drafts" {
+		return DraftContent{}, fmt.Errorf("%w: письмо не в черновиках", ErrDraftNotFound)
+	}
+	if msg.MessageID != "" {
+		if _, derr := s.st.GetDraft(ctx, msg.MessageID); derr == nil {
+			return s.GetDraftContent(ctx, msg.MessageID)
+		} else if !errors.Is(derr, store.ErrNotFound) {
+			return DraftContent{}, derr
+		}
+	}
+	raw, err := s.loadBody(ctx, numericID)
+	if err != nil {
+		return DraftContent{}, err
+	}
+	parsed, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return DraftContent{}, fmt.Errorf("core: разбор письма из черновиков: %w", err)
+	}
+	messageID := strings.TrimSpace(msg.MessageID)
+	if messageID == "" {
+		messageID = generateMessageID()
+	}
+	fromName, fromAddr := msg.FromName, msg.FromAddr
+	if list, aerr := parsed.Header.AddressList("From"); aerr == nil && len(list) > 0 {
+		if list[0].Name != "" {
+			fromName = list[0].Name
+		}
+		if list[0].Address != "" {
+			fromAddr = list[0].Address
+		}
+	}
+	to := msg.ToAddrs
+	if list, aerr := parsed.Header.AddressList("To"); aerr == nil && len(list) > 0 {
+		to = joinAddressList(list)
+	}
+	cc := ""
+	if list, aerr := parsed.Header.AddressList("Cc"); aerr == nil && len(list) > 0 {
+		cc = joinAddressList(list)
+	}
+	bcc := ""
+	if list, aerr := parsed.Header.AddressList("Bcc"); aerr == nil && len(list) > 0 {
+		bcc = joinAddressList(list)
+	}
+	subject := msg.Subject
+	if strings.TrimSpace(subject) == "" {
+		subject = parsed.Header.Get("Subject")
+	}
+	draft := store.Draft{
+		MessageID: messageID, AccountID: msg.AccountID, FromName: fromName, FromAddr: fromAddr,
+		ToAddrs: to, CcAddrs: cc, BccAddrs: bcc, Subject: subject,
+		Raw: stripBccHeader(raw),
+	}
+	if err := s.st.SaveDraft(ctx, draft); err != nil {
+		return DraftContent{}, err
+	}
+	return s.GetDraftContent(ctx, messageID)
+}
+
+func joinAddressList(list []*netmail.Address) string {
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		if item == nil {
+			continue
+		}
+		if item.Name != "" {
+			out = append(out, item.Name+" <"+item.Address+">")
+		} else {
+			out = append(out, item.Address)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// stripBccHeader убирает Bcc из сырого письма: получатели не должны видеть
+// скрытую копию, а адреса уже сохранены в drafts.bcc_addrs.
+func stripBccHeader(raw []byte) []byte {
+	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		return raw
+	}
+	header := make(textproto.MIMEHeader, len(msg.Header))
+	for key, values := range msg.Header {
+		header[key] = append([]string(nil), values...)
+	}
+	if header.Get("Bcc") == "" {
+		return raw
+	}
+	header.Del("Bcc")
+	var buf bytes.Buffer
+	for key, values := range header {
+		for _, value := range values {
+			buf.WriteString(key)
+			buf.WriteString(": ")
+			buf.WriteString(value)
+			buf.WriteString("\r\n")
+		}
+	}
+	buf.WriteString("\r\n")
+	if _, err := io.Copy(&buf, msg.Body); err != nil {
+		return raw
+	}
+	return buf.Bytes()
 }
 
 // GetDraftContent отдаёт черновик с текстом для редактирования.

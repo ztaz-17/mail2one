@@ -12,8 +12,6 @@
         <label class="compose-row-label" data-i18n="compose.from_row"></label>
         <input class="compose-row-input compose-sender-input" data-model="fromText" autocomplete="off" />
         <div class="compose-row-right">
-          <button type="button" class="compose-link" data-if="!showCc" data-action="openCc" data-field="ccLink"></button>
-          <button type="button" class="compose-link" data-if="!showBcc" data-action="openBcc" data-field="bccLink"></button>
           <select class="compose-mailbox" data-if="hasAccounts" data-model="accountID" data-attr-title="mailboxLabel" data-attr-aria-label="mailboxLabel">
             <option data-repeat="accounts" data-attr-value="id" data-field="email"></option>
           </select>
@@ -22,7 +20,10 @@
       <div class="compose-row compose-to-row">
         <label class="compose-row-label" data-i18n="compose.to"></label>
         <input class="compose-row-input" data-model="to" autocomplete="off" />
-        <span class="compose-row-right" aria-hidden="true"></span>
+        <div class="compose-row-right">
+          <button type="button" class="compose-link" data-if="!showCc" data-action="openCc" data-field="ccLink"></button>
+          <button type="button" class="compose-link" data-if="!showBcc" data-action="openBcc" data-field="bccLink"></button>
+        </div>
       </div>
       <div class="contact-suggestions" data-if="hasSuggestions">
         <div data-repeat="suggestions">

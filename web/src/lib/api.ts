@@ -816,6 +816,7 @@ export const api = {
   saveDraft: (form: FormData) => request<Draft>('/drafts/save', { method: 'POST', body: form }),
   drafts: () => request<{ drafts: Draft[] }>('/drafts'),
   draftContent: (id: string) => request<DraftContent>(`/drafts/${encodeURIComponent(id)}`),
+  messageAsDraft: (id: number) => request<DraftContent>(`/messages/${id}/draft`, { method: 'POST' }),
   sendDraft: (id: string, scheduledAt?: number) =>
     request<Draft>(`/drafts/${encodeURIComponent(id)}/send`, {
       method: 'POST',

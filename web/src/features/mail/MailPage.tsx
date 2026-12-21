@@ -10,6 +10,7 @@ import { messageIsJunk } from './mailSpam'
 import type {
   Account,
   Draft,
+  DraftContent,
   Folder,
   Label,
   MessageFull,
@@ -1179,28 +1180,44 @@ export function MailPage() {
     })()
   }
 
+  const composerInitialFromContent = (content: DraftContent): ComposerInitial => ({
+    message_id: content.message_id,
+    account_id: content.account_id,
+    from_name: content.from_name,
+    from_addr: content.from_addr,
+    to: content.to,
+    cc: content.cc_addrs ?? '',
+    bcc: content.bcc_addrs ?? '',
+    subject: content.subject,
+    text: content.text,
+    html: content.html,
+    attachments: (content.attachments ?? []).map((item) => ({
+      filename: item.filename,
+      url: item.url,
+      content_type: item.content_type
+    })),
+    cloud_attachments: content.cloud_attachments ?? []
+  })
+
   const openDraft = async (draft: Draft) => {
     try {
       const content = await api.draftContent(draft.message_id)
-      setComposerInitial({
-        message_id: content.message_id,
-        account_id: content.account_id,
-        from_name: content.from_name,
-        from_addr: content.from_addr,
-        to: content.to,
-        cc: content.cc_addrs ?? '',
-        bcc: content.bcc_addrs ?? '',
-        subject: content.subject,
-        text: content.text,
-        html: content.html,
-        attachments: (content.attachments ?? []).map((item) => ({
-          filename: item.filename,
-          url: item.url,
-          content_type: item.content_type
-        })),
-        cloud_attachments: content.cloud_attachments ?? []
-      })
+      setComposerInitial(composerInitialFromContent(content))
       setComposeOpen(true)
+    } catch {
+      showToast(t('common.error'))
+    }
+  }
+
+  // Письмо в «Черновиках» без локальной записи (перенесли из «Отправленных»
+  // или из другого клиента) открываем в редакторе: core соберёт черновик из
+  // сырого письма, сохранив адреса, тему, текст и вложения.
+  const openMessageInEditor = async (messageID: number) => {
+    try {
+      const content = await api.messageAsDraft(messageID)
+      setComposerInitial(composerInitialFromContent(content))
+      setComposeOpen(true)
+      void loadDrafts()
     } catch {
       showToast(t('common.error'))
     }
@@ -1214,6 +1231,10 @@ export function MailPage() {
       void openDraft(draft)
       return
     }
+    if (item && (draftsFolder || item.folder_role === 'drafts')) {
+      void openMessageInEditor(id)
+      return
+    }
     openMessage(id)
   }
 
@@ -1221,11 +1242,19 @@ export function MailPage() {
   // уходит в редактор.
   const draftForFull = full ? drafts.find((item) => item.message_id === full.message_id) : undefined
   useEffect(() => {
-    if (!full || !draftForFull || composeOpen) return
-    const draft = draftForFull
-    selectMessage(null, { replace: true })
-    void openDraft(draft)
-  }, [full?.id, draftForFull?.message_id, composeOpen])
+    if (!full || composeOpen) return
+    if (draftForFull) {
+      const draft = draftForFull
+      selectMessage(null, { replace: true })
+      void openDraft(draft)
+      return
+    }
+    if (full.folder_role === 'drafts') {
+      const messageID = full.id
+      selectMessage(null, { replace: true })
+      void openMessageInEditor(messageID)
+    }
+  }, [full?.id, full?.folder_role, draftForFull?.message_id, composeOpen])
 
   const cancelDraftSend = async (draft: Draft) => {
     try {

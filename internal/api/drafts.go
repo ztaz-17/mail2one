@@ -91,6 +91,21 @@ func (s *Server) handleDraftAttachment(w http.ResponseWriter, r *http.Request) e
 	return nil
 }
 
+// handleMessageAsDraft открывает письмо из «Черновиков» в редакторе, даже
+// если оно попало туда переносом из другой папки и записи drafts ещё нет.
+func (s *Server) handleMessageAsDraft(w http.ResponseWriter, r *http.Request) error {
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id письма")
+	}
+	content, err := s.core.EditMessageAsDraft(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, content)
+	return nil
+}
+
 // handleDraftContent отдаёт черновик с текстом.
 func (s *Server) handleDraftContent(w http.ResponseWriter, r *http.Request) error {
 	content, err := s.core.GetDraftContent(r.Context(), r.PathValue("id"))

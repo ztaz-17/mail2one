@@ -450,6 +450,19 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       await json({ message_id: decodeURIComponent(p.split('/')[2]), account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', subject: 'Черновик с файлом', updated_at: '2026-01-01T10:00:00Z', status: 'pending', scheduled_at: Math.floor(Date.now() / 1000) + 5, attempts: 0 })
       return
     }
+    if (method === 'POST' && /^\/messages\/\d+\/draft$/.test(p)) {
+      const id = Number(p.split('/')[2])
+      const item = state.messages.find((message) => message.id === id)
+      if (!item) { await json({ error: 'core.not_found' }, 404); return }
+      await json({
+        message_id: item.message_id ?? `moved-${id}@test`, account_id: 1,
+        from_name: 'Test', from_addr: 'test@example.org',
+        to: 'to@example.org', cc_addrs: 'copy@example.org', bcc_addrs: 'hidden@example.org',
+        subject: item.subject ?? '', text: 'Тело перенесённого письма', html: '<p>Тело перенесённого письма</p>',
+        has_attachments: false, attachments: [], cloud_attachments: []
+      })
+      return
+    }
     if (method === 'GET' && p === '/messages') {
       const folderId = Number(url.searchParams.get('folder_id') ?? 0)
       const beforeId = Number(url.searchParams.get('before_id') ?? 0)
@@ -730,6 +743,24 @@ test('Черновики: в массовой панели «Отправить�
   await expect(page.locator('button[title="Ответить"]')).toHaveCount(0)
   await page.locator('.list-toolbar-actions button[title="Отправить"]').first().click()
   await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/draft-1@test/send')).toBe(true)
+})
+
+test('Черновики: письмо, перенесённое из другой папки, открывается в редакторе', async ({ page }) => {
+  const state = await openApp(page, [
+    { id: 11, folder_id: 3, message_id: 'moved-1@test', subject: 'Перенесено из отправленных' }
+  ], { route: '?folder=3' })
+  // В /drafts лежит другой черновик; у перенесённого письма записи drafts нет.
+  await page.locator('.mail-row').filter({ hasText: 'Перенесено из отправленных' }).first().click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  await expect(page.locator('.reading-pane').filter({ hasText: 'Перенесено из отправленных' })).toHaveCount(0)
+  await expect(state.requests.some((r) => r.method === 'POST' && r.path === '/messages/11/draft')).toBe(true)
+  const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
+  await expect(field('Кому')).toHaveValue('to@example.org')
+  await expect(field('Тема')).toHaveValue('Перенесено из отправленных')
+  await expect(composer.locator('.compose-cc-row input')).toHaveValue('copy@example.org')
+  await expect(composer.locator('.compose-bcc-row input')).toHaveValue('hidden@example.org')
+  await expect(composer.locator('.rich-editor')).toContainText('Тело перенесённого письма')
 })
 
 test('черновик из списка открывается сразу в редакторе', async ({ page }) => {

@@ -1,8 +1,10 @@
 package core
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -205,5 +207,78 @@ func TestCancelAndDeleteDraftClearLocalCopy(t *testing.T) {
 	}
 	if _, err := svc.st.GetMessage(ctx, localID); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("после удаления черновика локальная копия осталась: %v", err)
+	}
+}
+
+// TestEditMovedMessageAsDraft: письмо, перенесённое в «Черновики» из другой
+// папки, открывается в редакторе; адреса, тема, текст и Bcc сохраняются,
+// Bcc убирается из заголовков черновика.
+func TestEditMovedMessageAsDraft(t *testing.T) {
+	ctx := context.Background()
+	svc, accountID, inboxID := newLocalLabelService(t)
+	drafts, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: accountID, Name: "Drafts", Role: "drafts", UIDValidity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("From: Test <test@example.org>\r\n" +
+		"To: to@example.org\r\n" +
+		"Cc: copy@example.org\r\n" +
+		"Bcc: hidden@example.org\r\n" +
+		"Subject: Перенесено из отправленных\r\n" +
+		"Message-ID: <moved@test>\r\n" +
+		"Content-Type: text/plain; charset=utf-8\r\n\r\n" +
+		"Тело перенесённого письма")
+	msgID, err := svc.st.UpsertMessage(ctx, store.Message{
+		AccountID: accountID, FolderID: drafts, UID: 7, MessageID: "moved@test",
+		Subject: "Перенесено из отправленных", FromName: "Test", FromAddr: "test@example.org",
+		ToAddrs: "to@example.org", Date: time.Now(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.st.SetBody(ctx, msgID, raw, "Тело перенесённого письма", false); err != nil {
+		t.Fatal(err)
+	}
+	content, err := svc.EditMessageAsDraft(ctx, msgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content.MessageID != "moved@test" || content.Subject != "Перенесено из отправленных" {
+		t.Fatalf("шапка черновика: %+v", content.DraftView)
+	}
+	if content.To != "to@example.org" || content.CcAddrs != "copy@example.org" || content.BccAddrs != "hidden@example.org" {
+		t.Fatalf("адреса: to=%q cc=%q bcc=%q", content.To, content.CcAddrs, content.BccAddrs)
+	}
+	if content.FromName != "Test" || content.FromAddr != "test@example.org" {
+		t.Fatalf("отправитель: %q <%q>", content.FromName, content.FromAddr)
+	}
+	if !strings.Contains(content.Text, "Тело перенесённого письма") {
+		t.Fatalf("текст не перенесён: %q", content.Text)
+	}
+	draft, err := svc.st.GetDraft(ctx, "moved@test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(draft.Raw, []byte("Bcc:")) {
+		t.Fatal("Bcc остался в заголовках черновика")
+	}
+	// Повторное открытие не плодит записи.
+	if _, err := svc.EditMessageAsDraft(ctx, msgID); err != nil {
+		t.Fatal(err)
+	}
+	list, _ := svc.st.ListDrafts(ctx)
+	if len(list) != 1 {
+		t.Fatalf("ожидался один черновик, получилось %d", len(list))
+	}
+	// Письмо не из «Черновиков» в редактор так не открывается.
+	other, err := svc.st.UpsertMessage(ctx, store.Message{
+		AccountID: accountID, FolderID: inboxID, UID: 8, MessageID: "other@test",
+		Subject: "Входящее", FromAddr: "a@example.org", ToAddrs: "me@mail.ru", Date: time.Now(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.EditMessageAsDraft(ctx, other); !errors.Is(err, ErrDraftNotFound) {
+		t.Fatalf("письмо из INBOX не должно открываться как черновик: %v", err)
 	}
 }

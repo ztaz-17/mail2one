@@ -720,12 +720,6 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
               onChange={(event) => { setFromText(event.target.value); markDirty() }}
             />
             <div className="compose-row-right">
-              {!showCc ? (
-                <button type="button" className="compose-link" onClick={openCc}>{t('compose.cc_link')}</button>
-              ) : null}
-              {!showBcc ? (
-                <button type="button" className="compose-link" onClick={openBcc}>{t('compose.bcc_link')}</button>
-              ) : null}
               {available.length > 0 ? (
                 <select
                   className="compose-mailbox"
@@ -755,7 +749,14 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
               autoComplete="off"
               onChange={(event) => { setTo(event.target.value); markDirty() }}
             />
-            <span className="compose-row-right" aria-hidden="true" />
+            <div className="compose-row-right">
+              {!showCc ? (
+                <button type="button" className="compose-link" onClick={openCc}>{t('compose.cc_link')}</button>
+              ) : null}
+              {!showBcc ? (
+                <button type="button" className="compose-link" onClick={openBcc}>{t('compose.bcc_link')}</button>
+              ) : null}
+            </div>
           </div>
           {suggestions.length > 0 ? (
             <div className="contact-suggestions">

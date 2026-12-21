@@ -385,6 +385,47 @@ export interface VirtualFolder {
   unread: number
 }
 
+export interface PluginInfo {
+  id: string
+  name: string
+  version: string
+  description?: string
+  icon?: string
+  perms?: string[]
+  enabled: boolean
+}
+
+export interface FilesFolder {
+  id: number
+  parent_id: number
+  name: string
+  created_at?: string
+}
+
+export interface FilesFile {
+  id: number
+  folder_id: number
+  name: string
+  size: number
+  mime: string
+  created_at: string
+  updated_at?: string
+}
+
+export interface FilesUsage {
+  used: number
+  quota: number
+  max_file: number
+}
+
+export interface FilesList {
+  folder_id: number
+  path: FilesFolder[]
+  folders: FilesFolder[]
+  files: FilesFile[]
+  usage: FilesUsage
+}
+
 export interface JournalEntry {
   id: number
   at: string
@@ -442,6 +483,32 @@ export const api = {
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
   oauthProviders: () => request<{ providers: OAuthProvider[] }>('/oauth/providers'),
+  plugins: () => request<{ plugins: PluginInfo[] }>('/plugins'),
+  setPlugin: (id: string, enabled: boolean) =>
+    request<{ ok: boolean }>(`/plugins/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ enabled })
+    }),
+  filesList: (folderId = 0) => request<FilesList>(`/files?folder_id=${folderId}`),
+  filesCreateFolder: (name: string, parentId: number) =>
+    request<FilesFolder>('/files/folders', {
+      method: 'POST',
+      body: JSON.stringify({ name, parent_id: parentId })
+    }),
+  filesRenameFolder: (id: number, name: string) =>
+    request<FilesFolder>(`/files/folders/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  filesDeleteFolder: (id: number) =>
+    request<{ ok: boolean }>(`/files/folders/${id}`, { method: 'DELETE' }),
+  filesUpload: (folderId: number, file: File) => {
+    const form = new FormData()
+    form.append('folder_id', String(folderId))
+    form.append('file', file)
+    return request<FilesFile>('/files/upload', { method: 'POST', body: form })
+  },
+  filesRename: (id: number, name: string) =>
+    request<FilesFile>(`/files/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  filesDelete: (id: number) => request<{ ok: boolean }>(`/files/${id}`, { method: 'DELETE' }),
+  filesDownloadURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/files/${id}/download`,
   oauthStart: (provider: string, accountId?: number) =>
     request<{ url: string }>('/oauth/start', {
       method: 'POST',

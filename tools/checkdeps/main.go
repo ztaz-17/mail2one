@@ -88,6 +88,7 @@ func allowed(imp, mod string) bool {
 
 // extraLayers исключения из плоского запрета, по одному на слой.
 var extraLayers = map[string][]string{
-	"core": {"store", "messages", "security"},
-	"api":  {"core", "security", "themes"},
+	"core":  {"store", "messages", "security", "files", "plugins"},
+	"api":   {"core", "security", "themes", "files"},
+	"files": {"store", "plugins"},
 }

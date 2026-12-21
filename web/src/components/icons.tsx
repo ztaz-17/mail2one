@@ -40,6 +40,7 @@ export type IconName =
   | 'code'
   | 'text'
   | 'headers'
+  | 'cloud'
 
 interface IconProps {
   name: IconName
@@ -228,6 +229,11 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M3 12V4h8l9 9-8 8-9-9Z" />
       <circle cx="7.5" cy="8.5" r="1.2" />
+    </>
+  ),
+  cloud: (
+    <>
+      <path d="M7 18h10a4 4 0 0 0 .7-7.94A6 6 0 0 0 6.2 9.3 4.5 4.5 0 0 0 7 18Z" />
     </>
   )
 }

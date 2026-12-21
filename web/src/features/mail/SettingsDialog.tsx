@@ -3,6 +3,7 @@ import { Icon } from '../../components/icons'
 import { VirtualFoldersSection } from './VirtualFoldersSection'
 import { SettingsThemeSection } from './SettingsThemeSection'
 import { SettingsDiagnosticsSection } from './SettingsDiagnosticsSection'
+import { SettingsPluginsSection } from './SettingsPluginsSection'
 import { SettingsAutoresponderSection } from './SettingsAutoresponderSection'
 import { SettingsSenderListsSection } from './SettingsSenderListsSection'
 import { SettingsRemindersSection } from './SettingsRemindersSection'
@@ -36,6 +37,7 @@ interface SettingsDialogProps {
   section: string
   onSectionChange: (section: string) => void
   onPageSizeChanged: (size: number) => void
+  onPluginsChanged: () => void
 }
 
 type DelayUnit = 'sec' | 'min' | 'hour'
@@ -76,7 +78,8 @@ export function SettingsDialog({
   onLoginChanged,
   section,
   onSectionChange,
-  onPageSizeChanged
+  onPageSizeChanged,
+  onPluginsChanged
 }: SettingsDialogProps) {
   const { t, locale, setLocale } = useI18n()
   const { templates } = useTheme()
@@ -625,6 +628,8 @@ export function SettingsDialog({
 
 <SettingsDiagnosticsSection onMessage={onMessage} />
 
+<SettingsPluginsSection onMessage={onMessage} onPluginsChanged={onPluginsChanged} />
+
 <SettingsLabelsSection labels={labels} onLabelsChanged={onLabelsChanged} onMessage={onMessage} />
 
 <VirtualFoldersSection
@@ -661,6 +666,7 @@ export function SettingsDialog({
               ['senderlists', 'settings.tab.lists'],
               ['labels', 'labels.title'],
               ['virtual', 'virtual.title'],
+              ['plugins', 'settings.tab.plugins'],
               ['diagnostics', 'diagnostics.title'],
               ['about', 'settings.about']
             ].map(([id, labelKey]) => ({ id, label: t(labelKey), active: section === id }))
@@ -687,6 +693,7 @@ export function SettingsDialog({
     ['senderlists', 'settings.tab.lists'],
     ['labels', 'labels.title'],
     ['virtual', 'virtual.title'],
+    ['plugins', 'settings.tab.plugins'],
     ['diagnostics', 'diagnostics.title'],
     ['about', 'settings.about']
   ] as const

@@ -13,8 +13,10 @@ import (
 	"time"
 
 	"mail2one/internal/contracts"
+	"mail2one/internal/files"
 	"mail2one/internal/platform/config"
 	"mail2one/internal/platform/secrets"
+	"mail2one/internal/plugins"
 	"mail2one/internal/store"
 )
 
@@ -106,6 +108,10 @@ type Service struct {
 	// запросы не меняли refresh_token одновременно.
 	oauthMu sync.Mutex
 
+	// plugins и files: встроенный плагин «Облако» и файловый сервер.
+	plugins *plugins.Manager
+	files   *files.Service
+
 	// readOnly - сервис web-процесса: читает базу, но не пишет и не ходит в сеть.
 	readOnly bool
 
@@ -119,6 +125,8 @@ type Service struct {
 // New собирает ядро. Если пароль не задан, хаб стартует без запроса пароля.
 func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *slog.Logger) *Service {
 	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, actionWake: make(chan struct{}, 1)}
+	s.plugins = plugins.NewManager(st, files.Manifest())
+	s.files = files.New(st, cfg.DataDir, files.Limits{Quota: cfg.FilesQuota, MaxFile: cfg.FilesMaxFile})
 	ctx := context.Background()
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")
@@ -143,7 +151,10 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 // NewReadOnly собирает сервис для web-процесса: только чтение локальной базы,
 // без миграций, сети и фоновых задач. Мутации web отправляет в core по IPC.
 func NewReadOnly(st *store.Store, cfg config.Config, log *slog.Logger) *Service {
-	return &Service{st: st, cfg: cfg, log: log, actionWake: make(chan struct{}, 1), readOnly: true}
+	s := &Service{st: st, cfg: cfg, log: log, actionWake: make(chan struct{}, 1), readOnly: true}
+	s.plugins = plugins.NewManager(st, files.Manifest())
+	s.files = files.New(st, cfg.DataDir, files.Limits{Quota: cfg.FilesQuota, MaxFile: cfg.FilesMaxFile})
+	return s
 }
 
 // Box возвращает шифр текущего ключа.

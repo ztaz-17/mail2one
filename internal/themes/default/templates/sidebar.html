@@ -54,7 +54,22 @@
       </div>
     </div>
 
-    <div class="nav-section">
+        <div class="nav-section" data-if="cloudEnabled">
+      <button
+        type="button"
+        class="nav-item"
+        data-class-extra="is-active"
+        data-class-if="filesActive"
+        data-action="openFiles"
+        data-attr-title="cloudTitle"
+        data-attr-aria-label="cloudTitle"
+      >
+        <span class="nav-icon" data-icon="cloud" data-icon-size="16"></span>
+        <span class="nav-label" data-i18n="files.title"></span>
+      </button>
+    </div>
+
+<div class="nav-section">
       <div class="nav-heading" data-i18n="labels.title"></div>
       <p class="sidebar-hint" data-if="labelsEmpty" data-i18n="labels.empty"></p>
       <div data-repeat="labels">

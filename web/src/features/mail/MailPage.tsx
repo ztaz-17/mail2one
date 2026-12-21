@@ -13,6 +13,7 @@ import type {
   Label,
   MessageFull,
   MessageSummary,
+  PluginInfo,
   SyncStatus,
   ThreadNode,
   VirtualFolder
@@ -36,6 +37,7 @@ import { ExternalLinkDialog } from './ExternalLinkDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { JournalPage } from './JournalPage'
 import { RulesPage } from './RulesPage'
+import { FilesPage } from './FilesPage'
 import { HotkeysHelpDialog } from './HotkeysHelpDialog'
 import { mailRouteUrl, parseMailRoute } from './route'
 import { isMobileViewport } from '../../lib/viewport'
@@ -61,6 +63,7 @@ export function MailPage() {
   const [folders, setFolders] = useState<Folder[]>([])
   const [labels, setLabels] = useState<Label[]>([])
   const [virtualFolders, setVirtualFolders] = useState<VirtualFolder[]>([])
+  const [plugins, setPlugins] = useState<PluginInfo[]>([])
   const location = useLocation()
   const navigate = useNavigate()
   const route = useMemo(() => parseMailRoute(location.search), [location.search])
@@ -71,6 +74,8 @@ export function MailPage() {
   const settingsOpen = route.settings !== null
   const journalOpen = route.journal === true
   const rulesOpen = route.rules === true
+  const filesOpen = route.files === true
+  const cloudEnabled = plugins.some((plugin) => plugin.id === 'files' && plugin.enabled)
   const section = route.settings || 'appearance'
   const selectionKey = selection ? selection.kind + ':' + selection.id : ''
   // Текущий вид для локального кэша: папка, метка или общая папка.
@@ -285,7 +290,7 @@ export function MailPage() {
   // Если в адресе нет выбранной папки, открываем первую общую папку.
   // Заменяем адрес, чтобы обновление страницы оставалось на том же месте.
   useEffect(() => {
-    if (route.selection || route.journal || route.rules || virtualFolders.length === 0) return
+    if (route.selection || route.journal || route.rules || route.files || virtualFolders.length === 0) return
     const first = virtualFolders[0]
     navigate(mailRouteUrl({
       selection: { kind: 'virtual', id: first.id },
@@ -293,9 +298,10 @@ export function MailPage() {
       query: route.query,
       settings: route.settings,
       journal: route.journal,
-      rules: route.rules
+      rules: route.rules,
+      files: route.files
     }), { replace: true })
-  }, [route.selection, route.messageId, route.query, route.settings, route.journal, route.rules, virtualFolders, navigate])
+  }, [route.selection, route.messageId, route.query, route.settings, route.journal, route.rules, route.files, virtualFolders, navigate])
 
   // Старый адрес с удалённой папкой, меткой или общей папкой возвращает на главную.
   useEffect(() => {
@@ -447,6 +453,19 @@ export function MailPage() {
       if (timer) window.clearTimeout(timer)
     }
   }, [selectionKey, pageSize, loadFolders, loadLabels, loadVirtual, loadPage, showToast, t])
+
+  const loadPlugins = useCallback(async () => {
+    try {
+      const result = await api.plugins()
+      setPlugins(result.plugins)
+    } catch {
+      // Плагины не критичны для почты: при ошибке просто не показываем облако.
+    }
+  }, [])
+
+  useEffect(() => {
+    void loadPlugins()
+  }, [loadPlugins])
 
   useEffect(() => {
     let alive = true
@@ -888,7 +907,7 @@ export function MailPage() {
     })
   }
 
-  const dialogsOpen = settingsOpen || rulesOpen || journalOpen || composeOpen || helpOpen || pendingSend !== null || externalLink !== null
+  const dialogsOpen = settingsOpen || rulesOpen || journalOpen || filesOpen || composeOpen || helpOpen || pendingSend !== null || externalLink !== null
   const { enterListView, openMessage, backToListFromReading } = useMailKeyboard({
     navLevel,
     setNavLevel,
@@ -1276,6 +1295,8 @@ export function MailPage() {
           settingsOpen={settingsOpen}
           journalOpen={journalOpen}
           rulesOpen={rulesOpen}
+          filesOpen={filesOpen}
+          cloudEnabled={cloudEnabled}
           onSelectFolder={(id) => {
             if (composeOpen) {
               // Уходим из композера в дерево: закрываем его, несохранённый
@@ -1284,7 +1305,7 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null, journal: false, rules: false })
+            go({ selection: { kind: 'folder', id }, messageId: null, query: '', settings: null, journal: false, rules: false, files: false })
             enterListView(null, 'folder:' + id)
           }}
           onSelectLabel={(id) => {
@@ -1293,7 +1314,7 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null, journal: false, rules: false })
+            go({ selection: { kind: 'label', id }, messageId: null, query: '', settings: null, journal: false, rules: false, files: false })
             enterListView(null, 'label:' + id)
           }}
           onSelectVirtual={(id) => {
@@ -1302,17 +1323,18 @@ export function MailPage() {
               setComposerInitial(null)
             }
             setSearchResults(null)
-            go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null, journal: false, rules: false })
+            go({ selection: { kind: 'virtual', id }, messageId: null, query: '', settings: null, journal: false, rules: false, files: false })
             enterListView(null, 'virtual:' + id)
           }}
           onCompose={() => {
-            if (settingsOpen || journalOpen || rulesOpen) go({ settings: null, journal: false, rules: false }, { replace: true })
+            if (settingsOpen || journalOpen || rulesOpen || filesOpen) go({ settings: null, journal: false, rules: false, files: false }, { replace: true })
             setComposerInitial(null)
             setComposeOpen(true)
           }}
-          onOpenSettings={() => go({ settings: section, journal: false, rules: false })}
-          onOpenJournal={() => go({ journal: true, settings: null, rules: false })}
-          onOpenRules={() => go({ rules: true, settings: null, journal: false })}
+          onOpenSettings={() => go({ settings: section, journal: false, rules: false, files: false })}
+          onOpenJournal={() => go({ journal: true, settings: null, rules: false, files: false })}
+          onOpenRules={() => go({ rules: true, settings: null, journal: false, files: false })}
+          onOpenFiles={() => go({ files: true, settings: null, journal: false, rules: false })}
           onOpenHelp={() => setHelpOpen(true)}
           onLogout={() => void logout()}
         />
@@ -1331,6 +1353,7 @@ export function MailPage() {
           onLabelsChanged={() => void loadLabels()}
           onVirtualChanged={() => void loadVirtual()}
           onAccountsChanged={() => void loadFolders()}
+          onPluginsChanged={() => void loadPlugins()}
           onBrandingChanged={(brand) => setBranding(brand)}
           loginName={loginName}
           onLoginChanged={setLoginName}
@@ -1347,6 +1370,12 @@ export function MailPage() {
           labels={labels}
           folders={folders}
           onClose={() => go({ rules: false }, { replace: true })}
+          onMessage={showToast}
+        />
+      ) : filesOpen ? (
+        <FilesPage
+          onClose={() => go({ files: false }, { replace: true })}
+          onOpenPlugins={() => go({ files: false, settings: 'plugins' }, { replace: true })}
           onMessage={showToast}
         />
       ) : (

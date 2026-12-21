@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { App } from './app/App'
 import { applyTheme, readThemeMode } from './theme'
 import './styles/boot.css'
+import './styles/files.css'
 
 // Тему применяем до первого рендера: не мигаем чужой палитрой.
 applyTheme(readThemeMode())

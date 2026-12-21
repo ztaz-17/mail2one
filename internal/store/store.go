@@ -61,7 +61,7 @@ func (s *Store) reader(ctx context.Context) readQueryer {
 	return s.read
 }
 
-const schemaVersion = "17"
+const schemaVersion = "18"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -178,6 +178,30 @@ CREATE TABLE IF NOT EXISTS oauth_states (
 	account_id INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS file_folders (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	parent_id INTEGER NOT NULL DEFAULT 0,
+	name TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	UNIQUE(parent_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS files (
+	id INTEGER PRIMARY KEY AUTOINCREMENT,
+	folder_id INTEGER NOT NULL DEFAULT 0,
+	name TEXT NOT NULL,
+	size INTEGER NOT NULL DEFAULT 0,
+	mime TEXT NOT NULL DEFAULT 'application/octet-stream',
+	blob TEXT NOT NULL UNIQUE,
+	sha256 TEXT NOT NULL DEFAULT '',
+	created_at INTEGER NOT NULL,
+	updated_at INTEGER NOT NULL,
+	UNIQUE(folder_id, name)
+);
+
+CREATE INDEX IF NOT EXISTS files_folder_idx ON files(folder_id, name);
+CREATE INDEX IF NOT EXISTS file_folders_parent_idx ON file_folders(parent_id, name);
 
 CREATE TABLE IF NOT EXISTS labels (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,

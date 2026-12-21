@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"mail2one/internal/core"
+	"mail2one/internal/files"
 	"mail2one/internal/platform/config"
 	"mail2one/internal/platform/imageproxy"
 	"mail2one/internal/themes"
@@ -216,6 +217,20 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, errFilesDisabled):
+		writeError(w, http.StatusForbidden, "files.disabled", "плагин «Облако» выключен")
+	case errors.Is(err, files.ErrNotFound):
+		writeError(w, http.StatusNotFound, "files.not_found", "файл или папка не найдены")
+	case errors.Is(err, files.ErrExists):
+		writeError(w, http.StatusConflict, "files.exists", "файл или папка с таким именем уже есть")
+	case errors.Is(err, files.ErrFolderNotEmpty):
+		writeError(w, http.StatusConflict, "files.folder_not_empty", "папка не пуста")
+	case errors.Is(err, files.ErrInvalidName):
+		writeError(w, http.StatusBadRequest, "files.invalid_name", "недопустимое имя")
+	case errors.Is(err, files.ErrTooLarge):
+		writeError(w, http.StatusRequestEntityTooLarge, "files.too_large", "файл больше допустимого размера")
+	case errors.Is(err, files.ErrQuota):
+		writeError(w, http.StatusInsufficientStorage, "files.quota", "закончилось место в облаке")
 	case errors.Is(err, themes.ErrNotFound):
 		writeError(w, http.StatusNotFound, "theme.not_found", "тема не найдена")
 	case errors.Is(err, themes.ErrDefaultTheme):

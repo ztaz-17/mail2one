@@ -46,6 +46,9 @@ interface State {
   delaySecondFirstPage: boolean
   failSecondPage: boolean
   threadNodes: Record<number, unknown[]>
+  filesEnabled: boolean
+  files: { id: number; folder_id: number; name: string; size: number; mime: string; created_at: string }[]
+  fileFolders: { id: number; parent_id: number; name: string; created_at: string }[]
   holdBulk: boolean
   bulkStarted: Promise<void>
   releaseBulk: () => void
@@ -105,7 +108,7 @@ function pageOf(list: ReturnType<typeof summary>[], beforeId: number, limit: num
   return filtered.slice(0, limit)
 }
 
-async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]>; holdBulk?: boolean } = {}) {
+async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]>; holdBulk?: boolean; filesEnabled?: boolean } = {}) {
   let releaseBulkGate!: () => void
   const bulkGate = new Promise<void>((resolve) => { releaseBulkGate = resolve })
   let markBulkStarted!: () => void
@@ -125,6 +128,9 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     delaySecondFirstPage: options.delaySecondFirstPage ?? false,
     failSecondPage: options.failSecondPage ?? false,
     threadNodes: options.threadNodes ?? {},
+    filesEnabled: options.filesEnabled ?? false,
+    files: [],
+    fileFolders: [],
     holdBulk: options.holdBulk ?? false,
     bulkStarted,
     releaseBulk: () => releaseBulkGate(),
@@ -203,6 +209,43 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     }
     if (method === 'GET' && p === '/diagnostics') {
       await json({ server_time: '2026-01-01T12:00:00Z', sync: { running: false, last_at: '', last_error: '', progress: '' }, error_count: 0, accounts: [] })
+      return
+    }
+    if (method === 'GET' && p === '/plugins') {
+      await json({ plugins: [{ id: 'files', name: 'Облако', version: '1.0.0', description: 'Файловый сервер', icon: 'cloud', enabled: state.filesEnabled }] })
+      return
+    }
+    if (method === 'PUT' && p === '/plugins/files') {
+      const parsed = JSON.parse(body || '{}') as { enabled?: boolean }
+      state.filesEnabled = Boolean(parsed.enabled)
+      await json({ ok: true })
+      return
+    }
+    if (p === '/files' && method === 'GET') {
+      if (!state.filesEnabled) { await json({ error: 'files.disabled', detail: 'плагин выключен' }, 403); return }
+      const folderId = Number(url.searchParams.get('folder_id') ?? 0)
+      await json({
+        folder_id: folderId,
+        path: folderId === 0 ? [] : state.fileFolders.filter((f) => f.id === folderId),
+        folders: state.fileFolders.filter((f) => f.parent_id === folderId),
+        files: state.files.filter((f) => f.folder_id === folderId),
+        usage: { used: state.files.reduce((sum, f) => sum + f.size, 0), quota: 5 * 1024 * 1024 * 1024, max_file: 32 * 1024 * 1024 }
+      })
+      return
+    }
+    if (method === 'POST' && p === '/files/upload') {
+      if (!state.filesEnabled) { await json({ error: 'files.disabled' }, 403); return }
+      const raw = request.postDataBuffer()?.toString('utf8') ?? ''
+      const match = /filename="([^"]+)"/.exec(raw)
+      const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', created_at: '2026-01-01T12:00:00Z' }
+      state.files.push(file)
+      await json(file, 201)
+      return
+    }
+    if (method === 'DELETE' && p.startsWith('/files/')) {
+      const id = Number(p.split('/').pop())
+      state.files = state.files.filter((f) => f.id !== id)
+      await json({ ok: true })
       return
     }
     if (method === 'GET' && p === '/oauth/providers') {
@@ -662,4 +705,26 @@ test('общая папка: настройка картинок сохраня�
     const save = state.requests.find((r) => r.method === 'PUT' && r.path.startsWith('/virtual/'))
     return save?.body ?? ''
   }).toContain('"images":"on_demand"')
+})
+
+test('Облако: плагин включается в настройках, файл загружается и виден', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?settings=plugins' })
+  const toggle = page.locator('.plugin-row input[type=checkbox]')
+  await expect(toggle).not.toBeChecked()
+  await toggle.check()
+  await expect.poll(() => state.filesEnabled).toBe(true)
+  expect(state.requests.some((r) => r.method === 'PUT' && r.path === '/plugins/files')).toBe(true)
+  await expect(page.locator('.app-sidebar .nav-item').filter({ hasText: 'Облако' })).toBeVisible()
+  await page.locator('.app-sidebar .nav-item').filter({ hasText: 'Облако' }).click()
+  await expect(page.locator('.files-page')).toBeVisible()
+  await page.locator('.files-upload-input').setInputFiles({ name: 'отчёт.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
+  await expect(page.locator('.files-file-row')).toHaveCount(1)
+  await expect(page.locator('.files-file-row')).toContainText('отчёт.txt')
+})
+
+test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {
+  await openApp(page, [{ id: 1 }], { route: '?files=1' })
+  await expect(page.locator('.files-state')).toContainText('Плагин «Облако» выключен')
+  await page.locator('.files-state .primary-button').click()
+  await expect(page.locator('.plugin-row')).toBeVisible()
 })

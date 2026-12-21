@@ -23,7 +23,8 @@ mail2one/
     search/              граница поиска (логика в core/store)
     journal/             граница журнала (логика в core/store/api)
     notify/              граница событий (SSE в api/core)
-    plugins/             план: плагины и права
+    plugins/             встроенные плагины, манифесты и включённость
+    files/               файловый сервер (плагин «Облако»): папки и файлы
     security/            токены, права, санитайзер
     i18n/                строки бэкенда
       locales/           en.json, ru.json

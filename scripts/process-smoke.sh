@@ -187,6 +187,31 @@ if found[0].get("auth_type") != "oauth2" or found[0].get("oauth_provider") != "m
 print("ok: OAuth-ящик подключён через web/core и mock-провайдера")
 PYACC
 
+# Плагин «Облако»: включение через web, загрузка, список и скачивание.
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/plugins" > "$TMP/plugins.json"
+grep -q '"id":"files"' "$TMP/plugins.json"
+curl -fsS --max-time 5 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -X PUT -d '{"enabled":true}' "http://127.0.0.1:$WEB_PORT/api/v1/plugins/files" >/dev/null
+curl -fsS --max-time 5 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -X POST -d '{"name":"Документы","parent_id":0}' "http://127.0.0.1:$WEB_PORT/api/v1/files/folders" > "$TMP/cloud_folder.json"
+CLOUD_FOLDER="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$TMP/cloud_folder.json")"
+printf 'cloud-smoke-content' > "$TMP/cloud.txt"
+curl -fsS --max-time 15 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" \
+  -F "folder_id=$CLOUD_FOLDER" -F "file=@$TMP/cloud.txt;type=text/plain" \
+  "http://127.0.0.1:$WEB_PORT/api/v1/files/upload" > "$TMP/cloud_upload.json"
+CLOUD_FILE="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); assert d["name"]=="cloud.txt", d; print(d["id"])' "$TMP/cloud_upload.json")"
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/files?folder_id=$CLOUD_FOLDER" > "$TMP/cloud_list.json"
+python3 - "$TMP/cloud_list.json" <<'PYCLOUD'
+import json, sys
+data = json.load(open(sys.argv[1]))
+names = [f["name"] for f in data.get("files", [])]
+if "cloud.txt" not in names:
+    raise SystemExit(f"файл не в списке: {names}")
+print("ok: плагин «Облако» включён, файл загружен и виден в списке")
+PYCLOUD
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/files/$CLOUD_FILE/download" > "$TMP/cloud_download.txt"
+grep -q 'cloud-smoke-content' "$TMP/cloud_download.txt"
+
 # Останавливаем core: web должен читать базу сам, запись - получать 502.
 kill "$CORE_PID" 2>/dev/null || true
 wait "$CORE_PID" 2>/dev/null || true
@@ -196,6 +221,10 @@ for _ in $(seq 1 50); do
 done
 curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/folders" >/dev/null
 echo "ok: web читает список без core"
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/files?folder_id=$CLOUD_FOLDER" >/dev/null
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/files/$CLOUD_FILE/download" > "$TMP/cloud_download_offline.txt"
+grep -q 'cloud-smoke-content' "$TMP/cloud_download_offline.txt"
+echo "ok: web читает облако и скачивает файл без core"
 CODE="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "${AUTH[@]}" \
   -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
   -X PUT -d '{}' "http://127.0.0.1:$WEB_PORT/api/v1/preferences")"
@@ -217,4 +246,13 @@ curl -fsS --max-time 5 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: a
   -X PUT -d '{}' "http://127.0.0.1:$WEB_PORT/api/v1/preferences" >/dev/null
 wait_http "sync после рестарта core" "http://127.0.0.1:$SYNC_PORT/health" "$SYNC_PID"
 echo "ok: после возврата core сессия и запись работают"
+# Выключение плагина закрывает доступ к облаку.
+curl -fsS --max-time 5 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -X PUT -d '{"enabled":false}' "http://127.0.0.1:$WEB_PORT/api/v1/plugins/files" >/dev/null
+PLUGIN_CODE="$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/files")"
+if [ "$PLUGIN_CODE" != "403" ]; then
+  echo "выключенный плагин вернул $PLUGIN_CODE, ожидался 403" >&2
+  exit 1
+fi
+echo "ok: выключенный плагин «Облако» закрывает файлы"
 echo "process-smoke: успешно"

@@ -25,6 +25,7 @@ export interface MailRoute {
   settings: string | null
   journal?: boolean
   rules?: boolean
+  files?: boolean
 }
 
 export const SETTINGS_SECTIONS = [
@@ -39,6 +40,7 @@ export const SETTINGS_SECTIONS = [
   'senderlists',
   'labels',
   'virtual',
+  'plugins',
   'diagnostics',
   'about'
 ] as const
@@ -73,7 +75,8 @@ export function parseMailRoute(search: string): MailRoute {
     query: params.get('q') ?? '',
     settings,
     journal: params.get('journal') === '1',
-    rules: params.get('rules') === '1'
+    rules: params.get('rules') === '1',
+    files: params.get('files') === '1'
   }
 }
 
@@ -88,6 +91,7 @@ export function mailRouteUrl(route: MailRoute): string {
   if (route.settings) params.set('settings', route.settings)
   if (route.journal) params.set('journal', '1')
   if (route.rules) params.set('rules', '1')
+  if (route.files) params.set('files', '1')
   const query = params.toString()
   return query ? '/?' + query : '/'
 }

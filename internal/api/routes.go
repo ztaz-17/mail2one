@@ -42,6 +42,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/oauth/providers", s.authRequired(s.wrap(s.handleOAuthProviders)))
 	mux.HandleFunc("POST /api/v1/oauth/start", s.authRequired(s.wrap(s.handleOAuthStart)))
 	mux.HandleFunc("GET /api/v1/oauth/callback", s.wrap(s.handleOAuthCallback))
+
+	// Плагины и файловый сервер «Облако». GET читает web, изменения уходят в core.
+	mux.HandleFunc("GET /api/v1/plugins", s.authRequired(s.wrap(s.handlePlugins)))
+	mux.HandleFunc("PUT /api/v1/plugins/{id}", s.authRequired(s.wrap(s.handlePluginToggle)))
+	mux.HandleFunc("GET /api/v1/files", s.authRequired(s.wrap(s.handleFilesList)))
+	mux.HandleFunc("POST /api/v1/files/upload", s.authRequired(s.wrap(s.handleFileUpload)))
+	mux.HandleFunc("POST /api/v1/files/folders", s.authRequired(s.wrap(s.handleFileFolderCreate)))
+	mux.HandleFunc("PATCH /api/v1/files/folders/{id}", s.authRequired(s.wrap(s.handleFileFolderRename)))
+	mux.HandleFunc("DELETE /api/v1/files/folders/{id}", s.authRequired(s.wrap(s.handleFileFolderDelete)))
+	mux.HandleFunc("PATCH /api/v1/files/{id}", s.authRequired(s.wrap(s.handleFileRename)))
+	mux.HandleFunc("DELETE /api/v1/files/{id}", s.authRequired(s.wrap(s.handleFileDelete)))
+	mux.HandleFunc("GET /api/v1/files/{id}/download", s.authRequired(s.wrap(s.handleFileDownload)))
 	mux.HandleFunc("POST /api/v1/logout", s.authRequired(s.wrap(s.handleLogout)))
 	mux.HandleFunc("POST /api/v1/password", s.authRequired(s.wrap(s.handleChangePassword)))
 

@@ -33,6 +33,8 @@ interface SidebarProps {
   settingsOpen: boolean
   journalOpen: boolean
   rulesOpen: boolean
+  filesOpen: boolean
+  cloudEnabled: boolean
   brandTitle: string
   brandIcon: string
   loginName: string
@@ -43,6 +45,7 @@ interface SidebarProps {
   onOpenSettings: () => void
   onOpenJournal: () => void
   onOpenRules: () => void
+  onOpenFiles: () => void
   onOpenHelp: () => void
   onLogout: () => void
 }
@@ -72,6 +75,8 @@ export function Sidebar({
   settingsOpen,
   journalOpen,
   rulesOpen,
+  filesOpen,
+  cloudEnabled,
   brandTitle,
   brandIcon,
   loginName,
@@ -82,6 +87,7 @@ export function Sidebar({
   onOpenSettings,
   onOpenJournal,
   onOpenRules,
+  onOpenFiles,
   onOpenHelp,
   onLogout
 }: SidebarProps) {
@@ -139,6 +145,9 @@ export function Sidebar({
     settingsActive: settingsOpen,
     journalActive: journalOpen,
     rulesActive: rulesOpen,
+    filesActive: filesOpen,
+    cloudEnabled,
+    cloudTitle: t('files.title'),
     brandTitle,
     brandIcon,
     hasBrandIcon: Boolean(brandIcon),
@@ -184,6 +193,7 @@ export function Sidebar({
     settings: () => { closeMobile(); onOpenSettings() },
     rules: () => { closeMobile(); onOpenRules() },
     journal: () => { closeMobile(); onOpenJournal() },
+    openFiles: () => { closeMobile(); onOpenFiles() },
     help: () => { closeMobile(); onOpenHelp() },
     collapse: () => {
       if (isMobileViewport()) closeMobile()
@@ -263,6 +273,21 @@ export function Sidebar({
             )
           })}
         </div>
+
+        {cloudEnabled ? (
+          <div className="nav-section">
+            <button
+              type="button"
+              className={'nav-item' + (filesOpen ? ' is-active' : '')}
+              aria-current={filesOpen ? 'page' : undefined}
+              onClick={() => { closeMobile(); onOpenFiles() }}
+              title={t('files.title')}
+            >
+              <span className="nav-icon"><Icon name="cloud" size={16} /></span>
+              <span className="nav-label">{t('files.title')}</span>
+            </button>
+          </div>
+        ) : null}
 
         {visibleLabels.length > 0 ? (
           <div className="nav-section">

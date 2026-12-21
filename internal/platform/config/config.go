@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -33,6 +34,8 @@ const (
 	defaultWebDist       = "web/dist"
 	defaultCoreURL       = "http://127.0.0.1:8092"
 	defaultSyncAddr      = "127.0.0.1:8093"
+	defaultFilesQuota    = int64(5 << 30)
+	defaultFilesMaxFile  = int64(32 << 20)
 )
 
 // Config настройки одного процесса.
@@ -54,6 +57,9 @@ type Config struct {
 	// PublicURL внешний адрес приложения (например, https://host/mail2one)
 	// для OAuth redirect_uri; если пуст, core собирает его из заголовков web.
 	PublicURL string
+	// Файловый сервер (плагин «Облако»): общая квота и лимит одного файла.
+	FilesQuota   int64
+	FilesMaxFile int64
 }
 
 // Load читает окружение и подставляет значения по умолчанию.
@@ -71,12 +77,28 @@ func Load() (Config, error) {
 		SyncAddr:      env("MAIL2ONE_SYNC_ADDR", defaultSyncAddr),
 		SyncURL:       env("MAIL2ONE_SYNC_URL", ""),
 		PublicURL:     strings.TrimRight(env("MAIL2ONE_PUBLIC_URL", ""), "/"),
+		FilesQuota:    defaultFilesQuota,
+		FilesMaxFile:  defaultFilesMaxFile,
 	}
 	every, err := time.ParseDuration(env("MAIL2ONE_SYNC_EVERY", defaultSync))
 	if err != nil {
 		return Config{}, fmt.Errorf("config: интервал синхронизации: %w", err)
 	}
 	cfg.SyncEvery = every
+	if raw := strings.TrimSpace(os.Getenv("MAIL2ONE_FILES_QUOTA")); raw != "" {
+		value, perr := strconv.ParseInt(raw, 10, 64)
+		if perr != nil || value <= 0 {
+			return Config{}, fmt.Errorf("config: MAIL2ONE_FILES_QUOTA должен быть положительным числом байт")
+		}
+		cfg.FilesQuota = value
+	}
+	if raw := strings.TrimSpace(os.Getenv("MAIL2ONE_FILES_MAX_FILE")); raw != "" {
+		value, perr := strconv.ParseInt(raw, 10, 64)
+		if perr != nil || value <= 0 {
+			return Config{}, fmt.Errorf("config: MAIL2ONE_FILES_MAX_FILE должен быть положительным числом байт")
+		}
+		cfg.FilesMaxFile = value
+	}
 	return cfg, cfg.Validate()
 }
 
@@ -93,6 +115,9 @@ func (c Config) Validate() error {
 	}
 	if c.SyncEvery <= 0 {
 		return fmt.Errorf("config: интервал синхронизации должен быть положительным")
+	}
+	if c.FilesQuota < 0 || c.FilesMaxFile < 0 {
+		return fmt.Errorf("config: лимиты файлового сервера должны быть положительными")
 	}
 	if !strings.HasPrefix(c.BasePath, "/") || strings.HasSuffix(c.BasePath, "/") {
 		return fmt.Errorf("config: базовый путь должен начинаться с / и не заканчиваться им")

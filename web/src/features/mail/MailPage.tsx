@@ -1189,6 +1189,7 @@ export function MailPage() {
         from_addr: content.from_addr,
         to: content.to,
         cc: content.cc_addrs ?? '',
+        bcc: content.bcc_addrs ?? '',
         subject: content.subject,
         text: content.text,
         html: content.html,

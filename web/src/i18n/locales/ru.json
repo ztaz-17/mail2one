@@ -691,5 +691,13 @@
   "files.purge_file_confirm": "Удалить файл «{name}» навсегда? Восстановить будет нельзя.",
   "files.column_deleted": "Удалён",
   "files.column_delete_after": "Удалить навсегда",
-  "files.retention_purged": "Удалено из корзины навсегда: {count}"
+  "files.retention_purged": "Удалено из корзины навсегда: {count}",
+  "compose.mailbox": "Ящик",
+  "compose.cc_link": "копия",
+  "compose.bcc_link": "скрытая",
+  "compose.bcc": "Скрытая копия (Bcc)",
+  "compose.hide_cc": "Скрыть копию",
+  "compose.hide_bcc": "Скрыть скрытую копию",
+  "compose.attach_file": "Прикрепить файл",
+  "compose.from_row": "От кого"
 }

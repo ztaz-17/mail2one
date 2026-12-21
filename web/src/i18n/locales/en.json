@@ -691,5 +691,13 @@
   "files.purge_file_confirm": "Delete file “{name}” forever? This cannot be undone.",
   "files.column_deleted": "Deleted",
   "files.column_delete_after": "Delete forever",
-  "files.retention_purged": "Deleted from trash forever: {count}"
+  "files.retention_purged": "Deleted from trash forever: {count}",
+  "compose.mailbox": "Mailbox",
+  "compose.cc_link": "cc",
+  "compose.bcc_link": "bcc",
+  "compose.bcc": "Bcc",
+  "compose.hide_cc": "Hide cc",
+  "compose.hide_bcc": "Hide bcc",
+  "compose.attach_file": "Attach file",
+  "compose.from_row": "From"
 }

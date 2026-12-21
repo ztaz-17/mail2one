@@ -7,111 +7,117 @@
     </button>
   </header>
   <form class="compose-pane-form" data-action="send">
-    <label class="field" data-if="multiAccount">
-      <span data-i18n="compose.from"></span>
-      <select data-model="accountID">
-        <option data-repeat="accounts" data-attr-value="id" data-field="email"></option>
-      </select>
-    </label>
-    <div class="compose-row">
-      <label class="field">
-        <span data-i18n="compose.from_name"></span>
-        <input data-model="fromName" />
-      </label>
-      <label class="field">
-        <span data-i18n="compose.from_addr"></span>
-        <input type="email" data-model="fromAddr" />
-      </label>
-    </div>
-    <label class="field">
-      <span data-i18n="compose.to"></span>
-      <input data-model="to" autocomplete="off" />
-    </label>
-    <div class="contact-suggestions" data-if="hasSuggestions">
-      <div data-repeat="suggestions">
-        <button type="button" class="contact-suggestion" data-action="pickContact" data-action-arg-field="address">
-          <span class="contact-suggestion-name" data-field="name"></span>
-          <span class="contact-suggestion-address" data-field="address"></span>
+    <div class="compose-letter">
+      <div class="compose-row compose-sender-row">
+        <label class="compose-row-label" data-i18n="compose.from_row"></label>
+        <input class="compose-row-input compose-sender-input" data-model="fromText" autocomplete="off" />
+        <div class="compose-row-right">
+          <button type="button" class="compose-link" data-if="!showCc" data-action="openCc" data-field="ccLink"></button>
+          <button type="button" class="compose-link" data-if="!showBcc" data-action="openBcc" data-field="bccLink"></button>
+          <select class="compose-mailbox" data-if="hasAccounts" data-model="accountID" data-attr-title="mailboxLabel" data-attr-aria-label="mailboxLabel">
+            <option data-repeat="accounts" data-attr-value="id" data-field="email"></option>
+          </select>
+        </div>
+      </div>
+      <div class="compose-row compose-to-row">
+        <label class="compose-row-label" data-i18n="compose.to"></label>
+        <input class="compose-row-input" data-model="to" autocomplete="off" />
+        <span class="compose-row-right" aria-hidden="true"></span>
+      </div>
+      <div class="contact-suggestions" data-if="hasSuggestions">
+        <div data-repeat="suggestions">
+          <button type="button" class="contact-suggestion" data-action="pickContact" data-action-arg-field="address">
+            <span class="contact-suggestion-name" data-field="name"></span>
+            <span class="contact-suggestion-address" data-field="address"></span>
+          </button>
+        </div>
+      </div>
+      <div class="compose-row compose-extra-row compose-cc-row" data-if="showCc">
+        <span class="compose-row-label" aria-hidden="true"></span>
+        <input class="compose-row-input compose-extra-input" data-model="cc" autocomplete="off" data-attr-placeholder="ccLabel" data-attr-aria-label="ccLabel" />
+        <button type="button" class="icon-button compose-extra-close" data-action="hideCc" data-attr-title="ccRemove" data-attr-aria-label="ccRemove">
+          <span data-icon="x" data-icon-size="14"></span>
         </button>
       </div>
-    </div>
-    <label class="field">
-      <span data-i18n="compose.cc"></span>
-      <input data-model="cc" autocomplete="off" />
-    </label>
-    <label class="field">
-      <span data-i18n="compose.subject"></span>
-      <input data-model="subject" />
-    </label>
-    <div class="field field-text">
-      <span data-i18n="compose.body"></span>
-      <div data-slot="editor"></div>
-    </div>
-    <label class="field" data-if="hasTemplates">
-      <span data-i18n="compose.template"></span>
-      <select data-model="templateID">
-        <option value="" data-i18n="compose.no_template"></option>
-        <option data-repeat="templateOptions" data-attr-value="id" data-field="title"></option>
-      </select>
-    </label>
-    <label class="field" data-if="hasSignatures">
-      <span data-i18n="compose.signature"></span>
-      <select data-model="signatureID">
-        <option value="" data-i18n="compose.no_signature"></option>
-        <option data-repeat="signatureOptions" data-attr-value="id" data-field="title"></option>
-      </select>
-    </label>
-    <div class="field">
-      <div class="file-row">
-        <span data-i18n="compose.files"></span>
-        <label class="ghost-button">
-          <span data-icon="paperclip" data-icon-size="15"></span>
-          <span data-field="attachLabel"></span>
-          <input type="file" multiple hidden data-change-action="pickFiles" />
-        </label>
-        <button type="button" class="ghost-button" data-if="cloudEnabled" data-action="pickCloudFiles">
-          <span data-icon="cloud" data-icon-size="15"></span>
-          <span data-i18n="compose.from_cloud"></span>
+      <div class="compose-row compose-extra-row compose-bcc-row" data-if="showBcc">
+        <span class="compose-row-label" aria-hidden="true"></span>
+        <input class="compose-row-input compose-extra-input" data-model="bcc" autocomplete="off" data-attr-placeholder="bccLabel" data-attr-aria-label="bccLabel" />
+        <button type="button" class="icon-button compose-extra-close" data-action="hideBcc" data-attr-title="bccRemove" data-attr-aria-label="bccRemove">
+          <span data-icon="x" data-icon-size="14"></span>
         </button>
       </div>
-      <p class="compose-files-hint" data-i18n="compose.attachments_hint"></p>
-      <ul class="compose-files" data-if="hasFiles">
-        <div data-repeat="files">
-          <li class="compose-file">
-            <span data-icon="file" data-icon-size="13"></span>
-            <span class="compose-file-name" data-field="name"></span>
-            <span class="compose-file-size" data-field="sizeText"></span>
-            <button type="button" class="icon-button" data-action="removeFile" data-action-arg-field="index" aria-label="Убрать">
-              <span data-icon="x" data-icon-size="12"></span>
-            </button>
-          </li>
-        </div>
-      </ul>
-      <ul class="compose-files compose-cloud-files" data-if="hasCloudFiles">
-        <div data-repeat="cloudFiles">
-          <li class="compose-file is-cloud">
-            <span data-icon="cloud" data-icon-size="13"></span>
-            <span class="compose-file-name" data-field="name"></span>
-            <span class="compose-file-size" data-field="sizeText"></span>
-            <span class="compose-cloud-expiry" data-field="expiresText"></span>
-            <a class="icon-button" data-attr-href="url" data-attr-title="openTitle" data-attr-aria-label="openTitle" target="_blank" rel="noopener noreferrer">
-              <span data-icon="download" data-icon-size="13"></span>
-            </a>
-            <button type="button" class="icon-button" data-action="removeCloudFile" data-action-arg-field="index" aria-label="Убрать">
-              <span data-icon="x" data-icon-size="12"></span>
-            </button>
-          </li>
-        </div>
-      </ul>
-      <p class="compose-cloud-state" data-if="cloudBusy" data-field="cloudProgress"></p>
+      <div class="compose-row compose-subject-row">
+        <label class="compose-row-label" data-i18n="compose.subject"></label>
+        <input class="compose-row-input" data-model="subject" />
+        <span class="compose-row-right" aria-hidden="true"></span>
+      </div>
     </div>
+    <div class="compose-divider" aria-hidden="true"></div>
+    <div class="compose-attach-row">
+      <label class="ghost-button compose-attach-button">
+        <span data-icon="paperclip" data-icon-size="15"></span>
+        <span data-field="attachLabel"></span>
+        <input type="file" multiple hidden data-change-action="pickFiles" />
+      </label>
+      <button type="button" class="ghost-button compose-attach-button" data-if="cloudEnabled" data-action="pickCloudFiles">
+        <span data-icon="cloud" data-icon-size="15"></span>
+        <span data-i18n="compose.from_cloud"></span>
+      </button>
+    </div>
+    <p class="compose-files-hint" data-i18n="compose.attachments_hint"></p>
+    <ul class="compose-files" data-if="hasFiles">
+      <div data-repeat="files">
+        <li class="compose-file">
+          <span data-icon="file" data-icon-size="13"></span>
+          <span class="compose-file-name" data-field="name"></span>
+          <span class="compose-file-size" data-field="sizeText"></span>
+          <button type="button" class="icon-button" data-action="removeFile" data-action-arg-field="index" aria-label="Убрать">
+            <span data-icon="x" data-icon-size="12"></span>
+          </button>
+        </li>
+      </div>
+    </ul>
+    <ul class="compose-files compose-cloud-files" data-if="hasCloudFiles">
+      <div data-repeat="cloudFiles">
+        <li class="compose-file is-cloud">
+          <span data-icon="cloud" data-icon-size="13"></span>
+          <span class="compose-file-name" data-field="name"></span>
+          <span class="compose-file-size" data-field="sizeText"></span>
+          <span class="compose-cloud-expiry" data-field="expiresText"></span>
+          <a class="icon-button" data-attr-href="url" data-attr-title="openTitle" data-attr-aria-label="openTitle" target="_blank" rel="noopener noreferrer">
+            <span data-icon="download" data-icon-size="13"></span>
+          </a>
+          <button type="button" class="icon-button" data-action="removeCloudFile" data-action-arg-field="index" aria-label="Убрать">
+            <span data-icon="x" data-icon-size="12"></span>
+          </button>
+        </li>
+      </div>
+    </ul>
+    <p class="compose-cloud-state" data-if="cloudBusy" data-field="cloudProgress"></p>
+    <div class="compose-divider" aria-hidden="true"></div>
+    <div class="compose-extras" data-if="hasExtras">
+      <label class="compose-extra-select" data-if="hasTemplates">
+        <span data-i18n="compose.template"></span>
+        <select data-model="templateID">
+          <option value="" data-i18n="compose.no_template"></option>
+          <option data-repeat="templateOptions" data-attr-value="id" data-field="title"></option>
+        </select>
+      </label>
+      <label class="compose-extra-select" data-if="hasSignatures">
+        <span data-i18n="compose.signature"></span>
+        <select data-model="signatureID">
+          <option value="" data-i18n="compose.no_signature"></option>
+          <option data-repeat="signatureOptions" data-attr-value="id" data-field="title"></option>
+        </select>
+      </label>
+    </div>
+    <div class="compose-editor" data-slot="editor"></div>
     <p class="dialog-error" role="alert" data-if="error" data-field="error"></p>
     <footer class="compose-pane-foot">
-      <button type="button" class="ghost-button" data-action="close" data-i18n="actions.cancel"></button>
       <div class="send-actions">
-        <button type="button" class="ghost-button" data-action="saveDraft" data-disabled-if="saveDisabled" data-field="saveLabel"></button>
+        <button type="submit" class="primary-button" data-disabled-if="sendDisabled" data-field="sendLabel"></button>
         <details class="send-later">
-          <summary class="icon-button" title="Отправить позже" aria-label="Отправить позже">
+          <summary class="icon-button" data-attr-title="sendLaterLabel" data-attr-aria-label="sendLaterLabel">
             <span data-icon="calendar" data-icon-size="16"></span>
           </summary>
           <div class="send-later-popup">
@@ -122,8 +128,9 @@
             <button type="button" class="primary-button" data-action="sendLater" data-i18n="compose.schedule"></button>
           </div>
         </details>
-        <button type="submit" class="primary-button" data-disabled-if="sendDisabled" data-field="sendLabel"></button>
+        <button type="button" class="ghost-button" data-action="saveDraft" data-disabled-if="saveDisabled" data-field="saveLabel"></button>
       </div>
+      <button type="button" class="ghost-button compose-cancel" data-action="close" data-i18n="actions.cancel"></button>
     </footer>
   </form>
 </section>

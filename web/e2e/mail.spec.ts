@@ -431,7 +431,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       return
     }
     if (method === 'GET' && p === '/drafts/draft-1@test') {
-      await json({ message_id: 'draft-1@test', account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', cc_addrs: '', subject: 'Черновик с файлом', text: 'Текст черновика', has_attachments: true, attachments: [{ index: 0, filename: 'отчёт.txt', content_type: 'text/plain', size: 6, url: '/mail2one/api/v1/drafts/draft-1%40test/attachments/0' }] })
+      await json({ message_id: 'draft-1@test', account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', cc_addrs: '', subject: 'Черновик с файлом', cc_addrs: '', bcc_addrs: '', text: 'Текст черновика', has_attachments: true, attachments: [{ index: 0, filename: 'отчёт.txt', content_type: 'text/plain', size: 6, url: '/mail2one/api/v1/drafts/draft-1%40test/attachments/0' }] })
       return
     }
     if (method === 'GET' && p === '/drafts/draft-1@test/attachments/0') {
@@ -701,6 +701,7 @@ test('черновик с вложением сразу открывается �
   await expect(page.locator('.reading-draft')).toHaveCount(0)
   await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
   await expect(composer.locator('.compose-file-size')).not.toHaveText('')
+  await expect(composer.locator('.compose-sender-input')).toHaveValue('Test <test@example.org>')
   expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
 })
 
@@ -738,12 +739,69 @@ test('черновик из списка открывается сразу в р
   await expect(page.locator('.reading-draft')).toHaveCount(0)
 })
 
+test('Письмо: компактная форма, отправитель из ящика, копия и скрытая', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { filesEnabled: true })
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  // Отправитель собран из настроек ящика, но поле можно редактировать.
+  const sender = composer.locator('.compose-sender-input')
+  await expect(sender).toHaveValue('Test <test@example.org>')
+  await expect(composer.locator('.compose-mailbox')).toHaveValue('1')
+  await expect(composer.locator('.compose-row-label').filter({ hasText: 'От кого' })).toBeVisible()
+  await expect(composer.locator('.compose-attach-row')).toContainText('Прикрепить файл')
+  await expect(composer.locator('.compose-attach-row')).toContainText('Из облака')
+  // Ссылки «копия» и «скрытая» раскрывают поля ниже; крестик прячет поле.
+  await composer.locator('button.compose-link').filter({ hasText: 'копия' }).click()
+  const ccRow = composer.locator('.compose-cc-row')
+  await expect(ccRow).toBeVisible()
+  await ccRow.locator('input').fill('copy@example.org')
+  await composer.locator('button.compose-link').filter({ hasText: 'скрытая' }).click()
+  const bccRow = composer.locator('.compose-bcc-row')
+  await expect(bccRow).toBeVisible()
+  await bccRow.locator('input').fill('hidden@example.org')
+  await ccRow.locator('.compose-extra-close').click()
+  await expect(composer.locator('.compose-cc-row')).toHaveCount(0)
+  await expect(composer.locator('button.compose-link').filter({ hasText: 'копия' })).toBeVisible()
+  await composer.locator('button.compose-link').filter({ hasText: 'копия' }).click()
+  await composer.locator('.compose-cc-row input').fill('copy@example.org')
+  // Тема и получатель на месте, вложения выше редактора, кнопки в нужном порядке.
+  const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
+  await field('Кому').fill('to@example.org')
+  await field('Тема').fill('Компактная форма')
+  await sender.fill('Свой <custom@example.org>')
+  const order = await composer.evaluate((el) => {
+    const subject = el.querySelector('.compose-subject-line')?.getBoundingClientRect().top ?? 0
+    const attach = el.querySelector('.compose-attach-row')?.getBoundingClientRect().top ?? 0
+    const toolbar = el.querySelector('.rich-editor-toolbar')?.getBoundingClientRect().top ?? 0
+    const editor = el.querySelector('.rich-editor')?.getBoundingClientRect().top ?? 0
+    const buttons = [...el.querySelectorAll('.compose-pane-foot > .send-actions > button, .compose-pane-foot > .send-actions > details > summary, .compose-pane-foot > button')].map((item) => item.textContent?.trim() || item.getAttribute('aria-label') || '')
+    return { subject, attach, toolbar, editor, buttons }
+  })
+  expect(order.subject).toBeLessThan(order.attach)
+  expect(order.attach).toBeLessThan(order.toolbar)
+  expect(order.toolbar).toBeLessThan(order.editor)
+  expect(order.buttons).toEqual(['Отправить', 'Отправить позже', 'Сохранить', 'Отмена'])
+  await composer.locator('.compose-pane-foot button').filter({ hasText: 'Сохранить' }).click()
+  await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
+  const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
+  expect(saved?.body).toContain('name="bcc"')
+  expect(saved?.body).toContain('hidden@example.org')
+  expect(saved?.body).toContain('name="cc"')
+  expect(saved?.body).toContain('copy@example.org')
+  expect(saved?.body).toContain('name="from_name"')
+  expect(saved?.body).toContain('Свой')
+  expect(saved?.body).toContain('name="from_addr"')
+  expect(saved?.body).toContain('custom@example.org')
+  await expect(composer).toHaveCount(0)
+})
+
 test('HTML-композер: форматирование и HTML в черновике', async ({ page }) => {
   const state = await openApp(page, [{ id: 1, subject: 'Письмо' }])
   await page.locator('.app-sidebar .compose-button').click()
   const composer = page.locator('.compose-pane')
   await expect(composer).toBeVisible()
-  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
   await field('Кому').fill('to@example.org')
   await field('Тема').fill('HTML тест')
   const editor = composer.locator('.rich-editor')
@@ -1093,7 +1151,7 @@ test('Письмо: вложения больше 25 МБ автоматичес
   await page.locator('.app-sidebar .compose-button').click()
   const composer = page.locator('.compose-pane')
   await expect(composer).toBeVisible()
-  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
   await field('Кому').fill('to@example.org')
   await field('Тема').fill('Большое вложение')
   // 26 МБ: больше лимита 25 МБ, поэтому файл должен уйти в облако.
@@ -1117,7 +1175,7 @@ test('Письмо: файл из облака вставляется плашк
   await page.locator('.app-sidebar .compose-button').click()
   const composer = page.locator('.compose-pane')
   await expect(composer).toBeVisible()
-  await composer.locator('.file-row button').filter({ hasText: 'Из облака' }).click()
+  await composer.locator('.compose-attach-row button').filter({ hasText: 'Из облака' }).click()
   await expect(page.locator('.cloud-picker')).toBeVisible()
   await page.locator('.cloud-picker-row').filter({ hasText: 'из-облака.pdf' }).click()
   await page.locator('.cloud-picker-foot .primary-button').click()
@@ -1153,7 +1211,7 @@ test('Письмо: автосохранения нет, кнопка Сохра
   await page.locator('.app-sidebar .compose-button').click()
   const composer = page.locator('.compose-pane')
   await expect(composer).toBeVisible()
-  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  const field = (label: string) => composer.locator('.compose-row').filter({ hasText: label }).locator('input').first()
   await field('Кому').fill('to@example.org')
   await field('Тема').fill('Ручное сохранение')
   await composer.locator('.rich-editor').click()
@@ -1177,7 +1235,7 @@ test('Письмо: меню «Отправить позже» закрывае�
   const details = composer.locator('details.send-later')
   await details.locator('summary').click()
   expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(true)
-  await composer.locator('label.field').filter({ hasText: 'Тема' }).locator('input').click()
+  await composer.locator('.compose-row').filter({ hasText: 'Тема' }).locator('input').click()
   expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false)
   await details.locator('summary').click()
   await page.keyboard.press('Escape')

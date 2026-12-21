@@ -229,6 +229,7 @@ CREATE TABLE IF NOT EXISTS drafts (
 	from_addr TEXT NOT NULL,
 	to_addrs TEXT NOT NULL,
 	cc_addrs TEXT NOT NULL DEFAULT '',
+	bcc_addrs TEXT NOT NULL DEFAULT '',
 	subject TEXT NOT NULL DEFAULT '',
 	raw BLOB NOT NULL,
 	created_at INTEGER NOT NULL,
@@ -437,6 +438,9 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "files", "deleted_at", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "drafts", "bcc_addrs", "TEXT NOT NULL DEFAULT ''"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "rules", "position", "INTEGER NOT NULL DEFAULT 0"); err != nil {

@@ -18,6 +18,20 @@ function fileSizeText(bytes: number): string {
   return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
 }
 
+// Отправитель в форме: «Имя <email>» или просто email; можно править руками.
+function formatSender(name: string, email: string): string {
+  const n = name.trim()
+  const e = email.trim()
+  return n && n !== e ? `${n} <${e}>` : e
+}
+
+function parseSender(raw: string): { name: string; addr: string } {
+  const value = raw.trim()
+  const match = value.match(/^(.*?)\s*<([^<>]+)>\s*$/)
+  if (match) return { name: match[1].trim(), addr: match[2].trim() }
+  return { name: '', addr: value }
+}
+
 export interface ComposerInitial {
   message_id: string
   account_id: number
@@ -25,6 +39,7 @@ export interface ComposerInitial {
   from_addr: string
   to: string
   cc?: string
+  bcc?: string
   subject: string
   text: string
   html?: string
@@ -45,12 +60,17 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   const { t, locale } = useI18n()
   const { templates } = useTheme()
   const available = accounts.filter((item) => item.enabled)
-  const [accountID, setAccountID] = useState(initial?.account_id ?? (available[0] ?? accounts[0])?.id ?? 0)
-  const account = accounts.find((item) => item.id === accountID) ?? available[0] ?? accounts[0]
-  const [fromName, setFromName] = useState(initial?.from_name ?? account?.name ?? account?.email ?? '')
-  const [fromAddr, setFromAddr] = useState(initial?.from_addr ?? account?.email ?? '')
+  const fallbackAccount = available[0] ?? accounts[0]
+  const initialAccount = accounts.find((item) => item.id === (initial?.account_id ?? fallbackAccount?.id)) ?? fallbackAccount
+  const [accountID, setAccountID] = useState(initialAccount?.id ?? 0)
+  // Отправитель собирается из настроек выбранного ящика и меняется вместе с ним;
+  // поле можно отредактировать вручную.
+  const [fromText, setFromText] = useState(formatSender(initialAccount?.name || '', initialAccount?.email || ''))
   const [to, setTo] = useState(initial?.to ?? '')
   const [cc, setCc] = useState(initial?.cc ?? '')
+  const [bcc, setBcc] = useState(initial?.bcc ?? '')
+  const [showCc, setShowCc] = useState(Boolean(initial?.cc?.trim()))
+  const [showBcc, setShowBcc] = useState(Boolean(initial?.bcc?.trim()))
   const [subject, setSubject] = useState(initial?.subject ?? '')
   const [text, setText] = useState(initial?.text ?? '')
   const [html, setHTML] = useState(initial?.html ?? plainTextToHTML(initial?.text ?? ''))
@@ -79,8 +99,8 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   const appliedSignatureRef = useRef('')
   const contactsTimer = useRef<number | null>(null)
   const fileInput = useRef<HTMLInputElement>(null)
-  const stateRef = useRef({ accountID, fromName, fromAddr, to, cc, subject, text, html, files, cloudFiles, draftID })
-  stateRef.current = { accountID, fromName, fromAddr, to, cc, subject, text, html, files, cloudFiles, draftID }
+  const stateRef = useRef({ accountID, fromText, to, cc, bcc, subject, text, html, files, cloudFiles, draftID })
+  stateRef.current = { accountID, fromText, to, cc, bcc, subject, text, html, files, cloudFiles, draftID }
   const dirtyRef = useRef(false)
 
   const markDirty = () => {
@@ -165,7 +185,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     }
   }
 
-  const hasContent = (subject !== '' || text !== '' || html !== '' || to !== '' || cc !== '' || files.length > 0 || cloudFiles.length > 0)
+  const hasContent = (subject !== '' || text !== '' || html !== '' || to !== '' || cc !== '' || bcc !== '' || files.length > 0 || cloudFiles.length > 0)
 
   const performSave = async (): Promise<string> => {
     if (cloudUploadRef.current) {
@@ -173,7 +193,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     }
     let current = stateRef.current
     if (!current.accountID) return ''
-    if (!current.draftID && !current.subject && !current.text && !current.to && !current.cc && current.files.length === 0 && current.cloudFiles.length === 0) return ''
+    if (!current.draftID && !current.subject && !current.text && !current.to && !current.cc && !current.bcc && current.files.length === 0 && current.cloudFiles.length === 0) return ''
     const currentTotal = current.files.reduce((sum, file) => sum + file.size, 0) + current.cloudFiles.reduce((sum, file) => sum + file.size, 0)
     if (current.files.length > 0 && currentTotal > MAX_ATTACHMENT_BYTES) {
       if (!cloudEnabled) {
@@ -192,11 +212,14 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     setError('')
     const saveSeq = dirtySeqRef.current
     const form = new FormData()
+    const sender = parseSender(current.fromText)
+    const currentAccount = accounts.find((item) => item.id === current.accountID)
     form.append('account_id', String(current.accountID))
-    form.append('from_name', current.fromName)
-    form.append('from_addr', current.fromAddr)
+    form.append('from_name', sender.name || currentAccount?.name || sender.addr)
+    form.append('from_addr', sender.addr)
     form.append('to', current.to)
     form.append('cc', current.cc)
+    form.append('bcc', current.bcc)
     form.append('subject', current.subject)
     form.append('text', current.text)
     form.append('html', current.html)
@@ -264,7 +287,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
         if (!alive) return
         setSignatures(data.signatures)
         if (initial?.message_id || signatureAppliedRef.current) return
-        const address = fromAddr.trim().toLowerCase()
+        const address = parseSender(fromText).addr.trim().toLowerCase()
         const matches = data.signatures.filter((sig) => {
           if (!sig.default) return false
           if (sig.account_id && sig.account_id !== accountID) return false
@@ -509,17 +532,55 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   const attachmentTotalBytes = files.reduce((sum, file) => sum + file.size, 0) + cloudFiles.reduce((sum, file) => sum + file.size, 0)
   const needsOffload = files.length > 0 && attachmentTotalBytes > MAX_ATTACHMENT_BYTES
   const sendDisabled = busy || !hasContent || inheritedLoading || cloudBusy || (needsOffload && !cloudEnabled)
+  const focusComposeInput = (selector: string) => {
+    requestAnimationFrame(() => {
+      const input = document.querySelector<HTMLInputElement>(selector)
+      if (input) {
+        input.focus()
+        input.select?.()
+      }
+    })
+  }
+  const openCc = () => {
+    setShowCc(true)
+    focusComposeInput('.compose-cc-row input')
+  }
+  const openBcc = () => {
+    setShowBcc(true)
+    focusComposeInput('.compose-bcc-row input')
+  }
+  const hideCc = () => {
+    if (cc) markDirty()
+    setCc('')
+    setShowCc(false)
+  }
+  const hideBcc = () => {
+    if (bcc) markDirty()
+    setBcc('')
+    setShowBcc(false)
+  }
   const picker = cloudPickerOpen ? (
     <CloudFilePicker onClose={() => setCloudPickerOpen(false)} onPick={addCloudLinks} />
   ) : null
 
   if (templates.composer) {
     const data = {
-      multiAccount: available.length > 1,
+      hasAccounts: available.length > 0,
       accounts: available.map((item) => ({ id: item.id, email: item.email })),
-      fromName,
-      fromAddr,
+      fromText,
+      fromLabel: t('compose.from_row'),
+      mailboxLabel: t('compose.mailbox'),
       to,
+      cc,
+      bcc,
+      showCc,
+      showBcc,
+      ccLink: t('compose.cc_link'),
+      bccLink: t('compose.bcc_link'),
+      ccLabel: t('compose.cc'),
+      bccLabel: t('compose.bcc'),
+      ccRemove: t('compose.hide_cc'),
+      bccRemove: t('compose.hide_bcc'),
       subject,
       text,
       error,
@@ -528,7 +589,9 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
       sendLabel: busy ? t('common.loading') : t('actions.send'),
       saveDisabled: saving || busy || inheritedLoading || cloudBusy || !hasContent,
       saveLabel: saving ? t('compose.saving') : t('compose.save'),
-      attachLabel: t('compose.files'),
+      attachLabel: t('compose.attach_file'),
+      hasExtras: mailTemplates.length > 0 || signatures.length > 0,
+      sendLaterLabel: t('compose.send_later'),
       hasFiles: files.length > 0,
       files: files.map((file, index) => ({
         index,
@@ -567,16 +630,15 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
           setAccountID(id)
           const next = accounts.find((item) => item.id === id)
           if (next) {
-            setFromName(next.name || next.email)
-            setFromAddr(next.email)
+            setFromText(formatSender(next.name || '', next.email))
           }
           markDirty()
         }
       },
-      fromName: { value: fromName, onChange: (value: string) => { setFromName(value); markDirty() } },
-      fromAddr: { value: fromAddr, onChange: (value: string) => { setFromAddr(value); markDirty() } },
+      fromText: { value: fromText, onChange: (value: string) => { setFromText(value); markDirty() } },
       to: { value: to, onChange: handleToChange },
       cc: { value: cc, onChange: (value: string) => { setCc(value); markDirty() } },
+      bcc: { value: bcc, onChange: (value: string) => { setBcc(value); markDirty() } },
       subject: { value: subject, onChange: (value: string) => { setSubject(value); markDirty() } },
       text: { value: text, onChange: (value: string) => { setText(value); markDirty() } },
       sendLater: { value: sendLater, onChange: setSendLater },
@@ -600,6 +662,10 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
           },
           pickCloudFiles: () => setCloudPickerOpen(true),
           saveDraft: () => { void saveAndClose() },
+          openCc,
+          openBcc,
+          hideCc,
+          hideBcc,
           removeCloudFile: (_event, index) => {
             setCloudFiles((current) => current.filter((_, i) => i !== Number(index)))
             markDirty()
@@ -643,50 +709,213 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
         </button>
       </header>
       <form className="compose-pane-form" onSubmit={(event) => void send(event)}>
-        {available.length > 1 ? (
-          <label className="field">
-            <span>{t('compose.from')}</span>
-            <select
-              value={accountID}
-              onChange={(event) => {
-                const id = Number(event.target.value)
-                setAccountID(id)
-                const next = accounts.find((item) => item.id === id)
-                if (next) {
-                  setFromName(next.name || next.email)
-                  setFromAddr(next.email)
-                }
-                markDirty()
-              }}
-            >
-              {available.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
-            </select>
-          </label>
-        ) : null}
-        <div className="compose-row">
-          <label className="field">
-            <span>{t('compose.from_name')}</span>
-            <input value={fromName} onChange={(event) => { setFromName(event.target.value); markDirty() }} />
-          </label>
-          <label className="field">
-            <span>{t('compose.from_addr')}</span>
-            <input type="email" value={fromAddr} onChange={(event) => { setFromAddr(event.target.value); markDirty() }} />
-          </label>
+        <div className="compose-letter">
+          <div className="compose-row compose-sender-row">
+            <label className="compose-row-label" htmlFor="compose-from">{t('compose.from_row')}</label>
+            <input
+              id="compose-from"
+              className="compose-row-input compose-sender-input"
+              value={fromText}
+              autoComplete="off"
+              onChange={(event) => { setFromText(event.target.value); markDirty() }}
+            />
+            <div className="compose-row-right">
+              {!showCc ? (
+                <button type="button" className="compose-link" onClick={openCc}>{t('compose.cc_link')}</button>
+              ) : null}
+              {!showBcc ? (
+                <button type="button" className="compose-link" onClick={openBcc}>{t('compose.bcc_link')}</button>
+              ) : null}
+              {available.length > 0 ? (
+                <select
+                  className="compose-mailbox"
+                  value={accountID}
+                  aria-label={t('compose.mailbox')}
+                  title={t('compose.mailbox')}
+                  onChange={(event) => {
+                    const id = Number(event.target.value)
+                    setAccountID(id)
+                    const next = accounts.find((item) => item.id === id)
+                    if (next) setFromText(formatSender(next.name || '', next.email))
+                    markDirty()
+                  }}
+                >
+                  {available.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
+                </select>
+              ) : null}
+            </div>
+          </div>
+          <div className="compose-row compose-to-row">
+            <label className="compose-row-label" htmlFor="compose-to">{t('compose.to')}</label>
+            <input
+              id="compose-to"
+              className="compose-row-input"
+              value={to}
+              required
+              autoComplete="off"
+              onChange={(event) => { setTo(event.target.value); markDirty() }}
+            />
+            <span className="compose-row-right" aria-hidden="true" />
+          </div>
+          {suggestions.length > 0 ? (
+            <div className="contact-suggestions">
+              {suggestions.map((item) => (
+                <button type="button" className="contact-suggestion" key={item.address} onClick={() => pickContact(item.address)}>
+                  <span className="contact-suggestion-name">{item.name}</span>
+                  <span className="contact-suggestion-address">{item.address}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {showCc ? (
+            <div className="compose-row compose-extra-row compose-cc-row">
+              <span className="compose-row-label" aria-hidden="true" />
+              <input
+                className="compose-row-input compose-extra-input"
+                value={cc}
+                placeholder={t('compose.cc')}
+                aria-label={t('compose.cc')}
+                autoComplete="off"
+                onChange={(event) => { setCc(event.target.value); markDirty() }}
+              />
+              <button type="button" className="icon-button compose-extra-close" title={t('compose.hide_cc')} aria-label={t('compose.hide_cc')} onClick={hideCc}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          ) : null}
+          {showBcc ? (
+            <div className="compose-row compose-extra-row compose-bcc-row">
+              <span className="compose-row-label" aria-hidden="true" />
+              <input
+                className="compose-row-input compose-extra-input"
+                value={bcc}
+                placeholder={t('compose.bcc')}
+                aria-label={t('compose.bcc')}
+                autoComplete="off"
+                onChange={(event) => { setBcc(event.target.value); markDirty() }}
+              />
+              <button type="button" className="icon-button compose-extra-close" title={t('compose.hide_bcc')} aria-label={t('compose.hide_bcc')} onClick={hideBcc}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          ) : null}
+          <div className="compose-row compose-subject-row">
+            <label className="compose-row-label" htmlFor="compose-subject">{t('compose.subject')}</label>
+            <input
+              id="compose-subject"
+              className="compose-row-input"
+              value={subject}
+              onChange={(event) => { setSubject(event.target.value); markDirty() }}
+            />
+            <span className="compose-row-right" aria-hidden="true" />
+          </div>
         </div>
-        <label className="field">
-          <span>{t('compose.to')}</span>
-          <input value={to} onChange={(event) => { setTo(event.target.value); markDirty() }} required />
-        </label>
-        <label className="field">
-          <span>{t('compose.cc')}</span>
-          <input value={cc} onChange={(event) => { setCc(event.target.value); markDirty() }} />
-        </label>
-        <label className="field">
-          <span>{t('compose.subject')}</span>
-          <input value={subject} onChange={(event) => { setSubject(event.target.value); markDirty() }} />
-        </label>
-        <div className="field field-text">
-          <span>{t('compose.body')}</span>
+        <div className="compose-divider" aria-hidden="true" />
+        <div className="compose-attach-row">
+          <button type="button" className="ghost-button compose-attach-button" onClick={() => fileInput.current?.click()}>
+            <Icon name="paperclip" size={15} />
+            {t('compose.attach_file')}
+          </button>
+          {cloudEnabled ? (
+            <button type="button" className="ghost-button compose-attach-button" onClick={() => setCloudPickerOpen(true)}>
+              <Icon name="cloud" size={15} />
+              {t('compose.from_cloud')}
+            </button>
+          ) : null}
+          <input
+            ref={fileInput}
+            type="file"
+            multiple
+            hidden
+            onChange={(event) => {
+              const selected = Array.from(event.target.files ?? [])
+              event.target.value = ''
+              addLocalFiles(selected)
+            }}
+          />
+        </div>
+        <p className="compose-files-hint">{t('compose.attachments_hint')}</p>
+        {files.length > 0 ? (
+          <ul className="compose-files">
+            {files.map((file, index) => (
+              <li className="compose-file" key={file.name + index}>
+                <Icon name="file" size={13} />
+                <span className="compose-file-name">{file.name}</span>
+                <span className="compose-file-size">
+                  {file.size > 1024 * 1024
+                    ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
+                    : Math.max(1, Math.round(file.size / 1024)) + ' KB'}
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('actions.remove')}
+                  onClick={() => {
+                    setFiles((current) => current.filter((_, i) => i !== index))
+                    markDirty()
+                  }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {cloudFiles.length > 0 ? (
+          <ul className="compose-files compose-cloud-files">
+            {cloudFiles.map((file, index) => (
+              <li className="compose-file is-cloud" key={'cloud' + file.file_id + file.token}>
+                <Icon name="cloud" size={13} />
+                <span className="compose-file-name">{file.name}</span>
+                <span className="compose-file-size">{fileSizeText(file.size)}</span>
+                <span className="compose-cloud-expiry">{cloudExpiresText(file)}</span>
+                <a className="icon-button" href={file.url} target="_blank" rel="noopener noreferrer" title={t('compose.cloud_open')} aria-label={t('compose.cloud_open')}>
+                  <Icon name="download" size={13} />
+                </a>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('actions.remove')}
+                  onClick={() => {
+                    setCloudFiles((current) => current.filter((_, i) => i !== index))
+                    markDirty()
+                  }}
+                >
+                  <Icon name="x" size={12} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {cloudBusy ? <p className="compose-cloud-state" role="status">{cloudProgress}</p> : null}
+        <div className="compose-divider" aria-hidden="true" />
+        {mailTemplates.length > 0 || signatures.length > 0 ? (
+          <div className="compose-extras">
+            {mailTemplates.length > 0 ? (
+              <label className="compose-extra-select">
+                <span>{t('compose.template')}</span>
+                <select value="" onChange={(event) => { applyTemplate(event.target.value); event.target.value = '' }}>
+                  <option value="">{t('compose.no_template')}</option>
+                  {mailTemplates.map((item) => (
+                    <option key={item.id} value={item.id}>{item.title}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+            {signatures.length > 0 ? (
+              <label className="compose-extra-select">
+                <span>{t('compose.signature')}</span>
+                <select value={signatureID} onChange={(event) => applySignature(event.target.value)}>
+                  <option value="">{t('compose.no_signature')}</option>
+                  {signatures.map((sig) => (
+                    <option key={sig.id} value={sig.id}>{sig.title || sig.body.split('\n')[0] || t('signatures.untitled')}</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+          </div>
+        ) : null}
+        <div className="compose-editor">
           <RichTextEditor
             value={html}
             onChange={(nextHtml, nextText) => {
@@ -697,116 +926,11 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
             placeholder={t('compose.body')}
           />
         </div>
-        {signatures.length > 0 ? (
-          <label className="field">
-            <span>{t('compose.signature')}</span>
-            <select value={signatureID} onChange={(event) => applySignature(event.target.value)}>
-              <option value="">{t('compose.no_signature')}</option>
-              {signatures.map((sig) => (
-                <option key={sig.id} value={sig.id}>{sig.title || sig.body.split('\n')[0] || t('signatures.untitled')}</option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {mailTemplates.length > 0 ? (
-          <label className="field">
-            <span>{t('compose.template')}</span>
-            <select value="" onChange={(event) => { applyTemplate(event.target.value); event.target.value = '' }}>
-              <option value="">{t('compose.no_template')}</option>
-              {mailTemplates.map((item) => (
-                <option key={item.id} value={item.id}>{item.title}</option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        <div className="field">
-          <span>{t('compose.files')}</span>
-          <div className="file-row">
-            <button type="button" className="ghost-button" onClick={() => fileInput.current?.click()}>
-              <Icon name="paperclip" size={15} />
-              {t('compose.files')}
-            </button>
-            {cloudEnabled ? (
-              <button type="button" className="ghost-button" onClick={() => setCloudPickerOpen(true)}>
-                <Icon name="cloud" size={15} />
-                {t('compose.from_cloud')}
-              </button>
-            ) : null}
-            <input
-              ref={fileInput}
-              type="file"
-              multiple
-              hidden
-              onChange={(event) => {
-                const selected = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                addLocalFiles(selected)
-              }}
-            />
-          </div>
-          <p className="compose-files-hint">{t('compose.attachments_hint')}</p>
-          {files.length > 0 ? (
-            <ul className="compose-files">
-              {files.map((file, index) => (
-                <li className="compose-file" key={file.name + index}>
-                  <Icon name="file" size={13} />
-                  <span className="compose-file-name">{file.name}</span>
-                  <span className="compose-file-size">
-                    {file.size > 1024 * 1024
-                      ? (file.size / (1024 * 1024)).toFixed(1) + ' MB'
-                      : Math.max(1, Math.round(file.size / 1024)) + ' KB'}
-                  </span>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t('actions.remove')}
-                    onClick={() => {
-                      setFiles((current) => current.filter((_, i) => i !== index))
-                      markDirty()
-                    }}
-                  >
-                    <Icon name="x" size={12} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {cloudFiles.length > 0 ? (
-            <ul className="compose-files compose-cloud-files">
-              {cloudFiles.map((file, index) => (
-                <li className="compose-file is-cloud" key={'cloud' + file.file_id + file.token}>
-                  <Icon name="cloud" size={13} />
-                  <span className="compose-file-name">{file.name}</span>
-                  <span className="compose-file-size">{fileSizeText(file.size)}</span>
-                  <span className="compose-cloud-expiry">{cloudExpiresText(file)}</span>
-                  <a className="icon-button" href={file.url} target="_blank" rel="noopener noreferrer" title={t('compose.cloud_open')} aria-label={t('compose.cloud_open')}>
-                    <Icon name="download" size={13} />
-                  </a>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label={t('actions.remove')}
-                    onClick={() => {
-                      setCloudFiles((current) => current.filter((_, i) => i !== index))
-                      markDirty()
-                    }}
-                  >
-                    <Icon name="x" size={12} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {cloudBusy ? <p className="compose-cloud-state" role="status">{cloudProgress}</p> : null}
-        </div>
         {error ? <p className="dialog-error" role="alert">{error}</p> : null}
         <footer className="compose-pane-foot">
-          <button type="button" className="ghost-button" onClick={() => void close()}>
-            {t('actions.cancel')}
-          </button>
           <div className="send-actions">
-            <button type="button" className="ghost-button" disabled={saving || busy || inheritedLoading || cloudBusy || !hasContent} onClick={() => { void saveAndClose() }}>
-              {saving ? t('compose.saving') : t('compose.save')}
+            <button type="submit" className="primary-button" disabled={sendDisabled}>
+              {busy ? t('common.loading') : t('actions.send')}
             </button>
             <details className="send-later">
               <summary className="icon-button" title={t('compose.send_later')} aria-label={t('compose.send_later')}>
@@ -827,10 +951,13 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
                 </button>
               </div>
             </details>
-            <button type="submit" className="primary-button" disabled={busy || !hasContent}>
-              {busy ? t('common.loading') : t('actions.send')}
+            <button type="button" className="ghost-button" disabled={saving || busy || inheritedLoading || cloudBusy || !hasContent} onClick={() => { void saveAndClose() }}>
+              {saving ? t('compose.saving') : t('compose.save')}
             </button>
           </div>
+          <button type="button" className="ghost-button compose-cancel" onClick={() => void close()}>
+            {t('actions.cancel')}
+          </button>
         </footer>
       </form>
     </section>

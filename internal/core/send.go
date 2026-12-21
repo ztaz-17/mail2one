@@ -32,6 +32,7 @@ type SendInput struct {
 	FromAddr         string
 	To               string
 	Cc               string
+	Bcc              string
 	Subject          string
 	Text             string
 	HTML             string
@@ -76,7 +77,15 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 			return err
 		}
 	}
+	var bcc []string
+	if strings.TrimSpace(in.Bcc) != "" {
+		bcc, err = parseRecipients(in.Bcc)
+		if err != nil {
+			return err
+		}
+	}
 	envelope := append(append([]string{}, recipients...), cc...)
+	envelope = append(envelope, bcc...)
 	if strings.TrimSpace(in.Subject) == "" && strings.TrimSpace(in.Text) == "" {
 		return errors.New("core: пустое письмо")
 	}
@@ -118,7 +127,7 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 		if err := s.st.SaveDraft(tx, store.Draft{
 			MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
 			ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "),
-			Subject: in.Subject, Raw: raw,
+			BccAddrs: strings.Join(bcc, ", "), Subject: in.Subject, Raw: raw,
 		}); err != nil {
 			return err
 		}

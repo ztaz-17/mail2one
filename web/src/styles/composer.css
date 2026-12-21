@@ -1,0 +1,267 @@
+/* Компактная форма письма: ровные строки «От кого / Кому / Тема» с общей
+   колонкой подписей, вложения, оформление и текст. Без синих рамок у полей:
+   строки подсвечиваются мягким фоном при фокусе, как остальные поля темы. */
+
+.compose-pane .compose-pane-form {
+  gap: 0;
+}
+
+.compose-pane .compose-letter {
+  display: flex;
+  flex-direction: column;
+}
+
+.compose-pane .compose-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 40px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm, 8px);
+}
+
+.compose-pane .compose-row:focus-within {
+  background: var(--color-field-bg, var(--color-bg-subtle));
+}
+
+.compose-pane .compose-row-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.compose-pane .compose-row-input {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px !important;
+  height: 34px;
+  padding: 5px 2px !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--color-text) !important;
+  font: inherit;
+  font-size: 14px;
+  font-weight: var(--font-weight-normal, 400);
+}
+
+.compose-pane .compose-row-input:focus,
+.compose-pane .compose-row-input:focus-visible {
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}
+
+.compose-pane .compose-row-input::placeholder {
+  color: var(--color-text-faint);
+}
+
+.compose-pane .compose-row-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.compose-pane .compose-link {
+  flex: none;
+  padding: 4px 1px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.compose-pane .compose-link:hover,
+.compose-pane .compose-link:focus-visible {
+  color: var(--color-text);
+  outline: none;
+  box-shadow: none;
+}
+
+.compose-pane .compose-pane-form .compose-mailbox {
+  flex: none;
+  width: auto;
+  max-width: 190px;
+  min-height: 32px !important;
+  height: 32px;
+  padding: 4px 8px !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: var(--radius-sm, 8px) !important;
+  background: var(--color-field-bg, var(--color-bg-subtle)) !important;
+  color: var(--color-text) !important;
+  font: inherit;
+  font-size: 12.5px;
+  box-shadow: none !important;
+}
+
+.compose-pane .compose-pane-form .compose-mailbox:focus,
+.compose-pane .compose-pane-form .compose-mailbox:focus-visible {
+  outline: none !important;
+  border-color: var(--color-border-strong) !important;
+  box-shadow: none !important;
+}
+
+.compose-pane .compose-extra-row {
+  min-height: 36px;
+}
+
+.compose-pane .compose-extra-row .compose-row-label {
+  cursor: default;
+}
+
+.compose-pane .compose-extra-close {
+  flex: none;
+  color: var(--color-text-faint);
+}
+
+.compose-pane .compose-extra-close:hover,
+.compose-pane .compose-extra-close:focus-visible {
+  color: var(--color-text);
+  outline: none;
+  box-shadow: none;
+}
+
+.compose-pane .compose-divider {
+  height: 1px;
+  margin: 6px 0;
+  background: var(--color-border);
+}
+
+.compose-pane .compose-attach-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px;
+}
+
+.compose-pane .compose-attach-button {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+}
+
+.compose-pane .compose-attach-button input[type='file'] {
+  display: none !important;
+}
+
+.compose-pane .compose-files-hint {
+  margin: 0 6px;
+}
+
+.compose-pane .compose-files,
+.compose-pane .compose-cloud-files {
+  margin-left: 6px;
+  margin-right: 6px;
+}
+
+.compose-pane .compose-letter .contact-suggestions {
+  margin-left: 76px;
+}
+
+.compose-pane .compose-extras {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0 6px 2px;
+}
+
+.compose-pane .compose-extra-select {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--color-text-faint);
+  font-size: 12px;
+}
+
+.compose-pane .compose-extra-select > span {
+  white-space: nowrap;
+}
+
+.compose-pane .compose-extra-select select {
+  width: auto;
+  max-width: 220px;
+  height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm, 8px);
+  background: var(--color-field-bg, var(--color-bg-subtle));
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.compose-pane .compose-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.compose-pane .compose-editor > * {
+  min-width: 0;
+}
+
+.compose-pane .compose-pane-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.compose-pane .compose-pane-foot .send-actions {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.compose-pane .compose-cancel {
+  margin-left: auto;
+}
+
+@media (max-width: 720px) {
+  .compose-pane .compose-row {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    column-gap: 8px;
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .compose-pane .compose-sender-row {
+    grid-template-columns: 52px minmax(0, 1fr);
+  }
+  .compose-pane .compose-sender-row .compose-row-right {
+    grid-column: 2 / -1;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    padding-bottom: 4px;
+  }
+  .compose-pane .compose-letter .contact-suggestions {
+    margin-left: 62px;
+  }
+  .compose-pane .compose-attach-row,
+  .compose-pane .compose-extras {
+    padding-left: 2px;
+    padding-right: 2px;
+  }
+  .compose-pane .compose-pane-foot {
+    align-items: stretch;
+  }
+  .compose-pane .compose-pane-foot .send-actions {
+    flex: 1 1 100%;
+  }
+}

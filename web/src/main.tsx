@@ -4,6 +4,7 @@ import { App } from './app/App'
 import { applyTheme, readThemeMode } from './theme'
 import './styles/boot.css'
 import './styles/files.css'
+import './styles/composer.css'
 
 // Тему применяем до первого рендера: не мигаем чужой палитрой.
 applyTheme(readThemeMode())

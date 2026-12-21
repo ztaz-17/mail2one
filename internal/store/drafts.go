@@ -16,6 +16,7 @@ type Draft struct {
 	FromAddr  string
 	ToAddrs   string
 	CcAddrs   string
+	BccAddrs  string
 	Subject   string
 	Raw       []byte
 	CreatedAt time.Time
@@ -26,14 +27,14 @@ type Draft struct {
 func (s *Store) SaveDraft(ctx context.Context, draft Draft) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `
-INSERT INTO drafts(message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, subject, raw, created_at, updated_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO drafts(message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, bcc_addrs, subject, raw, created_at, updated_at)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(message_id) DO UPDATE SET
 	account_id = excluded.account_id, from_name = excluded.from_name, from_addr = excluded.from_addr,
-	to_addrs = excluded.to_addrs, cc_addrs = excluded.cc_addrs, subject = excluded.subject, raw = excluded.raw,
-	updated_at = excluded.updated_at`,
+	to_addrs = excluded.to_addrs, cc_addrs = excluded.cc_addrs, bcc_addrs = excluded.bcc_addrs,
+	subject = excluded.subject, raw = excluded.raw, updated_at = excluded.updated_at`,
 			draft.MessageID, draft.AccountID, draft.FromName, draft.FromAddr, draft.ToAddrs, draft.CcAddrs,
-			draft.Subject, draft.Raw, time.Now().Unix(), time.Now().Unix())
+			draft.BccAddrs, draft.Subject, draft.Raw, time.Now().Unix(), time.Now().Unix())
 		if err != nil {
 			return fmt.Errorf("store: черновик: %w", err)
 		}
@@ -46,10 +47,10 @@ func (s *Store) GetDraft(ctx context.Context, messageID string) (Draft, error) {
 	var d Draft
 	var created, updated int64
 	err := s.read.QueryRowContext(ctx, `
-SELECT message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, subject, raw, created_at, updated_at
+SELECT message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, bcc_addrs, subject, raw, created_at, updated_at
 FROM drafts WHERE message_id = ?`, messageID).
-		Scan(&d.MessageID, &d.AccountID, &d.FromName, &d.FromAddr, &d.ToAddrs, &d.CcAddrs, &d.Subject,
-			&d.Raw, &created, &updated)
+		Scan(&d.MessageID, &d.AccountID, &d.FromName, &d.FromAddr, &d.ToAddrs, &d.CcAddrs, &d.BccAddrs,
+			&d.Subject, &d.Raw, &created, &updated)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Draft{}, ErrNotFound
 	}
@@ -64,7 +65,7 @@ FROM drafts WHERE message_id = ?`, messageID).
 // ListDrafts отдаёт локальные черновики по времени изменения.
 func (s *Store) ListDrafts(ctx context.Context) ([]Draft, error) {
 	rows, err := s.read.QueryContext(ctx, `
-SELECT message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, subject, created_at, updated_at
+SELECT message_id, account_id, from_name, from_addr, to_addrs, cc_addrs, bcc_addrs, subject, created_at, updated_at
 FROM drafts ORDER BY updated_at DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("store: черновики: %w", err)
@@ -75,7 +76,7 @@ FROM drafts ORDER BY updated_at DESC`)
 		var d Draft
 		var created, updated int64
 		if err := rows.Scan(&d.MessageID, &d.AccountID, &d.FromName, &d.FromAddr, &d.ToAddrs, &d.CcAddrs,
-			&d.Subject, &created, &updated); err != nil {
+			&d.BccAddrs, &d.Subject, &created, &updated); err != nil {
 			return nil, fmt.Errorf("store: чтение черновика: %w", err)
 		}
 		d.CreatedAt = time.Unix(created, 0)

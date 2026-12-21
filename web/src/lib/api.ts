@@ -406,6 +406,7 @@ export interface Draft {
   from_addr: string
   to: string
   cc_addrs?: string
+  bcc_addrs?: string
   subject: string
   updated_at: string
   scheduled_at?: number

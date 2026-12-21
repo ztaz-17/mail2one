@@ -24,6 +24,7 @@ type DraftView struct {
 	FromAddr    string `json:"from_addr"`
 	To          string `json:"to"`
 	CcAddrs     string `json:"cc_addrs,omitempty"`
+	BccAddrs    string `json:"bcc_addrs,omitempty"`
 	Subject     string `json:"subject"`
 	UpdatedAt   string `json:"updated_at"`
 	ScheduledAt int64  `json:"scheduled_at,omitempty"`
@@ -62,6 +63,7 @@ type DraftInput struct {
 	FromAddr         string
 	To               string
 	Cc               string
+	Bcc              string
 	Subject          string
 	Text             string
 	HTML             string
@@ -117,6 +119,13 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 			return DraftView{}, err
 		}
 	}
+	var bcc []string
+	if strings.TrimSpace(in.Bcc) != "" {
+		bcc, err = parseRecipients(in.Bcc)
+		if err != nil {
+			return DraftView{}, err
+		}
+	}
 	cloudLinks, err := s.ResolveCloudAttachments(ctx, in.CloudAttachments, in.PublicBase)
 	if err != nil {
 		return DraftView{}, err
@@ -131,7 +140,8 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 	if err := s.st.WithTx(ctx, func(tx context.Context) error {
 		if err := s.st.SaveDraft(tx, store.Draft{
 			MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
-			ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "), Subject: in.Subject, Raw: raw,
+			ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "),
+			BccAddrs: strings.Join(bcc, ", "), Subject: in.Subject, Raw: raw,
 		}); err != nil {
 			return err
 		}
@@ -251,6 +261,7 @@ func (s *Service) ScheduleDraft(ctx context.Context, messageID string, at time.T
 	}
 	recipients := splitAddresses(draft.ToAddrs)
 	recipients = append(recipients, splitAddresses(draft.CcAddrs)...)
+	recipients = append(recipients, splitAddresses(draft.BccAddrs)...)
 	folder, folderErr := s.folderByRole(ctx, account.ID, "drafts")
 	if err := s.st.WithTx(ctx, func(tx context.Context) error {
 		if err := s.st.UpsertOutbox(tx, store.Outbox{
@@ -595,7 +606,7 @@ func (s *Service) draftView(ctx context.Context, messageID string) (DraftView, e
 	}
 	view := DraftView{
 		MessageID: draft.MessageID, AccountID: draft.AccountID, FromName: draft.FromName,
-		FromAddr: draft.FromAddr, To: draft.ToAddrs, CcAddrs: draft.CcAddrs, Subject: draft.Subject,
+		FromAddr: draft.FromAddr, To: draft.ToAddrs, CcAddrs: draft.CcAddrs, BccAddrs: draft.BccAddrs, Subject: draft.Subject,
 		UpdatedAt: draft.UpdatedAt.Format(time.RFC3339),
 	}
 	if item, err := s.st.GetOutbox(ctx, messageID); err == nil {

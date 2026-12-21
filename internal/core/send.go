@@ -103,23 +103,30 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 	}
 	// Локально принимаем письмо в outbox и сразу отвечаем. SMTP выполнит
 	// sync-процесс в фоне; ошибка отправки останется в статусе черновика.
-	if err := s.st.SaveDraft(ctx, store.Draft{
-		MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
-		ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "),
-		Subject: in.Subject, Raw: raw,
+	if err := s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.SaveDraft(tx, store.Draft{
+			MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
+			ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "),
+			Subject: in.Subject, Raw: raw,
+		}); err != nil {
+			return err
+		}
+		if err := s.st.UpsertOutbox(tx, store.Outbox{
+			MessageID: messageID, AccountID: account.ID, FromAddr: fromAddr,
+			Recipients: strings.Join(envelope, ", "), ScheduledAt: time.Now(),
+			Status: "pending", Attempts: 0,
+		}); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, journalSendKind, cfg.ID,
+			"Письмо поставлено в очередь: "+strings.Join(envelope, ", "), in.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
 	}); err != nil {
 		return err
 	}
-	if err := s.st.UpsertOutbox(ctx, store.Outbox{
-		MessageID: messageID, AccountID: account.ID, FromAddr: fromAddr,
-		Recipients: strings.Join(envelope, ", "), ScheduledAt: time.Now(),
-		Status: "pending", Attempts: 0,
-	}); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, journalSendKind, cfg.ID,
-		"Письмо поставлено в очередь: "+strings.Join(envelope, ", "), in.Subject)
-	s.BroadcastEvent("mail")
 	go s.processOutbox(context.Background())
 	return nil
 }

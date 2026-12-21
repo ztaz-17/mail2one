@@ -203,7 +203,7 @@ func (s *Store) GetFolder(ctx context.Context, id int64) (Folder, error) {
 	var f Folder
 	var synced int64
 	var manual int
-	err := s.read.QueryRowContext(ctx, `
+	err := s.reader(ctx).QueryRowContext(ctx, `
 SELECT id, account_id, name, delimiter, role, manual_role, uid_validity, last_uid, total_cnt, unread_cnt, COALESCE(synced_at, 0)
 FROM folders WHERE id = ?`, id).Scan(&f.ID, &f.AccountID, &f.Name, &f.Delimiter, &f.Role, &manual,
 		&f.UIDValidity, &f.LastUID, &f.Total, &f.Unread, &synced)
@@ -387,7 +387,7 @@ func (s *Store) GetBody(ctx context.Context, messageID int64) ([]byte, error) {
 
 // ListMissingBodies отдаёт письма папки без сохранённого тела.
 func (s *Store) ListMissingBodies(ctx context.Context, folderID int64, limit int) ([]Message, error) {
-	rows, err := s.read.QueryContext(ctx, `
+	rows, err := s.reader(ctx).QueryContext(ctx, `
 SELECT m.id, m.uid FROM messages m LEFT JOIN bodies b ON b.message_id = m.id
 WHERE m.folder_id = ? AND b.message_id IS NULL ORDER BY m.uid LIMIT ?`, folderID, limit)
 	if err != nil {

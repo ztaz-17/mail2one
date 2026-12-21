@@ -134,24 +134,28 @@ func (s *Service) DeleteLabel(ctx context.Context, id int64) error {
 		}
 		byAccount[message.AccountID][name] = append(byAccount[message.AccountID][name], message.UID)
 	}
-	for accountID, folders := range byAccount {
-		if s.labelsLocalOnly(ctx, accountID) {
-			continue
-		}
-		for folderName, uids := range folders {
-			if err := s.enqueueAction(ctx, accountID, contracts.ActionJob{
-				Kind: contracts.ActionKeywords, Folder: folderName, UIDs: uids, Remove: []string{label.Keyword},
-			}); err != nil {
-				return err
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		for accountID, folders := range byAccount {
+			if s.labelsLocalOnly(tx, accountID) {
+				continue
+			}
+			for folderName, uids := range folders {
+				if err := s.enqueueAction(tx, accountID, contracts.ActionJob{
+					Kind: contracts.ActionKeywords, Folder: folderName, UIDs: uids, Remove: []string{label.Keyword},
+				}); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	if err := s.st.DeleteLabel(ctx, id); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, "action", 0, "Удалена метка "+label.Name, label.Keyword)
-	s.BroadcastEvent("mail")
-	return nil
+		if err := s.st.DeleteLabel(tx, id); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", 0, "Удалена метка "+label.Name, label.Keyword); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // UpdateLabelName меняет только отображаемое имя; ключ IMAP (keyword)
@@ -277,49 +281,55 @@ func (s *Service) setMessageFlagsLocal(ctx context.Context, messageID int64, see
 	if err != nil {
 		return err
 	}
-	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionFlags, Folder: folder.Name, UID: message.UID, Add: add, Remove: remove,
-	}); err != nil {
-		return err
-	}
-	if seen != nil || flagged != nil {
-		if err := s.st.UpdateMessageFlags(ctx, messageID, seen, flagged); err != nil {
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionFlags, Folder: folder.Name, UID: message.UID, Add: add, Remove: remove,
+		}); err != nil {
 			return err
 		}
-		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-	}
-	s.BroadcastEvent("mail")
-	return nil
+		if seen != nil || flagged != nil {
+			if err := s.st.UpdateMessageFlags(tx, messageID, seen, flagged); err != nil {
+				return err
+			}
+			if err := s.st.RecalcFolderCounts(tx, message.FolderID); err != nil {
+				return err
+			}
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // SetMessageSeen ставит или снимает пометку прочитано.
 func (s *Service) SetMessageSeen(ctx context.Context, messageID int64, seen bool) error {
 	add, remove := flagOps("\\Seen", seen)
 	value := seen
-	if err := s.setMessageFlagsLocal(ctx, messageID, &value, nil, add, remove); err != nil {
-		return err
-	}
-	action := "Снята пометка прочитано"
-	if seen {
-		action = "Письмо помечено прочитанным"
-	}
-	_ = s.addJournal(ctx, "action", 0, action, fmt.Sprintf("message_id=%d", messageID))
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.setMessageFlagsLocal(tx, messageID, &value, nil, add, remove); err != nil {
+			return err
+		}
+		action := "Снята пометка прочитано"
+		if seen {
+			action = "Письмо помечено прочитанным"
+		}
+		return s.addJournal(tx, "action", 0, action, fmt.Sprintf("message_id=%d", messageID))
+	})
 }
 
 // SetMessageFlagged ставит или снимает звёздочку.
 func (s *Service) SetMessageFlagged(ctx context.Context, messageID int64, flagged bool) error {
 	add, remove := flagOps("\\Flagged", flagged)
 	value := flagged
-	if err := s.setMessageFlagsLocal(ctx, messageID, nil, &value, add, remove); err != nil {
-		return err
-	}
-	action := "Снята звёздочка"
-	if flagged {
-		action = "Поставлена звёздочка"
-	}
-	_ = s.addJournal(ctx, "action", 0, action, fmt.Sprintf("message_id=%d", messageID))
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.setMessageFlagsLocal(tx, messageID, nil, &value, add, remove); err != nil {
+			return err
+		}
+		action := "Снята звёздочка"
+		if flagged {
+			action = "Поставлена звёздочка"
+		}
+		return s.addJournal(tx, "action", 0, action, fmt.Sprintf("message_id=%d", messageID))
+	})
 }
 
 func flagOps(flag string, value bool) (add, remove []string) {
@@ -376,22 +386,26 @@ func (s *Service) AddMessageLabels(ctx context.Context, messageID int64, labelID
 			ids = append(ids, l.ID)
 		}
 	}
-	if !s.labelsLocalOnly(ctx, message.AccountID) {
-		folder, ferr := s.st.GetFolder(ctx, message.FolderID)
-		if ferr == nil {
-			if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-				Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Add: keywords,
-			}); err != nil {
-				return err
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if !s.labelsLocalOnly(tx, message.AccountID) {
+			folder, ferr := s.st.GetFolder(tx, message.FolderID)
+			if ferr == nil {
+				if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+					Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Add: keywords,
+				}); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, "action", 0, "Поставлены метки", keywordList(labels))
-	s.BroadcastEvent("mail")
-	return nil
+		if err := s.st.SetMessageLabels(tx, messageID, ids); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", 0, "Поставлены метки", keywordList(labels)); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // RemoveMessageLabels снимает метки с письма локально и ставит снятие
@@ -424,22 +438,26 @@ func (s *Service) RemoveMessageLabels(ctx context.Context, messageID int64, labe
 			ids = append(ids, l.ID)
 		}
 	}
-	if !s.labelsLocalOnly(ctx, message.AccountID) {
-		folder, ferr := s.st.GetFolder(ctx, message.FolderID)
-		if ferr == nil {
-			if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-				Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Remove: keywords,
-			}); err != nil {
-				return err
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if !s.labelsLocalOnly(tx, message.AccountID) {
+			folder, ferr := s.st.GetFolder(tx, message.FolderID)
+			if ferr == nil {
+				if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+					Kind: contracts.ActionKeywords, Folder: folder.Name, UID: message.UID, Remove: keywords,
+				}); err != nil {
+					return err
+				}
 			}
 		}
-	}
-	if err := s.st.SetMessageLabels(ctx, messageID, ids); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, "action", 0, "Сняты метки", keywordList(labels))
-	s.BroadcastEvent("mail")
-	return nil
+		if err := s.st.SetMessageLabels(tx, messageID, ids); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", 0, "Сняты метки", keywordList(labels)); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 func (s *Service) labelsByIDs(ctx context.Context, ids []int64) ([]store.Label, error) {

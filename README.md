@@ -113,6 +113,11 @@ make deps           # проверка границ модулей
 ./scripts/dev.sh    # локальный запуск на 127.0.0.1:8090
 ```
 
+`./scripts/dev.sh` и `-mode all` только для локальной разработки: три роли
+(core, sync, web) работают в одном процессе. Боевой запуск - три отдельных
+юнита, см. [deploy/README.md](deploy/README.md); их связку в CI проверяет
+`./scripts/process-smoke.sh`.
+
 Фронтенд:
 
 ```bash

@@ -7,21 +7,36 @@ import (
 	"mail2one/internal/contracts"
 )
 
-// BroadcastEvent пишет событие в SQLite-Outbox. Web читает его из базы и
-// отдаёт SSE; память процесса core больше не является транспортом событий.
+// BroadcastEvent пишет событие в SQLite-Outbox отдельной транзакцией.
 // Read-only сервис web события не пишет.
 func (s *Service) BroadcastEvent(event string) {
-	s.BroadcastEventWithPayload(event, "")
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s.broadcastEvent(ctx, event, "")
+}
+
+// BroadcastEventCtx пишет событие в переданном контексте. Если ctx пришёл из
+// store.WithTx, событие коммитится в одной транзакции с локальным изменением.
+func (s *Service) BroadcastEventCtx(ctx context.Context, event string) {
+	s.broadcastEvent(ctx, event, "")
 }
 
 // BroadcastEventWithPayload пишет событие с JSON-данными для клиента.
-// Используется, например, для ошибки асинхронного действия.
 func (s *Service) BroadcastEventWithPayload(event, payload string) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s.broadcastEvent(ctx, event, payload)
+}
+
+// BroadcastEventWithPayloadCtx как BroadcastEventWithPayload, но в транзакции.
+func (s *Service) BroadcastEventWithPayloadCtx(ctx context.Context, event, payload string) {
+	s.broadcastEvent(ctx, event, payload)
+}
+
+func (s *Service) broadcastEvent(ctx context.Context, event, payload string) {
 	if s.readOnly || s.st == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
 	if _, err := s.st.AddEvent(ctx, event, payload, time.Now()); err != nil {
 		s.log.Warn("событие не записано", "type", event, "error", err)
 	}

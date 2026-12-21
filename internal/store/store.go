@@ -25,6 +25,40 @@ type Store struct {
 	writeMu sync.Mutex
 }
 
+type txContextKey struct{}
+
+// txFromContext достаёт открытую транзакцию, если вызов идёт внутри WithTx.
+func txFromContext(ctx context.Context) *sql.Tx {
+	tx, _ := ctx.Value(txContextKey{}).(*sql.Tx)
+	return tx
+}
+
+// WithTx объединяет несколько операций store в одну транзакцию. Вложенные
+// вызовы store-методов с этим ctx присоединяются к ней, поэтому локальное
+// изменение, запись в очередь и событие коммитятся атомарно.
+func (s *Store) WithTx(ctx context.Context, fn func(context.Context) error) error {
+	if txFromContext(ctx) != nil {
+		return fn(ctx)
+	}
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		return fn(context.WithValue(ctx, txContextKey{}, tx))
+	})
+}
+
+// readQueryer возвращает транзакцию для чтения собственных незакоммиченных
+// изменений, если она есть, иначе обычный пул чтения.
+type readQueryer interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) reader(ctx context.Context) readQueryer {
+	if tx := txFromContext(ctx); tx != nil {
+		return tx
+	}
+	return s.read
+}
+
 const schemaVersion = "15"
 
 const schema = `
@@ -483,8 +517,12 @@ func (s *Store) ensureLabelColumn(ctx context.Context, column, definition string
 	return s.ensureColumn(ctx, "labels", column, definition)
 }
 
-// withWrite выполняет функцию в транзакции одного писателя.
+// withWrite выполняет функцию в транзакции одного писателя. Если контекст
+// уже несёт транзакцию WithTx, операция идёт внутри неё без нового lock.
 func (s *Store) withWrite(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	if tx := txFromContext(ctx); tx != nil {
+		return fn(tx)
+	}
 	s.writeMu.Lock()
 	defer s.writeMu.Unlock()
 	tx, err := s.db.BeginTx(ctx, nil)

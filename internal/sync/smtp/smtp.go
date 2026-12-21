@@ -7,9 +7,11 @@ package smtp
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"net/smtp"
+	"net/textproto"
 	"strconv"
 	"strings"
 	"time"
@@ -79,12 +81,22 @@ func Send(ctx context.Context, server contracts.ServerConfig, from string, to []
 		return fmt.Errorf("smtp: запись письма: %w", err)
 	}
 	if err := writer.Close(); err != nil {
+		return classifyDataCloseError(err)
+	}
+	// Сервер уже принял письмо (250 после точки). Ошибка QUIT означает лишь
+	// проблему закрытия сессии, повторять отправку из-за неё нельзя.
+	_ = client.Quit()
+	return nil
+}
+
+// classifyDataCloseError различает отказ SMTP на финальной точке (письмо
+// точно не принято) и обрыв связи после отправки точки (результат неизвестен).
+func classifyDataCloseError(err error) error {
+	var protoErr *textproto.Error
+	if errors.As(err, &protoErr) {
 		return fmt.Errorf("smtp: завершение письма: %w", err)
 	}
-	if err := client.Quit(); err != nil {
-		return fmt.Errorf("smtp: завершение сессии: %w", err)
-	}
-	return nil
+	return &contracts.AmbiguousSendError{Err: fmt.Errorf("smtp: завершение письма: %w", err)}
 }
 
 // Check проверяет соединение и вход в SMTP без отправки письма.

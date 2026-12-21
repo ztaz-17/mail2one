@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"strings"
 	"time"
 
@@ -147,7 +148,7 @@ func (w *Worker) processAccount(ctx context.Context, accountID int64, jobs []con
 				}
 				continue
 			}
-			permanent := errors.Is(err, contracts.ErrConflict) || isMissingError(err)
+			permanent := permanentActionError(job.Kind, err)
 			w.log.Warn("действие не выполнено", "kind", job.Kind, "id", job.ID, "error", err)
 			if ferr := w.host.FailAction(ctx, job, err, permanent); ferr != nil {
 				w.log.Warn("очередь действий: перенос ошибки", "error", ferr)
@@ -226,4 +227,38 @@ func isMissingError(err error) bool {
 	text := strings.ToLower(err.Error())
 	return strings.Contains(text, "not found") || strings.Contains(text, "no such") ||
 		strings.Contains(text, "doesn't exist") || strings.Contains(text, "does not exist")
+}
+
+func folderKind(kind contracts.ActionKind) bool {
+	return kind == contracts.ActionFolderCreate || kind == contracts.ActionFolderRename || kind == contracts.ActionFolderDelete
+}
+
+// permanentActionError: отказ сервера на папку (уже есть, нет прав, неверное
+// имя) не лечится повтором, поэтому показываем ошибку сразу, а не через
+// несколько минут backoff. Сетевые и временные сбои по-прежнему повторяются.
+func permanentActionError(kind contracts.ActionKind, err error) bool {
+	if errors.Is(err, contracts.ErrConflict) || isMissingError(err) {
+		return true
+	}
+	if !folderKind(kind) || err == nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var netErr net.Error
+	if errors.As(err, &netErr) {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	for _, marker := range []string{
+		"connection", "connect:", "timeout", "timed out", "temporary", "try again",
+		"unavailable", "eof", "broken pipe", "reset by peer", "network", "closed",
+		"too many", "overload", "busy", "421", "4.3.", "4.4.",
+	} {
+		if strings.Contains(text, marker) {
+			return false
+		}
+	}
+	return true
 }

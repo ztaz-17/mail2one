@@ -30,27 +30,30 @@ func (s *Service) BulkFolderAction(ctx context.Context, folderID int64, action s
 	for _, message := range messages {
 		uids = append(uids, message.UID)
 	}
-	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionFlags, Folder: folder.Name, UIDs: uids, Add: []string{"\\Seen"},
+	if err := s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, folder.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionFlags, Folder: folder.Name, UIDs: uids, Add: []string{"\\Seen"},
+		}); err != nil {
+			return err
+		}
+		seen := true
+		for _, message := range messages {
+			if err := s.st.UpdateMessageFlags(tx, message.ID, &seen, nil); err != nil {
+				return err
+			}
+		}
+		result.Updated = len(messages)
+		if err := s.st.RecalcFolderCounts(tx, folderID); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", folder.AccountID,
+			fmt.Sprintf("Вся папка прочитана: %s", folder.Name), fmt.Sprintf("писем: %d", result.Updated)); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
 	}); err != nil {
 		return BulkResult{}, err
 	}
-	seen := true
-	updated := 0
-	for _, message := range messages {
-		if err := s.st.UpdateMessageFlags(ctx, message.ID, &seen, nil); err != nil {
-			result.Failed++
-			result.Errors = append(result.Errors, err.Error())
-			continue
-		}
-		updated++
-	}
-	result.Updated = updated
-	_ = s.st.RecalcFolderCounts(ctx, folderID)
-	if result.Updated > 0 {
-		_ = s.addJournal(ctx, "action", folder.AccountID,
-			fmt.Sprintf("Вся папка прочитана: %s", folder.Name), fmt.Sprintf("писем: %d", result.Updated))
-	}
-	s.BroadcastEvent("mail")
 	return result, nil
 }

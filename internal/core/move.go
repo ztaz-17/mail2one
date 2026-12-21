@@ -56,28 +56,35 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 		}
 		return nil
 	}
-	// Локальная запись и очередь: HTTP-ответ не ждёт IMAP. Целевая папка
-	// получает письмо после синка, но счётчик обновляем сразу, чтобы дерево
-	// не откатывалось до прихода серверных данных.
-	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
-		Target: target.Name, MessageID: message.MessageID,
-	}); err != nil {
-		return err
-	}
-	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
-		return err
-	}
-	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-	unreadDelta := 0
-	if !message.Seen {
-		unreadDelta = 1
-	}
-	_ = s.st.AdjustFolderCounts(ctx, target.ID, 1, unreadDelta)
-	_ = s.addJournal(ctx, "action", message.AccountID,
-		"Письмо перемещено в "+target.Name, message.Subject)
-	s.BroadcastEvent("mail")
-	return nil
+	// Локальная запись, очередь и хук коммитятся одной транзакцией:
+	// HTTP-ответ не ждёт IMAP, а падение не оставит полуприменённое состояние.
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
+			Target: target.Name, MessageID: message.MessageID,
+		}); err != nil {
+			return err
+		}
+		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
+			return err
+		}
+		if err := s.st.RecalcFolderCounts(tx, message.FolderID); err != nil {
+			return err
+		}
+		unreadDelta := 0
+		if !message.Seen {
+			unreadDelta = 1
+		}
+		if err := s.st.AdjustFolderCounts(tx, target.ID, 1, unreadDelta); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", message.AccountID,
+			"Письмо перемещено в "+target.Name, message.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // moveMessageAcrossAccounts переносит письмо в папку другого ящика: кладёт
@@ -156,42 +163,56 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 		return err
 	}
 	if source.Role == "trash" {
-		if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-			Kind: contracts.ActionDelete, Folder: source.Name, UID: message.UID,
-		}); err != nil {
-			return err
-		}
-		if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
-			return err
-		}
-		_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-		_ = s.addJournal(ctx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject)
-		s.BroadcastEvent("mail")
-		return nil
+		return s.st.WithTx(ctx, func(tx context.Context) error {
+			if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionDelete, Folder: source.Name, UID: message.UID,
+			}); err != nil {
+				return err
+			}
+			if err := s.st.DeleteMessage(tx, message.ID); err != nil {
+				return err
+			}
+			if err := s.st.RecalcFolderCounts(tx, message.FolderID); err != nil {
+				return err
+			}
+			if err := s.addJournal(tx, "action", message.AccountID, "Письмо удалено навсегда", message.Subject); err != nil {
+				return err
+			}
+			s.BroadcastEventCtx(tx, "mail")
+			return nil
+		})
 	}
 
 	trash, err := s.trashFolder(ctx, message.AccountID)
 	if err != nil {
 		return err
 	}
-	if err := s.enqueueAction(ctx, message.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
-		Target: trash.Name, MessageID: message.MessageID,
-	}); err != nil {
-		return err
-	}
-	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
-		return err
-	}
-	_ = s.st.RecalcFolderCounts(ctx, message.FolderID)
-	unreadDelta := 0
-	if !message.Seen {
-		unreadDelta = 1
-	}
-	_ = s.st.AdjustFolderCounts(ctx, trash.ID, 1, unreadDelta)
-	_ = s.addJournal(ctx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject)
-	s.BroadcastEvent("mail")
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
+			Target: trash.Name, MessageID: message.MessageID,
+		}); err != nil {
+			return err
+		}
+		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
+			return err
+		}
+		if err := s.st.RecalcFolderCounts(tx, message.FolderID); err != nil {
+			return err
+		}
+		unreadDelta := 0
+		if !message.Seen {
+			unreadDelta = 1
+		}
+		if err := s.st.AdjustFolderCounts(tx, trash.ID, 1, unreadDelta); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, "action", message.AccountID, "Письмо перемещено в Корзину", message.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // trashFolder находит Корзину ящика.

@@ -72,19 +72,23 @@ func (s *Service) CreateFolder(ctx context.Context, accountID int64, name string
 	if len(folders) > 0 && folders[0].Delimiter != "" {
 		delimiter = folders[0].Delimiter
 	}
-	if _, err := s.st.UpsertFolder(ctx, store.Folder{
-		AccountID: accountID, Name: name, Delimiter: delimiter, Role: "", UIDValidity: 0,
-	}); err != nil {
-		return err
-	}
-	if err := s.enqueueAction(ctx, accountID, contracts.ActionJob{
-		Kind: contracts.ActionFolderCreate, Folder: name,
-	}); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, journalSystemKind, accountID, "Создана папка "+name, "")
-	s.BroadcastEvent("mail")
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if _, err := s.st.UpsertFolder(tx, store.Folder{
+			AccountID: accountID, Name: name, Delimiter: delimiter, Role: "", UIDValidity: 0,
+		}); err != nil {
+			return err
+		}
+		if err := s.enqueueAction(tx, accountID, contracts.ActionJob{
+			Kind: contracts.ActionFolderCreate, Folder: name,
+		}); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, journalSystemKind, accountID, "Создана папка "+name, ""); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // RenameFolder переименовывает несистемную папку на сервере.
@@ -122,18 +126,22 @@ func (s *Service) RenameFolder(ctx context.Context, folderID int64, name string)
 			return ErrFolderExists
 		}
 	}
-	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionFolderRename, Folder: folder.Name, Target: name,
-	}); err != nil {
-		return err
-	}
-	if err := s.st.UpdateFolderName(ctx, folder.ID, name); err != nil {
-		return err
-	}
-	_ = s.addJournal(ctx, journalSystemKind, folder.AccountID,
-		"Папка переименована: "+folder.Name+" -> "+name, "")
-	s.BroadcastEvent("mail")
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, folder.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionFolderRename, Folder: folder.Name, Target: name,
+		}); err != nil {
+			return err
+		}
+		if err := s.st.UpdateFolderName(tx, folder.ID, name); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, journalSystemKind, folder.AccountID,
+			"Папка переименована: "+folder.Name+" -> "+name, ""); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // DeleteFolder удаляет папку на сервере. Непустую папку удаляем только
@@ -159,18 +167,22 @@ func (s *Service) DeleteFolder(ctx context.Context, folderID int64, allowNonEmpt
 	if !account.Enabled {
 		return fmt.Errorf("%w: ящик выключен", ErrInvalidFolder)
 	}
-	if err := s.enqueueAction(ctx, folder.AccountID, contracts.ActionJob{
-		Kind: contracts.ActionFolderDelete, Folder: folder.Name,
-	}); err != nil {
-		return err
-	}
-	if err := s.st.DeleteFolderLocal(ctx, folder.ID); err != nil {
-		s.log.Warn("локальное удаление папки", "error", err)
-	}
-	_ = s.addJournal(ctx, journalSystemKind, folder.AccountID,
-		"Удалена папка "+folder.Name, fmt.Sprintf("писем: %d", folder.Total))
-	s.BroadcastEvent("mail")
-	return nil
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.enqueueAction(tx, folder.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionFolderDelete, Folder: folder.Name,
+		}); err != nil {
+			return err
+		}
+		if err := s.st.DeleteFolderLocal(tx, folder.ID); err != nil {
+			return err
+		}
+		if err := s.addJournal(tx, journalSystemKind, folder.AccountID,
+			"Удалена папка "+folder.Name, fmt.Sprintf("писем: %d", folder.Total)); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 func validateFolderName(name string) (string, error) {

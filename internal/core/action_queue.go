@@ -15,6 +15,17 @@ const (
 	actionMaxBackoff  = 10 * time.Minute
 )
 
+// actionAttemptsLimit: у папок меньше повторов, чтобы временная ошибка не
+// висела минутами; отказ сервера sync всё равно помечает постоянным.
+func actionAttemptsLimit(kind contracts.ActionKind) int {
+	switch kind {
+	case contracts.ActionFolderCreate, contracts.ActionFolderRename, contracts.ActionFolderDelete:
+		return 3
+	default:
+		return actionMaxAttempts
+	}
+}
+
 // enqueueAction кладёт отложенное действие в durable-очередь и будит
 // sync-воркер. Сеть в этом вызове не участвует.
 func (s *Service) enqueueAction(ctx context.Context, accountID int64, job contracts.ActionJob) error {
@@ -88,26 +99,34 @@ func (s *Service) CompleteAction(ctx context.Context, job contracts.ActionJob) e
 // сверка локальной базы с сервером через синхронизацию.
 func (s *Service) FailAction(ctx context.Context, job contracts.ActionJob, cause error, permanent bool) error {
 	attempts := job.Attempts + 1
-	if permanent || attempts >= actionMaxAttempts {
-		if err := s.st.CompleteAction(ctx, job.ID); err != nil {
-			return err
-		}
+	if permanent || attempts >= actionAttemptsLimit(job.Kind) {
 		detail := "действие " + string(job.Kind) + " не выполнено"
 		if cause != nil {
 			detail += ": " + cause.Error()
 		}
-		_ = s.addJournal(ctx, "action", job.AccountID, "Ошибка действия с письмом", detail)
-		s.log.Warn("действие не выполнено", "kind", job.Kind, "id", job.ID, "error", cause)
-		// Локальные оптимистичные сущности, которых нет на сервере,
-		// убираем; остальное вернёт сверка синком.
-		message := s.cleanupFailedAction(ctx, job)
-		if message != "" {
-			payload, _ := json.Marshal(map[string]string{"message": message})
-			s.BroadcastEventWithPayload("action_error", string(payload))
+		err := s.st.WithTx(ctx, func(tx context.Context) error {
+			if err := s.st.CompleteAction(tx, job.ID); err != nil {
+				return err
+			}
+			if err := s.addJournal(tx, "action", job.AccountID, "Ошибка действия с письмом", detail); err != nil {
+				return err
+			}
+			// Локальные оптимистичные сущности, которых нет на сервере,
+			// убираем; остальное вернёт сверка синком.
+			message := s.cleanupFailedAction(tx, job)
+			if message != "" {
+				payload, _ := json.Marshal(map[string]string{"message": message})
+				s.BroadcastEventWithPayloadCtx(tx, "action_error", string(payload))
+			}
+			s.BroadcastEventCtx(tx, "mail")
+			return nil
+		})
+		if err != nil {
+			return err
 		}
+		s.log.Warn("действие не выполнено", "kind", job.Kind, "id", job.ID, "error", cause)
 		// После постоянной ошибки локальная копия могла разойтись с сервером.
 		s.TriggerSync()
-		s.BroadcastEvent("mail")
 		return nil
 	}
 	backoff := actionBaseBackoff << (attempts - 1)

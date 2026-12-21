@@ -119,19 +119,23 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 	if err != nil {
 		return DraftView{}, err
 	}
-	if err := s.st.SaveDraft(ctx, store.Draft{
-		MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
-		ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "), Subject: in.Subject, Raw: raw,
+	if err := s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.SaveDraft(tx, store.Draft{
+			MessageID: messageID, AccountID: account.ID, FromName: fromName, FromAddr: fromAddr,
+			ToAddrs: strings.Join(recipients, ", "), CcAddrs: strings.Join(cc, ", "), Subject: in.Subject, Raw: raw,
+		}); err != nil {
+			return err
+		}
+		if err := s.enqueueAction(tx, account.ID, contracts.ActionJob{
+			Kind: contracts.ActionDraftSave, Folder: draftsFolder.Name, MessageID: messageID, Raw: raw,
+		}); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
 	}); err != nil {
 		return DraftView{}, err
 	}
-	if err := s.enqueueAction(ctx, account.ID, contracts.ActionJob{
-		Kind: contracts.ActionDraftSave, Folder: draftsFolder.Name, MessageID: messageID, Raw: raw,
-	}); err != nil {
-		s.BroadcastEvent("mail")
-		return DraftView{}, err
-	}
-	s.BroadcastEvent("mail")
 	return s.draftView(ctx, messageID)
 }
 
@@ -226,23 +230,31 @@ func (s *Service) ScheduleDraft(ctx context.Context, messageID string, at time.T
 	}
 	recipients := splitAddresses(draft.ToAddrs)
 	recipients = append(recipients, splitAddresses(draft.CcAddrs)...)
-	if err := s.st.UpsertOutbox(ctx, store.Outbox{
-		MessageID: messageID, AccountID: draft.AccountID, FromAddr: draft.FromAddr,
-		Recipients: strings.Join(recipients, ", "), ScheduledAt: at,
-		Status: "pending", Attempts: 0,
+	folder, folderErr := s.folderByRole(ctx, account.ID, "drafts")
+	if err := s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.UpsertOutbox(tx, store.Outbox{
+			MessageID: messageID, AccountID: draft.AccountID, FromAddr: draft.FromAddr,
+			Recipients: strings.Join(recipients, ", "), ScheduledAt: at,
+			Status: "pending", Attempts: 0,
+		}); err != nil {
+			return err
+		}
+		if folderErr == nil {
+			if qerr := s.enqueueAction(tx, account.ID, contracts.ActionJob{
+				Kind: contracts.ActionDraftKeywords, Folder: folder.Name, MessageID: messageID,
+				Add: []string{pendingKeyword}, Remove: []string{errorKeyword},
+			}); qerr != nil {
+				return qerr
+			}
+		}
+		if err := s.addJournal(tx, journalSendKind, draft.AccountID, "Черновик поставлен в очередь", draft.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
 	}); err != nil {
 		return DraftView{}, err
 	}
-	if folder, ferr := s.folderByRole(ctx, account.ID, "drafts"); ferr == nil {
-		if qerr := s.enqueueAction(ctx, account.ID, contracts.ActionJob{
-			Kind: contracts.ActionDraftKeywords, Folder: folder.Name, MessageID: messageID,
-			Add: []string{pendingKeyword}, Remove: []string{errorKeyword},
-		}); qerr != nil {
-			s.log.Warn("метка pending в очередь", "error", qerr)
-		}
-	}
-	_ = s.addJournal(ctx, journalSendKind, draft.AccountID, "Черновик поставлен в очередь", draft.Subject)
-	s.BroadcastEvent("mail")
 	go s.processOutbox(context.Background())
 	return s.draftView(ctx, messageID)
 }
@@ -256,20 +268,25 @@ func (s *Service) CancelDraftSend(ctx context.Context, messageID string) error {
 		}
 		return err
 	}
-	if err := s.st.DeleteOutbox(ctx, messageID); err != nil {
-		return err
-	}
-	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
-		if qerr := s.enqueueAction(ctx, draft.AccountID, contracts.ActionJob{
-			Kind: contracts.ActionDraftKeywords, Folder: folder.Name, MessageID: messageID,
-			Remove: []string{pendingKeyword, errorKeyword},
-		}); qerr != nil {
-			s.log.Warn("снятие метки отправки в очередь", "error", qerr)
+	folder, folderErr := s.folderByRole(ctx, draft.AccountID, "drafts")
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.DeleteOutbox(tx, messageID); err != nil {
+			return err
 		}
-	}
-	_ = s.addJournal(ctx, journalSendKind, draft.AccountID, "Отложенная отправка отменена", draft.Subject)
-	s.BroadcastEvent("mail")
-	return nil
+		if folderErr == nil {
+			if qerr := s.enqueueAction(tx, draft.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionDraftKeywords, Folder: folder.Name, MessageID: messageID,
+				Remove: []string{pendingKeyword, errorKeyword},
+			}); qerr != nil {
+				return qerr
+			}
+		}
+		if err := s.addJournal(tx, journalSendKind, draft.AccountID, "Отложенная отправка отменена", draft.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // DeleteDraft удаляет черновик и его серверную копию.
@@ -281,19 +298,24 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 		}
 		return err
 	}
-	_ = s.st.DeleteOutbox(ctx, messageID)
-	if folder, ferr := s.folderByRole(ctx, draft.AccountID, "drafts"); ferr == nil {
-		if qerr := s.enqueueAction(ctx, draft.AccountID, contracts.ActionJob{
-			Kind: contracts.ActionDraftDelete, Folder: folder.Name, MessageID: messageID,
-		}); qerr != nil {
-			return qerr
+	folder, folderErr := s.folderByRole(ctx, draft.AccountID, "drafts")
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.DeleteOutbox(tx, messageID); err != nil {
+			return err
 		}
-	}
-	if err := s.st.DeleteDraft(ctx, messageID); err != nil {
-		return err
-	}
-	s.BroadcastEvent("mail")
-	return nil
+		if folderErr == nil {
+			if qerr := s.enqueueAction(tx, draft.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionDraftDelete, Folder: folder.Name, MessageID: messageID,
+			}); qerr != nil {
+				return qerr
+			}
+		}
+		if err := s.st.DeleteDraft(tx, messageID); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 // StartOutboxWorker запускает обработку отложенных писем.
@@ -371,17 +393,31 @@ func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
 	}
 	// Успех: удаляем черновик, кладём копию в Sent.
 	s.deleteDraftCopy(ctx, draft)
-	_ = s.st.DeleteOutbox(ctx, item.MessageID)
-	_ = s.st.DeleteDraft(ctx, item.MessageID)
+	_ = s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.DeleteOutbox(tx, item.MessageID); err != nil {
+			return err
+		}
+		if err := s.st.DeleteDraft(tx, item.MessageID); err != nil {
+			return err
+		}
+		s.trackAwaitingReply(tx, item.AccountID, draft)
+		if err := s.addJournal(tx, journalSendKind, item.AccountID,
+			"Письмо отправлено: "+item.Recipients, draft.Subject); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 	s.appendSentCopy(ctx, item.AccountID, draft.Raw)
-	s.trackAwaitingReply(ctx, item.AccountID, draft)
-	_ = s.addJournal(ctx, journalSendKind, item.AccountID,
-		"Письмо отправлено: "+item.Recipients, draft.Subject)
 }
 
 func (s *Service) handleDraftSendError(ctx context.Context, item store.Outbox, draft store.Draft, sendErr error) {
 	attempts := item.Attempts + 1
-	permanent := permanentSendError(sendErr)
+	// Неопределённый результат (обрыв после точки) не повторяем: письмо могло
+	// уйти, автоматический повтор создал бы дубль. Пользователь сам проверит
+	// «Отправленные» и решит, отправлять ли ещё раз.
+	ambiguous := contracts.IsAmbiguousSendError(sendErr)
+	permanent := permanentSendError(sendErr) || ambiguous
 	status := "pending"
 	next := time.Now()
 	if permanent || attempts >= len(retryDelays)+1 {
@@ -389,22 +425,29 @@ func (s *Service) handleDraftSendError(ctx context.Context, item store.Outbox, d
 	} else {
 		next = time.Now().Add(retryDelays[attempts-1])
 	}
-	_ = s.st.UpsertOutbox(ctx, store.Outbox{
-		MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
-		Recipients: item.Recipients, ScheduledAt: next, Attempts: attempts,
-		Status: status, LastError: sendErr.Error(),
-	})
-	if status == "error" {
-		if folder, ferr := s.folderByRole(ctx, item.AccountID, "drafts"); ferr == nil {
-			if qerr := s.enqueueAction(ctx, item.AccountID, contracts.ActionJob{
+	folder, folderErr := s.folderByRole(ctx, item.AccountID, "drafts")
+	_ = s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.st.UpsertOutbox(tx, store.Outbox{
+			MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
+			Recipients: item.Recipients, ScheduledAt: next, Attempts: attempts,
+			Status: status, LastError: sendErr.Error(),
+		}); err != nil {
+			return err
+		}
+		if status == "error" && folderErr == nil {
+			if qerr := s.enqueueAction(tx, item.AccountID, contracts.ActionJob{
 				Kind: contracts.ActionDraftKeywords, Folder: folder.Name, MessageID: item.MessageID,
 				Add: []string{errorKeyword}, Remove: []string{pendingKeyword},
 			}); qerr != nil {
-				s.log.Warn("метка error в очередь", "error", qerr)
+				return qerr
 			}
 		}
-	}
-	_ = s.addJournal(ctx, journalSendKind, item.AccountID, "Ошибка отправки черновика", sendErr.Error())
+		if err := s.addJournal(tx, journalSendKind, item.AccountID, "Ошибка отправки черновика", sendErr.Error()); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
 }
 
 func permanentSendError(err error) bool {

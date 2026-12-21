@@ -67,6 +67,9 @@ func run() error {
 		return err
 	}
 	logger.Info("запуск mail2one", "mode", string(cfg.Mode), "data", cfg.DataDir)
+	if cfg.Mode == config.ModeAll {
+		logger.Warn("режим all только для локальной разработки; в бою запускайте core, sync и web отдельно")
+	}
 
 	// Web-процесс открывает базу только на чтение и не поднимает ни синк,
 	// ни воркер; записи уходят командами в core.

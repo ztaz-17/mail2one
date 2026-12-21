@@ -487,8 +487,8 @@
   line-height: 1.45;
 }
 
-/* Переписка в теле письма: список из пяти строк, каждая строка в одну линию,
-   текущее письмо по возможности в центре. */
+/* Переписка в теле письма: весь список с прокруткой, окно высотой пять
+   строк, каждая строка в одну линию; текущее письмо ставится в центр окна. */
 .reading-thread-block {
   min-width: 0;
   padding: 0 32px;
@@ -520,10 +520,16 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  max-height: 158px; /* пять строк по 30 px + четыре промежутка по 2 px */
   margin: 0;
   padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  position: relative;
 }
 .reading-thread-row {
+  flex: none;
   display: flex;
   align-items: center;
   gap: 8px;

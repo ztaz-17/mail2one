@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from 'react'
 import { useI18n } from '../../i18n'
 import type { MessageSummary, ThreadNode } from '../../lib/api'
 import { formatFullDate } from '../../lib/format'
@@ -34,19 +35,6 @@ function flattenThread(nodes: ThreadNode[]): MessageSummary[] {
   return out
 }
 
-/**
- * Окно из 5 писем вокруг текущего:
- * - текущее первое: оно и 4 следующих;
- * - текущее последнее: 4 предыдущих и оно;
- * - в середине: 2 до, текущее, 2 после.
- */
-export function threadWindow<T>(items: T[], currentIndex: number, max = 5): T[] {
-  if (items.length <= max) return items
-  if (currentIndex < 0) return items.slice(0, max)
-  const start = Math.max(0, Math.min(currentIndex - Math.floor(max / 2), items.length - max))
-  return items.slice(start, start + max)
-}
-
 function shortThreadDate(raw: string, locale: string): string {
   const date = new Date(raw)
   if (Number.isNaN(date.getTime())) return ''
@@ -57,13 +45,25 @@ function shortThreadDate(raw: string, locale: string): string {
   return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: '2-digit' })
 }
 
-/** Переписка в одну строку: до 5 писем, текущее по возможности в центре. */
+/**
+ * Переписка списком: высота окна — пять строк, внутри прокрутка по всему
+ * треду. Текущее письмо автоматически ставится по центру окна (у первого и
+ * последнего письма прокрутка просто упирается в край).
+ */
 export function ThreadStrip({ nodes, currentId, currentFolderId, onOpen }: ThreadStripProps) {
   const { t, locale } = useI18n()
+  const listRef = useRef<HTMLDivElement>(null)
   const flat = flattenThread(nodes)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    if (!list) return
+    const current = list.querySelector<HTMLElement>('.reading-thread-row.is-current')
+    if (!current) return
+    const listRect = list.getBoundingClientRect()
+    const rowRect = current.getBoundingClientRect()
+    list.scrollTop += (rowRect.top + rowRect.height / 2) - (listRect.top + listRect.height / 2)
+  }, [currentId, nodes])
   if (flat.length <= 1) return null
-  const currentIndex = flat.findIndex((message) => message.id === currentId)
-  const visible = threadWindow(flat, currentIndex, 5)
 
   return (
     <div className="reading-thread-block" role="navigation" aria-label={t('read.thread')} title={t('list.thread_count', { count: flat.length })}>
@@ -71,8 +71,8 @@ export function ThreadStrip({ nodes, currentId, currentFolderId, onOpen }: Threa
         {t('read.thread')}
         <span className="reading-thread-total">{flat.length}</span>
       </span>
-      <div className="reading-thread-list" role="list">
-        {visible.map((message) => {
+      <div className="reading-thread-list" role="list" ref={listRef}>
+        {flat.map((message) => {
           const isCurrent = message.id === currentId
           const folder = message.folder_name && (currentFolderId === undefined || message.folder_id !== currentFolderId)
             ? message.folder_name

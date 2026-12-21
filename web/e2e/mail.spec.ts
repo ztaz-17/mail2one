@@ -590,7 +590,7 @@ test('HTML-композер: форматирование и HTML в черно�
   expect(saved?.body).toMatch(/<b>|<strong>|font-weight/)
 })
 
-test('переписка: 5 строк списком, каждая в одну строку, текущее в центре', async ({ page }) => {
+test('переписка: весь список с прокруткой, пять строк по высоте, текущее в центре', async ({ page }) => {
   const byId = (id: number, folderId = 1, subject = `Письмо ${id}`) =>
     summary({ id, folder_id: folderId, subject, seen: true, flagged: false })
   const nodes = Array.from({ length: 8 }, (_, index) => {
@@ -601,29 +601,49 @@ test('переписка: 5 строк списком, каждая в одну 
   const messages = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, folder_id: 1, subject: `Письмо ${index + 1}` }))
   await openApp(page, messages, { route: '?folder=1&message=5', threadNodes })
   const rowIds = () => page.locator('.reading-thread-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-message-id')))
-  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
-  expect(await rowIds()).toEqual(['3', '4', '5', '6', '7'])
+  await expect(page.locator('.reading-thread-row')).toHaveCount(8)
+  expect(await rowIds()).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
   await expect(page.locator('.reading-thread-row.is-current')).toHaveAttribute('data-message-id', '5')
-  // Строки идут списком сверху вниз, каждая в одну линию по высоте.
-  const rows = await page.locator('.reading-thread-row').evaluateAll((els) => els.map((el) => {
-    const rect = el.getBoundingClientRect()
-    return { top: Math.round(rect.top), height: Math.round(rect.height) }
-  }))
-  expect(rows.every((row) => row.height <= 34)).toBe(true)
-  expect(rows.every((row, index) => index === 0 || row.top > rows[index - 1].top)).toBe(true)
-  // Текущее первое: оно и 4 следующих.
+  // Строки идут списком, каждая в одну линию; список прокручивается и текущее в центре.
+  const listInfo = () => page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('.reading-thread-list')
+    const current = document.querySelector<HTMLElement>('.reading-thread-row.is-current')
+    if (!list || !current) return null
+    const lr = list.getBoundingClientRect()
+    const cr = current.getBoundingClientRect()
+    return {
+      scrollTop: Math.round(list.scrollTop),
+      scrollHeight: Math.round(list.scrollHeight),
+      clientHeight: Math.round(list.clientHeight),
+      centerDelta: Math.round((cr.top + cr.height / 2) - (lr.top + lr.height / 2)),
+      rowHeight: Math.round(cr.height)
+    }
+  })
+  const mid = await listInfo()
+  expect(mid).not.toBeNull()
+  expect(mid!.scrollHeight).toBeGreaterThan(mid!.clientHeight)
+  expect(Math.abs(mid!.centerDelta)).toBeLessThanOrEqual(2)
+  expect(mid!.rowHeight).toBeLessThanOrEqual(32)
+  // Текущее первое: прокрутка вверху.
   await page.goto('/mail2one/?folder=1&message=1')
-  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
-  expect(await rowIds()).toEqual(['1', '2', '3', '4', '5'])
+  await expect(page.locator('.reading-thread-row')).toHaveCount(8)
+  const first = await listInfo()
+  expect(first!.scrollTop).toBe(0)
   await expect(page.locator('.reading-thread-row[data-message-id="2"] .reading-thread-folder')).toHaveText('Trash')
-  // Текущее последнее: 4 предыдущих и оно.
+  // Текущее последнее: прокрутка внизу, строка видна.
   await page.goto('/mail2one/?folder=1&message=8')
-  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
-  expect(await rowIds()).toEqual(['4', '5', '6', '7', '8'])
-  // Клик по другому письму открывает его.
+  await expect(page.locator('.reading-thread-row.is-current')).toHaveAttribute('data-message-id', '8')
+  const last = await listInfo()
+  expect(last!.scrollTop + last!.clientHeight).toBeGreaterThanOrEqual(last!.scrollHeight - 1)
+  expect(last!.centerDelta).toBeGreaterThan(0)
+  // Клик по другому письму открывает его, текущее становится в центр.
   await page.locator('.reading-thread-row[data-message-id="6"]').click()
   await expect(page).toHaveURL(/message=6/)
   await expect(page.locator('.reading-thread-row.is-current')).toHaveAttribute('data-message-id', '6')
+  await expect.poll(async () => {
+    const info = await listInfo()
+    return info ? Math.abs(info.centerDelta) : 99
+  }).toBeLessThanOrEqual(2)
 })
 
 test('широкое письмо вписывается в узкую панель и на телефоне, и в десктопном окне', async ({ page }) => {

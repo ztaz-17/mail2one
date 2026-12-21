@@ -136,7 +136,6 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 	if err := st.EnsureSystemLabel(ctx, "error", "", "red", "error"); err != nil {
 		log.Warn("системная метка error", "error", err)
 	}
-	s.cleanupServiceLabels(ctx)
 	_, hasPassword, err := st.GetMeta(ctx, metaAuthCheck)
 	if err != nil {
 		log.Error("чтение настройки пароля", "error", err)

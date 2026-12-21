@@ -207,32 +207,13 @@ func validLabelKeyword(keyword string) bool {
 	return true
 }
 
-// isServiceKeyword — внутренние keywords почтового сервиса, которые не
-// являются пользовательскими метками. Yandex через IMAP отдаёт, например,
-// "encrypted" почти на всех письмах и "system_hamon" (внутренний признак
-// ham/не-спам); другие служебные метки идут с префиксом system_. Показывать
-// их в списке меток и импортировать в локальную базу не нужно.
-func isServiceKeyword(flag string) bool {
-	lower := strings.ToLower(strings.TrimSpace(flag))
-	if lower == "" {
-		return false
-	}
-	if lower == "encrypted" {
-		return true
-	}
-	return strings.HasPrefix(lower, "system_")
-}
-
 // keywordIsLabel отличает пользовательскую метку от системных пометок
-// и служебных keywords сервера вроде $Junk, encrypted, system_hamon.
+// и служебных keywords сервера вроде $Junk.
 func keywordIsLabel(flag string) bool {
 	if flag == "" {
 		return false
 	}
 	if strings.HasPrefix(flag, "\\") || strings.HasPrefix(flag, "$") {
-		return false
-	}
-	if isServiceKeyword(flag) {
 		return false
 	}
 	for _, r := range flag {
@@ -252,30 +233,6 @@ func labelKeywords(flags []string) []string {
 		}
 	}
 	return out
-}
-
-// cleanupServiceLabels удаляет из локальной базы метки, которые раньше
-// импортировались из служебных keywords провайдера (encrypted, system_*).
-// Сами keywords на сервере не трогаем: это внутренние пометки сервиса.
-func (s *Service) cleanupServiceLabels(ctx context.Context) {
-	if s.readOnly {
-		return
-	}
-	labels, err := s.st.ListLabels(ctx)
-	if err != nil {
-		s.log.Warn("служебные метки: список", "error", err)
-		return
-	}
-	for _, label := range labels {
-		if !isServiceKeyword(label.Keyword) {
-			continue
-		}
-		if err := s.st.DeleteLabel(ctx, label.ID); err != nil {
-			s.log.Warn("служебные метки: удаление", "keyword", label.Keyword, "error", err)
-			continue
-		}
-		s.log.Info("удалена служебная метка", "keyword", label.Keyword)
-	}
 }
 
 // importedColor подбирает цвет для метки, пришедшей с сервера.

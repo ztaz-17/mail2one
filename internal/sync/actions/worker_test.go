@@ -101,6 +101,7 @@ type fakeSession struct {
 	renamedFolders []string
 	deletedFolders []string
 	appended       []string
+	appendFlags    [][]string
 	deletedByID    []string
 	keywordsByID   int
 	keywordUIDs    []uint32
@@ -163,10 +164,11 @@ func (s *fakeSession) DeleteFolder(_ context.Context, name string) error {
 	return nil
 }
 
-func (s *fakeSession) Append(_ context.Context, folder string, _ []byte, _ []string) error {
+func (s *fakeSession) Append(_ context.Context, folder string, _ []byte, flags []string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.appended = append(s.appended, folder)
+	s.appendFlags = append(s.appendFlags, append([]string(nil), flags...))
 	return nil
 }
 
@@ -306,6 +308,21 @@ func TestWorkerFolderAndDraftActions(t *testing.T) {
 	}
 	if len(session.appended) != 1 || session.appended[0] != "Drafts" {
 		t.Fatalf("черновик не добавлен: %v", session.appended)
+	}
+	// Черновик сохраняется прочитанным: иначе после смены ящика он становится
+	// непрочитанным и попадает в счётчик «Непрочитанное».
+	flags := session.appendFlags[0]
+	hasDraft, hasSeen := false, false
+	for _, flag := range flags {
+		if flag == "\\Draft" {
+			hasDraft = true
+		}
+		if flag == "\\Seen" {
+			hasSeen = true
+		}
+	}
+	if !hasDraft || !hasSeen {
+		t.Fatalf("флаги черновика при Append: %v, ожидались \\Draft и \\Seen", flags)
 	}
 	// DeleteByMessageID: одна старая копия перед Append и одна при удалении.
 	if len(session.deletedByID) != 2 || session.deletedByID[0] != "Drafts/<d@x>" || session.deletedByID[1] != "Drafts/<d@x>" {

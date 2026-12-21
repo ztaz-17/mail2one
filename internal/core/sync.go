@@ -224,7 +224,9 @@ func (s *Service) storeEnvelopes(ctx context.Context, account store.Account, fol
 	pending = make([]pendingLabel, 0, len(envelopes))
 	for _, e := range envelopes {
 		serverUIDs[e.UID] = true
-		seen := hasFlag(e.Flags, "\\Seen")
+		// Черновик — это собственное письмо пользователя, он не должен
+		// становиться непрочитанным после сохранения/переноса в другой ящик.
+		seen := hasFlag(e.Flags, "\\Seen") || hasFlag(e.Flags, "\\Draft")
 		if !seen {
 			unread++
 		}

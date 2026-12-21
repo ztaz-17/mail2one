@@ -348,6 +348,9 @@ func TestDraftSameMessageIDAcrossAccounts(t *testing.T) {
 	if msg.MessageID != content.MessageID {
 		t.Fatalf("локальная копия не переведена на новый ID: %q", msg.MessageID)
 	}
+	if !msg.Seen {
+		t.Fatal("черновик после смены ящика не должен становиться непрочитанным")
+	}
 	jobs := queuedJobs(t, svc)
 	foundDelete, foundSave := false, false
 	for _, job := range jobs {

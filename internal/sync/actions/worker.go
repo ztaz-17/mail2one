@@ -211,7 +211,7 @@ func (w *Worker) execute(ctx context.Context, session Session, job contracts.Act
 	case contracts.ActionDraftSave:
 		// Старая серверная копия черновика не должна мешать новой.
 		_ = session.DeleteByMessageID(ctx, job.Folder, job.MessageID)
-		return session.Append(ctx, job.Folder, job.Raw, []string{"\\Draft"})
+		return session.Append(ctx, job.Folder, job.Raw, []string{"\\Draft", "\\Seen"})
 	case contracts.ActionDraftDelete:
 		return session.DeleteByMessageID(ctx, job.Folder, job.MessageID)
 	case contracts.ActionDraftKeywords:

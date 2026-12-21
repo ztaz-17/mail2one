@@ -694,7 +694,7 @@ ORDER BY m.id`)
 // ссылаться на него.
 func (s *Store) UpdateMessageMessageID(ctx context.Context, id int64, messageID string) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE messages SET message_id = ? WHERE id = ?", messageID, id); err != nil {
+		if _, err := tx.ExecContext(ctx, "UPDATE messages SET message_id = ?, seen = 1 WHERE id = ?", messageID, id); err != nil {
 			return fmt.Errorf("store: смена Message-ID письма: %w", err)
 		}
 		return nil

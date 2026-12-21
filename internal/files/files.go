@@ -125,6 +125,43 @@ func (s *Service) EnsureStorage() error {
 // Limits возвращает действующие ограничения.
 func (s *Service) Limits() Limits { return Limits{Quota: s.quota, MaxFile: s.maxFile} }
 
+// CleanTemp удаляет брошенные временные файлы загрузок старше maxAge.
+// maxAge <= 0 удаляет все: вызывается при старте core, когда активных
+// загрузок быть не может. Имена upload-* пишет сервис, multipart-* могли
+// остаться от старой версии с ParseMultipartForm.
+func (s *Service) CleanTemp(maxAge time.Duration) (int, error) {
+	dir := filepath.Join(s.root, "tmp")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("files: временные файлы: %w", err)
+	}
+	now := time.Now()
+	removed := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, "upload-") && !strings.HasPrefix(name, "multipart-") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil {
+			continue
+		}
+		if maxAge > 0 && now.Sub(info.ModTime()) < maxAge {
+			continue
+		}
+		if err := os.Remove(filepath.Join(dir, name)); err == nil {
+			removed++
+		}
+	}
+	return removed, nil
+}
+
 // List отдаёт папки и файлы указанной папки (0 - корень).
 func (s *Service) List(ctx context.Context, folderID int64) (ListResult, error) {
 	path, err := s.pathTo(ctx, folderID)

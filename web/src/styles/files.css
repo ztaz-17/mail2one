@@ -843,3 +843,11 @@
     font-size: 14px;
   }
 }
+
+/* Облако остаётся смонтированным при переходе в другую вкладку приложения. */
+.files-keepalive {
+  display: contents;
+}
+.files-keepalive.is-hidden {
+  display: none;
+}

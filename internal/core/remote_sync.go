@@ -52,6 +52,25 @@ func (s *Service) StartCoreBackground(ctx context.Context) {
 		s.backfillSearch(ctx)
 	}()
 	go func() {
+		// Брошенные загрузки облака: при штатной отмене временный файл
+		// удаляет обработчик, при падении процесса - старт core. Здесь
+		// подчищаем то, что могло зависнуть насовсем (старше 2 часов).
+		ticker := time.NewTicker(30 * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if removed, err := s.files.CleanTemp(2 * time.Hour); err != nil {
+					s.log.Warn("облако: очистка временных файлов", "error", err)
+				} else if removed > 0 {
+					s.log.Info("облако: удалены зависшие временные файлы", "count", removed)
+				}
+			}
+		}
+	}()
+	go func() {
 		// sync-процесс мог ещё не подняться: первый запрос не страшен,
 		// он сам делает начальный проход, а крон повторит позже.
 		s.TriggerSync()

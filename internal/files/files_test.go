@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"mail2one/internal/store"
 )
@@ -122,5 +123,76 @@ func TestFilesLimitsAndRename(t *testing.T) {
 	renamedFolder, err := svc.RenameFolder(ctx, folder.ID, "Новая")
 	if err != nil || renamedFolder.Name != "Новая" {
 		t.Fatalf("переименование папки: %+v err=%v", renamedFolder, err)
+	}
+}
+
+type failingReader struct {
+	sent bool
+}
+
+func (r *failingReader) Read(p []byte) (int, error) {
+	if !r.sent {
+		r.sent = true
+		return copy(p, []byte("partial-data")), nil
+	}
+	return 0, io.ErrUnexpectedEOF
+}
+
+func TestFilesUploadAbortCleansTemp(t *testing.T) {
+	ctx := context.Background()
+	svc, _, dir := newTestFiles(t, Limits{Quota: 1000, MaxFile: 600})
+	if _, err := svc.Upload(ctx, 0, "aborted.bin", "", &failingReader{}); err == nil {
+		t.Fatal("обрыв загрузки должен вернуть ошибку")
+	}
+	for _, sub := range []string{"tmp", "blobs"} {
+		entries, err := os.ReadDir(dir + "/files/" + sub)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("после обрыва остались файлы в %s: %v", sub, entries)
+		}
+	}
+}
+
+func TestFilesCleanTemp(t *testing.T) {
+	svc, _, dir := newTestFiles(t, Limits{Quota: 1000, MaxFile: 600})
+	tmp := dir + "/files/tmp"
+	old := tmp + "/multipart-old"
+	fresh := tmp + "/upload-fresh.tmp"
+	other := tmp + "/keep.txt"
+	for _, name := range []string{old, fresh, other} {
+		if err := os.WriteFile(name, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	past := time.Now().Add(-3 * time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := svc.CleanTemp(2 * time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 1 {
+		t.Fatalf("удалён должен быть один старый файл: %d", removed)
+	}
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatal("старый multipart-* не удалён")
+	}
+	for _, name := range []string{fresh, other} {
+		if _, err := os.Stat(name); err != nil {
+			t.Fatalf("не должен удаляться %s: %v", name, err)
+		}
+	}
+	removed, err = svc.CleanTemp(0)
+	if err != nil || removed != 1 {
+		t.Fatalf("CleanTemp(0): removed=%d err=%v", removed, err)
+	}
+	if _, err := os.Stat(fresh); !os.IsNotExist(err) {
+		t.Fatal("upload-* не удалён при CleanTemp(0)")
+	}
+	if _, err := os.Stat(other); err != nil {
+		t.Fatal("посторонний файл не должен удаляться")
 	}
 }

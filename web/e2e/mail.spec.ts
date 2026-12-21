@@ -947,6 +947,29 @@ test('Облако: файлы можно перетащить в окно', asy
   await expect(page.locator('.files-file-row')).toContainText('перетащен.txt')
 })
 
+test('Облако: загрузка и прогресс переживают уход в другую вкладку приложения', async ({ page }) => {
+  await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true, uploadDelayMs: 1200 })
+  await page.locator('.files-upload-input').setInputFiles({ name: 'долгий.txt', mimeType: 'text/plain', buffer: Buffer.alloc(4096, 'x') })
+  await expect(page.locator('.files-upload-progress')).toBeVisible()
+  await page.locator('.app-sidebar .nav-item').filter({ hasText: 'Все входящие' }).first().click()
+  await expect(page.locator('.mail-workspace')).toBeVisible()
+  await expect(page.locator('.files-upload-progress')).toBeHidden()
+  await page.locator('.app-sidebar .nav-item').filter({ hasText: 'Облако' }).click()
+  await expect(page.locator('.files-upload-progress')).toBeVisible()
+  await expect(page.locator('.files-file-row')).toContainText('долгий.txt')
+  await expect(page.locator('.files-upload-progress')).toHaveCount(0)
+})
+
+test('Облако: после перезагрузки посреди загрузки показывает, что она прервалась', async ({ page }) => {
+  await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true, uploadDelayMs: 1500 })
+  await page.locator('.files-upload-input').setInputFiles({ name: 'обрыв.txt', mimeType: 'text/plain', buffer: Buffer.alloc(4096, 'x') })
+  await expect(page.locator('.files-upload-progress')).toBeVisible()
+  await page.reload()
+  await expect(page.locator('.files-page')).toBeVisible()
+  await expect(page.locator('.files-error')).toContainText('Прошлая загрузка прервалась')
+  await expect(page.locator('.files-error')).toContainText('обрыв.txt')
+})
+
 test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {
   await openApp(page, [{ id: 1 }], { route: '?files=1' })
   await expect(page.locator('.files-state')).toContainText('Плагин «Облако» выключен')

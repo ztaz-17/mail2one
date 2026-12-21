@@ -596,6 +596,7 @@
   "files.upload": "Загрузить файлы",
   "files.uploading": "Загрузка...",
   "files.uploaded": "Загружено файлов: {count}",
+  "files.upload_interrupted": "Прошлая загрузка прервалась: {names}. Файлы не сохранились, попробуй ещё раз.",
   "files.uploading_file": "Загрузка: {name}",
   "files.uploading_file_of": "Загрузка {index} из {count}: {name}",
   "files.upload_cancelled": "Загрузка отменена",

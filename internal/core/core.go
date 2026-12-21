@@ -127,6 +127,11 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 	s := &Service{st: st, cfg: cfg, log: log, dialer: dialer, sender: sender, actionWake: make(chan struct{}, 1)}
 	s.plugins = plugins.NewManager(st, files.Manifest())
 	s.files = files.New(st, cfg.DataDir, files.Limits{Quota: cfg.FilesQuota, MaxFile: cfg.FilesMaxFile})
+	if removed, err := s.files.CleanTemp(0); err != nil {
+		log.Warn("облако: очистка временных файлов", "error", err)
+	} else if removed > 0 {
+		log.Info("облако: удалены брошенные временные файлы", "count", removed)
+	}
 	ctx := context.Background()
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")

@@ -4,10 +4,13 @@ import { ApiError, api, type FilesFile, type FilesFolder, type FilesList } from 
 import { useI18n } from '../../i18n'
 
 interface FilesPageProps {
+  active: boolean
   onClose: () => void
   onOpenPlugins: () => void
   onMessage: (message: string) => void
 }
+
+const UPLOAD_MARKER = 'm2o.cloud.upload'
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return bytes + ' B'
@@ -38,7 +41,7 @@ function errorText(err: unknown, fallback: string): string {
 }
 
 /** Файловый сервер «Облако»: папки, загрузка, скачивание, переименование, удаление. */
-export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps) {
+export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPageProps) {
   const { t, locale } = useI18n()
   const [folderId, setFolderId] = useState(0)
   const [data, setData] = useState<FilesList | null>(null)
@@ -56,6 +59,7 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
   const uploadAbort = useRef<AbortController | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
+  const wasActive = useRef(active)
 
   const load = useCallback(async (id: number) => {
     setLoading(true)
@@ -81,6 +85,39 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
     void load(0)
   }, [load])
 
+  // Вернулись в облако из другой вкладки приложения: обновляем список, но
+  // не сбрасываем состояние загрузки (FilesPage всё это время остаётся смонтирован).
+  useEffect(() => {
+    if (active && !wasActive.current) void load(folderId)
+    wasActive.current = active
+  }, [active, folderId, load])
+
+  // Если вкладку браузера всё-таки перезагрузили/выгрузили посреди загрузки,
+  // говорим об этом прямо, а не оставляем пользователя с пустым экраном.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(UPLOAD_MARKER)
+      if (!raw) return
+      sessionStorage.removeItem(UPLOAD_MARKER)
+      const saved = JSON.parse(raw) as { names?: string[]; at?: number }
+      if (Array.isArray(saved.names) && saved.names.length > 0 && saved.at && Date.now() - saved.at < 2 * 60 * 60 * 1000) {
+        setError(t('files.upload_interrupted', { names: saved.names.join(', ') }))
+      }
+    } catch {
+      // sessionStorage может быть недоступен
+    }
+  }, [t])
+
+  useEffect(() => {
+    if (!uploading) return
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ''
+    }
+    window.addEventListener('beforeunload', onBeforeUnload)
+    return () => window.removeEventListener('beforeunload', onBeforeUnload)
+  }, [uploading])
+
   const reload = useCallback(() => load(folderId), [load, folderId])
 
   const openFolder = (id: number) => {
@@ -96,6 +133,11 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
     const totalBytes = list.reduce((sum, file) => sum + file.size, 0)
     setUploading(true)
     setError('')
+    try {
+      sessionStorage.setItem(UPLOAD_MARKER, JSON.stringify({ names: list.map((file) => file.name), at: Date.now() }))
+    } catch {
+      // без sessionStorage просто не будет предупреждения после перезагрузки
+    }
     const controller = new AbortController()
     uploadAbort.current = controller
     let done = 0
@@ -133,6 +175,11 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
     }
     uploadAbort.current = null
     if (uploadRef.current) uploadRef.current.value = ''
+    try {
+      sessionStorage.removeItem(UPLOAD_MARKER)
+    } catch {
+      // ignore
+    }
     setUploading(false)
     setUploadTask(null)
     await reload()

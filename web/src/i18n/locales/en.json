@@ -596,6 +596,7 @@
   "files.upload": "Upload files",
   "files.uploading": "Uploading...",
   "files.uploaded": "Files uploaded: {count}",
+  "files.upload_interrupted": "The previous upload was interrupted: {names}. The files were not saved, please try again.",
   "files.uploading_file": "Uploading: {name}",
   "files.uploading_file_of": "Uploading {index} of {count}: {name}",
   "files.upload_cancelled": "Upload cancelled",

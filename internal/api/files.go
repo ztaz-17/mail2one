@@ -140,33 +140,59 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) error 
 	limits := s.core.Files().Limits()
 	// Запас на multipart-заголовки и границы; сам файл ограничивает сервис.
 	r.Body = http.MaxBytesReader(w, r.Body, limits.MaxFile+(1<<20))
-	if err := r.ParseMultipartForm(8 << 20); err != nil {
-		if r.MultipartForm != nil {
-			_ = r.MultipartForm.RemoveAll()
-		}
-		if strings.Contains(strings.ToLower(err.Error()), "too large") {
-			return files.ErrTooLarge
-		}
+	// Читаем multipart потоком, а не через ParseMultipartForm: иначе Go
+	// складывает файл в TMPDIR (второй гигабайт на диске), а при обрыве
+	// соединения или вкладки временный multipart-* остаётся мусором.
+	reader, err := r.MultipartReader()
+	if err != nil {
 		return badRequest("не удалось разобрать загрузку")
 	}
-	// Большой файл Go кладёт во временный multipart-файл; убираем его сразу
-	// после запроса, чтобы отмена или обрыв загрузки не оставляли гигабайты.
-	defer func() { _ = r.MultipartForm.RemoveAll() }()
-	folderID, err := parseInt64Default(r.FormValue("folder_id"), 0)
-	if err != nil {
-		return badRequest("неверный id папки")
+	folderID := int64(0)
+	for {
+		part, err := reader.NextPart()
+		if err == io.EOF {
+			return badRequest("не выбран файл")
+		}
+		if err != nil {
+			if uploadTooLarge(err) {
+				return files.ErrTooLarge
+			}
+			return badRequest("не удалось разобрать загрузку")
+		}
+		switch part.FormName() {
+		case "folder_id":
+			raw, rerr := io.ReadAll(io.LimitReader(part, 64))
+			_ = part.Close()
+			if rerr != nil {
+				if uploadTooLarge(rerr) {
+					return files.ErrTooLarge
+				}
+				return badRequest("не удалось разобрать загрузку")
+			}
+			id, perr := parseInt64Default(strings.TrimSpace(string(raw)), 0)
+			if perr != nil {
+				return badRequest("неверный id папки")
+			}
+			folderID = id
+		case "file":
+			view, uerr := s.core.Files().Upload(r.Context(), folderID, part.FileName(), part.Header.Get("Content-Type"), part)
+			_ = part.Close()
+			if uerr != nil {
+				if uploadTooLarge(uerr) {
+					return files.ErrTooLarge
+				}
+				return uerr
+			}
+			writeJSON(w, http.StatusCreated, view)
+			return nil
+		default:
+			_ = part.Close()
+		}
 	}
-	file, header, err := r.FormFile("file")
-	if err != nil {
-		return badRequest("не выбран файл")
-	}
-	defer file.Close()
-	view, err := s.core.Files().Upload(r.Context(), folderID, header.Filename, header.Header.Get("Content-Type"), file)
-	if err != nil {
-		return err
-	}
-	writeJSON(w, http.StatusCreated, view)
-	return nil
+}
+
+func uploadTooLarge(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "too large")
 }
 
 func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) error {

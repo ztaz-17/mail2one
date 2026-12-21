@@ -75,6 +75,12 @@ export function MailPage() {
   const journalOpen = route.journal === true
   const rulesOpen = route.rules === true
   const filesOpen = route.files === true
+  // Облако остаётся смонтированным после ухода в другую вкладку приложения:
+  // так загрузка и её прогресс не пропадают, пока идёт передача файла.
+  const [filesMounted, setFilesMounted] = useState(filesOpen)
+  useEffect(() => {
+    if (filesOpen) setFilesMounted(true)
+  }, [filesOpen])
   const cloudEnabled = plugins.some((plugin) => plugin.id === 'files' && plugin.enabled)
   const section = route.settings || 'appearance'
   const selectionKey = selection ? selection.kind + ':' + selection.id : ''
@@ -1340,7 +1346,17 @@ export function MailPage() {
         />
       }
     >
-      {settingsOpen ? (
+      {filesOpen || filesMounted ? (
+        <div className={'files-keepalive' + (filesOpen ? '' : ' is-hidden')}>
+          <FilesPage
+            active={filesOpen}
+            onClose={() => go({ files: false }, { replace: true })}
+            onOpenPlugins={() => go({ files: false, settings: 'plugins' }, { replace: true })}
+            onMessage={showToast}
+          />
+        </div>
+      ) : null}
+      {!filesOpen && (settingsOpen ? (
         <SettingsDialog
           accounts={accounts}
           folders={folders}
@@ -1370,12 +1386,6 @@ export function MailPage() {
           labels={labels}
           folders={folders}
           onClose={() => go({ rules: false }, { replace: true })}
-          onMessage={showToast}
-        />
-      ) : filesOpen ? (
-        <FilesPage
-          onClose={() => go({ files: false }, { replace: true })}
-          onOpenPlugins={() => go({ files: false, settings: 'plugins' }, { replace: true })}
           onMessage={showToast}
         />
       ) : (
@@ -1465,7 +1475,7 @@ export function MailPage() {
           />
         )}
       </div>
-      )}
+      ))}
 
       {helpOpen ? <HotkeysHelpDialog onClose={() => setHelpOpen(false)} /> : null}
       {externalLink ? (

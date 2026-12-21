@@ -51,6 +51,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (await response.json()) as T
 }
 
+function apiErrorFromResponse(status: number, bodyText: string): ApiError {
+  let code = 'common.internal'
+  let detail = ''
+  try {
+    const body = JSON.parse(bodyText) as { error?: string; detail?: string }
+    if (body.error) code = body.error
+    if (body.detail) detail = body.detail
+  } catch {
+    // тело не JSON, оставляем общий код
+  }
+  if (status === 413) return new ApiError('files.too_large', status, '')
+  return new ApiError(code, status, detail)
+}
+
 export interface AuthInfo {
   login: string
 }
@@ -547,11 +561,59 @@ export const api = {
     request<FilesFolder>(`/files/folders/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
   filesDeleteFolder: (id: number) =>
     request<{ ok: boolean }>(`/files/folders/${id}`, { method: 'DELETE' }),
-  filesUpload: (folderId: number, file: File) => {
-    const form = new FormData()
-    form.append('folder_id', String(folderId))
-    form.append('file', file)
-    return request<FilesFile>('/files/upload', { method: 'POST', body: form })
+  filesUpload: (folderId: number, file: File, onProgress?: (loaded: number, total: number) => void, signal?: AbortSignal) => {
+    // XHR, а не fetch: только он даёт событие upload.onprogress и отмену.
+    return new Promise<FilesFile>((resolve, reject) => {
+      const form = new FormData()
+      form.append('folder_id', String(folderId))
+      form.append('file', file)
+      const xhr = new XMLHttpRequest()
+      xhr.open('POST', API_ROOT + '/files/upload')
+      xhr.withCredentials = true
+      xhr.setRequestHeader('Accept', 'application/json')
+      if (csrfToken) xhr.setRequestHeader('X-CSRF-Token', csrfToken)
+      xhr.upload.onprogress = (event) => {
+        if (!onProgress) return
+        const total = event.lengthComputable ? event.total : file.size
+        onProgress(event.loaded, total)
+      }
+      const onAbort = () => xhr.abort()
+      if (signal) {
+        if (signal.aborted) {
+          reject(new ApiError('files.cancelled', 0))
+          return
+        }
+        signal.addEventListener('abort', onAbort, { once: true })
+      }
+      const cleanup = () => {
+        if (signal) signal.removeEventListener('abort', onAbort)
+      }
+      xhr.onload = () => {
+        cleanup()
+        if (xhr.status >= 200 && xhr.status < 300) {
+          try {
+            resolve(JSON.parse(xhr.responseText) as FilesFile)
+          } catch {
+            reject(new ApiError('common.internal', xhr.status))
+          }
+          return
+        }
+        reject(apiErrorFromResponse(xhr.status, xhr.responseText))
+      }
+      xhr.onerror = () => {
+        cleanup()
+        reject(new ApiError('common.internal', 0))
+      }
+      xhr.onabort = () => {
+        cleanup()
+        reject(new ApiError('files.cancelled', 0))
+      }
+      xhr.ontimeout = () => {
+        cleanup()
+        reject(new ApiError('common.internal', 0))
+      }
+      xhr.send(form)
+    })
   },
   filesRename: (id: number, name: string) =>
     request<FilesFile>(`/files/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),

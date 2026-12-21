@@ -141,11 +141,17 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) error 
 	// Запас на multipart-заголовки и границы; сам файл ограничивает сервис.
 	r.Body = http.MaxBytesReader(w, r.Body, limits.MaxFile+(1<<20))
 	if err := r.ParseMultipartForm(8 << 20); err != nil {
+		if r.MultipartForm != nil {
+			_ = r.MultipartForm.RemoveAll()
+		}
 		if strings.Contains(strings.ToLower(err.Error()), "too large") {
 			return files.ErrTooLarge
 		}
 		return badRequest("не удалось разобрать загрузку")
 	}
+	// Большой файл Go кладёт во временный multipart-файл; убираем его сразу
+	// после запроса, чтобы отмена или обрыв загрузки не оставляли гигабайты.
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 	folderID, err := parseInt64Default(r.FormValue("folder_id"), 0)
 	if err != nil {
 		return badRequest("неверный id папки")

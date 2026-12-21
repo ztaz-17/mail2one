@@ -16,6 +16,15 @@ function formatBytes(bytes: number): string {
   return (bytes / (1024 * 1024 * 1024)).toFixed(2) + ' GB'
 }
 
+interface UploadTask {
+  name: string
+  index: number
+  count: number
+  loaded: number
+  total: number
+  percent: number
+}
+
 function errorText(err: unknown, fallback: string): string {
   if (err instanceof ApiError) {
     if (err.code === 'files.quota') return err.message || 'Закончилось место в облаке'
@@ -41,6 +50,10 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
   const [newFolderName, setNewFolderName] = useState('')
   const [rename, setRename] = useState<{ kind: 'file' | 'folder'; id: number; name: string } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [uploadTask, setUploadTask] = useState<UploadTask | null>(null)
+  const [dragActive, setDragActive] = useState(false)
+  const dragDepth = useRef(0)
+  const uploadAbort = useRef<AbortController | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
 
@@ -71,30 +84,99 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
   const reload = useCallback(() => load(folderId), [load, folderId])
 
   const openFolder = (id: number) => {
+    if (uploading) return
     setRename(null)
     setNewFolderOpen(false)
     void load(id)
   }
 
-  const uploadFiles = async (files: FileList | null) => {
+  const uploadFiles = async (files: FileList | File[] | null) => {
     if (!files || files.length === 0 || uploading) return
+    const list = Array.from(files)
+    const totalBytes = list.reduce((sum, file) => sum + file.size, 0)
     setUploading(true)
     setError('')
+    const controller = new AbortController()
+    uploadAbort.current = controller
     let done = 0
+    let completedBytes = 0
     let firstError = ''
-    for (const file of Array.from(files)) {
+    let cancelled = false
+    const report = (file: File, index: number, fileLoaded: number) => {
+      const loaded = Math.min(file.size, Math.max(0, fileLoaded))
+      const overall = Math.min(totalBytes, completedBytes + loaded)
+      const percent = totalBytes > 0 ? Math.min(100, Math.round((overall / totalBytes) * 100)) : 100
+      setUploadTask({ name: file.name, index, count: list.length, loaded: overall, total: totalBytes, percent })
+    }
+    for (let index = 0; index < list.length; index += 1) {
+      const file = list[index]
+      report(file, index + 1, 0)
+      let lastAt = 0
       try {
-        await api.filesUpload(folderId, file)
+        await api.filesUpload(folderId, file, (loaded) => {
+          const now = performance.now()
+          // XHR шлёт события очень часто; обновляем прогресс не чаще ~12 раз в секунду.
+          if (loaded < file.size && now - lastAt < 80) return
+          lastAt = now
+          report(file, index + 1, loaded)
+        }, controller.signal)
+        completedBytes += file.size
         done += 1
+        report(file, index + 1, file.size)
       } catch (err) {
+        if (err instanceof ApiError && err.code === 'files.cancelled') {
+          cancelled = true
+          break
+        }
         if (!firstError) firstError = errorText(err, t('common.error'))
       }
     }
+    uploadAbort.current = null
     if (uploadRef.current) uploadRef.current.value = ''
     setUploading(false)
+    setUploadTask(null)
     await reload()
     if (firstError) setError(firstError)
     if (done > 0) onMessage(t('files.uploaded', { count: done }))
+    if (cancelled) onMessage(t('files.upload_cancelled'))
+  }
+
+  const cancelUpload = () => {
+    uploadAbort.current?.abort()
+  }
+
+  const hasDraggedFiles = (event: React.DragEvent) => {
+    return Array.from(event.dataTransfer?.types ?? []).includes('Files')
+  }
+
+  const handleDragEnter = (event: React.DragEvent) => {
+    if (!hasDraggedFiles(event) || uploading) return
+    event.preventDefault()
+    dragDepth.current += 1
+    setDragActive(true)
+  }
+
+  const handleDragOver = (event: React.DragEvent) => {
+    if (!hasDraggedFiles(event) || uploading) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  const handleDragLeave = (event: React.DragEvent) => {
+    if (!hasDraggedFiles(event)) return
+    event.preventDefault()
+    dragDepth.current = Math.max(0, dragDepth.current - 1)
+    if (dragDepth.current === 0) setDragActive(false)
+  }
+
+  const handleDrop = (event: React.DragEvent) => {
+    if (!hasDraggedFiles(event)) return
+    event.preventDefault()
+    dragDepth.current = 0
+    setDragActive(false)
+    if (uploading) return
+    const dropped = event.dataTransfer.files
+    if (dropped && dropped.length > 0) void uploadFiles(dropped)
   }
 
   const createFolder = async (event: React.FormEvent) => {
@@ -165,7 +247,19 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
   const usedPercent = usage && usage.quota > 0 ? Math.min(100, Math.round((usage.used / usage.quota) * 100)) : 0
 
   return (
-    <div className="files-page">
+    <div
+      className={'files-page' + (dragActive ? ' is-dragging' : '')}
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {dragActive ? (
+        <div className="files-dropzone" role="status">
+          <Icon name="download" size={30} />
+          <span>{t('files.upload_drop')}</span>
+        </div>
+      ) : null}
       <header className="files-head">
         <div className="files-head-text">
           <h1>{t('files.title')}</h1>
@@ -223,6 +317,35 @@ export function FilesPage({ onClose, onOpenPlugins, onMessage }: FilesPageProps)
                 <span className="files-usage-limit">{t('files.max_file', { size: formatBytes(usage.max_file) })}</span>
               </div>
               <div className="files-usage-bar" aria-hidden="true"><span style={{ width: usedPercent + '%' }} /></div>
+            </div>
+          ) : null}
+
+          <p className="files-drop-hint">{t('files.upload_drop_hint')}</p>
+
+          {uploadTask ? (
+            <div className="files-upload-progress" role="status" aria-live="polite">
+              <div className="files-upload-progress-head">
+                <span className="files-upload-progress-name">
+                  {uploadTask.count > 1
+                    ? t('files.uploading_file_of', { index: uploadTask.index, count: uploadTask.count, name: uploadTask.name })
+                    : t('files.uploading_file', { name: uploadTask.name })}
+                </span>
+                <span className="files-upload-progress-meta">
+                  {formatBytes(uploadTask.loaded)} / {formatBytes(uploadTask.total)} · {uploadTask.percent}%
+                </span>
+                <button type="button" className="ghost-button files-upload-cancel" onClick={cancelUpload}>
+                  {t('actions.cancel')}
+                </button>
+              </div>
+              <div
+                className="files-upload-progress-bar"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={uploadTask.percent}
+              >
+                <span style={{ width: uploadTask.percent + '%' }} />
+              </div>
             </div>
           ) : null}
 

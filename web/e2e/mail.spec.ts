@@ -47,6 +47,7 @@ interface State {
   failSecondPage: boolean
   threadNodes: Record<number, unknown[]>
   filesEnabled: boolean
+  uploadDelayMs: number
   oauthConfigured: string[]
   oauthProviderNames: Record<string, string>
   files: { id: number; folder_id: number; name: string; size: number; mime: string; created_at: string }[]
@@ -151,7 +152,7 @@ function pageOf(list: ReturnType<typeof summary>[], beforeId: number, limit: num
   return filtered.slice(0, limit)
 }
 
-async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]>; holdBulk?: boolean; filesEnabled?: boolean } = {}) {
+async function openApp(page: Page, messages: SeedMessage[], options: { route?: string; delaySecondFirstPage?: boolean; failSecondPage?: boolean; threadNodes?: Record<number, unknown[]>; holdBulk?: boolean; filesEnabled?: boolean; uploadDelayMs?: number } = {}) {
   let releaseBulkGate!: () => void
   const bulkGate = new Promise<void>((resolve) => { releaseBulkGate = resolve })
   let markBulkStarted!: () => void
@@ -172,6 +173,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     failSecondPage: options.failSecondPage ?? false,
     threadNodes: options.threadNodes ?? {},
     filesEnabled: options.filesEnabled ?? false,
+    uploadDelayMs: options.uploadDelayMs ?? 0,
     oauthConfigured: ['google'],
     oauthProviderNames: { google: 'Google' },
     files: [],
@@ -274,7 +276,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
         path: folderId === 0 ? [] : state.fileFolders.filter((f) => f.id === folderId),
         folders: state.fileFolders.filter((f) => f.parent_id === folderId),
         files: state.files.filter((f) => f.folder_id === folderId),
-        usage: { used: state.files.reduce((sum, f) => sum + f.size, 0), quota: 5 * 1024 * 1024 * 1024, max_file: 32 * 1024 * 1024 }
+        usage: { used: state.files.reduce((sum, f) => sum + f.size, 0), quota: 20 * 1024 * 1024 * 1024, max_file: 1024 * 1024 * 1024 }
       })
       return
     }
@@ -282,6 +284,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       if (!state.filesEnabled) { await json({ error: 'files.disabled' }, 403); return }
       const raw = request.postDataBuffer()?.toString('utf8') ?? ''
       const match = /filename="([^"]+)"/.exec(raw)
+      if (state.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.uploadDelayMs))
       const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', created_at: '2026-01-01T12:00:00Z' }
       state.files.push(file)
       await json(file, 201)
@@ -914,6 +917,34 @@ test('Облако: плагин включается в настройках, �
   await page.locator('.files-upload-input').setInputFiles({ name: 'отчёт.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') })
   await expect(page.locator('.files-file-row')).toHaveCount(1)
   await expect(page.locator('.files-file-row')).toContainText('отчёт.txt')
+})
+
+test('Облако: показывает прогресс загрузки и лимиты 20 ГиБ / 1 ГиБ', async ({ page }) => {
+  await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true, uploadDelayMs: 700 })
+  await expect(page.locator('.files-usage-limit')).toContainText('1.00 GB')
+  await expect(page.locator('.files-usage-text')).toContainText('20.00 GB')
+  await page.locator('.files-upload-input').setInputFiles({ name: 'большой.txt', mimeType: 'text/plain', buffer: Buffer.alloc(4096, 'x') })
+  const progress = page.locator('.files-upload-progress')
+  await expect(progress).toBeVisible()
+  await expect(progress).toContainText('большой.txt')
+  await expect(page.locator('.files-upload-progress-bar')).toHaveAttribute('role', 'progressbar')
+  await expect(page.locator('.files-upload-progress-meta')).toContainText('%')
+  await expect(page.locator('.files-file-row')).toContainText('большой.txt')
+  await expect(progress).toHaveCount(0)
+})
+
+test('Облако: файлы можно перетащить в окно', async ({ page }) => {
+  await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer()
+    data.items.add(new File(['drop me'], 'перетащен.txt', { type: 'text/plain' }))
+    return data
+  })
+  await page.dispatchEvent('.files-page', 'dragenter', { dataTransfer: transfer })
+  await expect(page.locator('.files-dropzone')).toBeVisible()
+  await page.dispatchEvent('.files-page', 'drop', { dataTransfer: transfer })
+  await expect(page.locator('.files-dropzone')).toHaveCount(0)
+  await expect(page.locator('.files-file-row')).toContainText('перетащен.txt')
 })
 
 test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {

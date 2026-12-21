@@ -46,9 +46,12 @@ func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
 		Addr:              cfg.Addr,
 		Handler:           s.securityHeaders(mux),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       2 * time.Minute,
-		WriteTimeout:      2 * time.Minute,
-		IdleTimeout:       120 * time.Second,
+		// Загрузка файла до 1 ГиБ по медленному каналу не должна обрываться
+		// общим лимитом: WriteTimeout в net/http покрывает и чтение тела, и
+		// отправку ответа, поэтому оба таймаута с запасом.
+		ReadTimeout:  2 * time.Hour,
+		WriteTimeout: 2 * time.Hour,
+		IdleTimeout:  120 * time.Second,
 	}
 	return s
 }
@@ -96,7 +99,9 @@ func NewWeb(cfg config.Config, logger *slog.Logger, svc *core.Service, coreURL s
 		Addr:              cfg.Addr,
 		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       2 * time.Minute,
+		// Загрузка файлов до 1 ГиБ идёт потоком через web в core; общий
+		// двухминутный лимит чтения обрывал бы её на медленном канале.
+		ReadTimeout: 2 * time.Hour,
 		// SSE живёт долго: общий WriteTimeout обрывал бы поток.
 		WriteTimeout: 0,
 		IdleTimeout:  120 * time.Second,

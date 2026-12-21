@@ -176,12 +176,31 @@ Outlook - `login.microsoftonline.com` и scopes IMAP/SMTP для
 `data/files/blobs`, метаданные - в SQLite. При выключении плагина данные
 сохраняются, доступ к `/api/v1/files` закрывается.
 
-Лимиты по умолчанию: квота 5 ГиБ, максимум одного файла 32 МиБ (влезает в
-`client_max_body_size 40m`). Переопределяются переменными core:
-`MAIL2ONE_FILES_QUOTA` и `MAIL2ONE_FILES_MAX_FILE` (в байтах). Если
-поднимаете лимит файла, поднимите и `client_max_body_size` в nginx, а также
-проверьте место на диске. Резервное копирование должно включать `data/files`
-вместе с `data/mail2one.db`.
+Лимиты по умолчанию в коде: квота 5 ГиБ, максимум одного файла 32 МиБ.
+Переопределяются `MAIL2ONE_FILES_QUOTA` и `MAIL2ONE_FILES_MAX_FILE` (в байтах)
+в core и в обоих web-процессах (web отдаёт `usage` в интерфейс). На рабочем
+инстансе стоят 20 ГиБ и 1 ГиБ (`21474836480` и `1073741824`).
+
+Если поднимаете лимит файла, синхронно поднимите в nginx
+`client_max_body_size` (для 1 ГиБ - `1100m`), `client_body_timeout` и
+`proxy_read_timeout`/`proxy_send_timeout` (например, `2h`), а в API-локациях
+включите `proxy_request_buffering off`, чтобы гигабайты не оседали во
+временном каталоге nginx. В коде `ReadTimeout`/`WriteTimeout` API уже с
+запасом (2 часа): `WriteTimeout` в Go покрывает и чтение тела запроса. Для
+multipart-временных файлов core задайте `TMPDIR` на тот же диск, где лежит
+`data`; обработчик загрузки сам удаляет временный файл после запроса.
+
+Содержимое облака: `data/files/blobs`, временные файлы: `data/files/tmp`.
+Вся `data` может лежать на отдельном диске: остановите сервисы, перенесите
+`data` и сделайте симлинк, например
+`/home/ztaz/mail2one/data -> /mnt/backup/cloud/data`. Внутри `data/files`
+тогда будут `blobs` и `tmp`; отдельный симлинк на `files` не нужен.
+Резервное копирование должно включать `data` целиком (`mail2one.db`,
+`oauth.json`, `themes`, `files`).
+
+В интерфейсе облака есть загрузка нескольких файлов, прогрессбар с отменой
+и drag-and-drop файлов в окно. Прогресс идёт через XHR (`upload.onprogress`),
+поэтому для больших файлов важны согласованные таймауты nginx/API.
 
 ## 3.3. Канонический домен и скрытый прокси на время разработки
 
@@ -225,8 +244,11 @@ location /api/ {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
-    proxy_read_timeout 1h;
-    client_max_body_size 40m;
+    proxy_request_buffering off;
+    proxy_read_timeout 2h;
+    proxy_send_timeout 2h;
+    client_body_timeout 2h;
+    client_max_body_size 1100m;
 }
 
 location / {
@@ -247,7 +269,11 @@ location /mail2one/api/ {
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-Proto $scheme;
     proxy_buffering off;
-    client_max_body_size 40m;
+    proxy_request_buffering off;
+    proxy_read_timeout 2h;
+    proxy_send_timeout 2h;
+    client_body_timeout 2h;
+    client_max_body_size 1100m;
 }
 
 location /mail2one/ {

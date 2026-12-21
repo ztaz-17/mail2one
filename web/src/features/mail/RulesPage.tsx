@@ -5,6 +5,7 @@ import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 import { api } from '../../lib/api'
 import type { Account, Folder, Label, Rule, RulePreview } from '../../lib/api'
+import { labelDisplayName } from '../../lib/labels'
 
 interface RulesPageProps {
   accounts: Account[]
@@ -103,7 +104,10 @@ export function RulesPage({ accounts, labels, folders, onClose, onMessage }: Rul
     return folder.account_email ? folder.account_email + ': ' + folder.name : folder.name
   }
 
-  const labelName = (labelID: number): string => labels.find((item) => item.id === labelID)?.name ?? '?'
+  const labelName = (labelID: number): string => {
+    const label = labels.find((item) => item.id === labelID)
+    return label ? labelDisplayName(label, t) : '?'
+  }
 
   const actionLabel = (action: Rule['actions'][number]): string => {
     let base = t('rules.action.' + action.type)
@@ -331,7 +335,7 @@ export function RulesPage({ accounts, labels, folders, onClose, onMessage }: Rul
                     >
                       <option value={0}>—</option>
                       {labels.map((label) => (
-                        <option key={label.id} value={label.id}>{label.name}</option>
+                        <option key={label.id} value={label.id}>{labelDisplayName(label, t)}</option>
                       ))}
                     </select>
                   ) : null}

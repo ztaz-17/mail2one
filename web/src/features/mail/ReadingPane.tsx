@@ -599,7 +599,7 @@ export function ReadingPane({
                     const color = labelColorProps(label.color)
                     return (
                       <span className={'label-chip ' + color.className} style={color.style} key={label.id}>
-                        {label.name}
+                        {labelDisplayName(label, t)}
                         <button
                           type="button"
                           className="label-chip-remove"

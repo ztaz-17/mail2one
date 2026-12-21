@@ -63,7 +63,7 @@ export function SettingsLabelsSection({ labels, onLabelsChanged, onMessage }: Se
   }
 
   const deleteLabel = async (label: Label) => {
-    if (!window.confirm(t('labels.delete') + ': ' + label.name + '?')) return
+    if (!window.confirm(t('labels.delete') + ': ' + labelDisplayName(label, t) + '?')) return
     try {
       await api.deleteLabel(label.id)
       onMessage(t('labels.deleted'))

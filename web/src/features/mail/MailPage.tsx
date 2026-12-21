@@ -30,6 +30,7 @@ import { applyMailCacheMutation } from './mailCache'
 import type { MailAction, MailCacheSlice, MailView, MailMutationResult } from './mailCache'
 import { formatFullDate } from '../../lib/format'
 import { folderLabel } from '../../lib/folders'
+import { labelDisplayName } from '../../lib/labels'
 import { ReadingPane } from './ReadingPane'
 import { ComposerPane } from './ComposerPane'
 import type { ComposerInitial } from './ComposerPane'
@@ -796,7 +797,10 @@ export function MailPage() {
     if (searching) return t('search.results') + ': ' + query.trim()
     if (!selection) return t('list.title')
     if (selection.kind === 'label') {
-      return labels.find((label) => label.id === selection.id)?.name ?? t('labels.title')
+      const label = labels.find((item) => item.id === selection.id)
+      if (!label) return t('labels.title')
+      // У системных меток пустое name, заголовок берём из перевода.
+      return labelDisplayName(label, t) || t('labels.title')
     }
     if (selection.kind === 'virtual') {
       const item = virtualFolders.find((folder) => folder.id === selection.id)

@@ -125,8 +125,8 @@ export function MessageRow({
             {message.labels.slice(0, 2).map((item) => {
               const color = labelColorProps(item.color)
               return (
-                <span className={'row-label ' + color.className} style={color.style} key={item.id} title={item.name}>
-                  {item.name}
+                <span className={'row-label ' + color.className} style={color.style} key={item.id} title={labelDisplayName(item, t)}>
+                  {labelDisplayName(item, t)}
                 </span>
               )
             })}

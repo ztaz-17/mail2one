@@ -112,6 +112,20 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 		return DraftView{}, err
 	}
 	messageID := strings.TrimSpace(in.DraftID)
+	var movedFrom *store.Draft
+	if messageID != "" {
+		existing, derr := s.st.GetDraft(ctx, messageID)
+		if derr == nil && existing.AccountID != in.AccountID {
+			// Пользователь сменил ящик у открытого черновика: старый черновик
+			// переносим в новый ящик с новым Message-ID, чтобы не было двух
+			// черновиков с одним ID в разных ящиках.
+			old := existing
+			movedFrom = &old
+			messageID = s.newUniqueDraftMessageID(ctx)
+		} else if derr != nil && !errors.Is(derr, store.ErrNotFound) {
+			return DraftView{}, derr
+		}
+	}
 	if messageID == "" {
 		messageID = generateMessageID()
 	}
@@ -153,6 +167,31 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 		}); err != nil {
 			return err
 		}
+		if movedFrom != nil {
+			if oldFolder, ferr := s.folderByRole(tx, movedFrom.AccountID, "drafts"); ferr == nil {
+				if qerr := s.enqueueAction(tx, movedFrom.AccountID, contracts.ActionJob{
+					Kind: contracts.ActionDraftDelete, Folder: oldFolder.Name, MessageID: movedFrom.MessageID,
+				}); qerr != nil {
+					return qerr
+				}
+				if _, derr := s.st.DeleteDraftCopies(tx, oldFolder.ID, movedFrom.MessageID); derr != nil {
+					return derr
+				}
+			}
+			if derr := s.st.DeleteOutbox(tx, movedFrom.MessageID); derr != nil {
+				return derr
+			}
+			if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, movedFrom.AccountID, movedFrom.MessageID); lerr != nil {
+				return lerr
+			}
+			if derr := s.st.DeleteDraft(tx, movedFrom.MessageID); derr != nil {
+				return derr
+			}
+			if jerr := s.addJournal(tx, journalSendKind, movedFrom.AccountID,
+				"Черновик перенесён в другой ящик", movedFrom.Subject); jerr != nil {
+				return jerr
+			}
+		}
 		s.BroadcastEventCtx(tx, "mail")
 		return nil
 	}); err != nil {
@@ -181,9 +220,18 @@ func (s *Service) EditMessageAsDraft(ctx context.Context, numericID int64) (Draf
 	if folder.Role != "drafts" {
 		return DraftContent{}, fmt.Errorf("%w: письмо не в черновиках", ErrDraftNotFound)
 	}
-	if msg.MessageID != "" {
-		if _, derr := s.st.GetDraft(ctx, msg.MessageID); derr == nil {
-			return s.GetDraftContent(ctx, msg.MessageID)
+	desiredID := strings.TrimSpace(msg.MessageID)
+	collision := false
+	if desiredID != "" {
+		existing, derr := s.st.GetDraft(ctx, desiredID)
+		if derr == nil {
+			if existing.AccountID == msg.AccountID {
+				return s.GetDraftContent(ctx, desiredID)
+			}
+			// Тот же Message-ID уже занят черновиком другого ящика. Это
+			// бывает после смены ящика у черновика или копирования. Не
+			// отдаём чужой черновик: перевыпускаем ID для этого письма.
+			collision = true
 		} else if !errors.Is(derr, store.ErrNotFound) {
 			return DraftContent{}, derr
 		}
@@ -196,9 +244,10 @@ func (s *Service) EditMessageAsDraft(ctx context.Context, numericID int64) (Draf
 	if err != nil {
 		return DraftContent{}, fmt.Errorf("core: разбор письма из черновиков: %w", err)
 	}
-	messageID := strings.TrimSpace(msg.MessageID)
-	if messageID == "" {
-		messageID = generateMessageID()
+	messageID := desiredID
+	rekey := collision || messageID == ""
+	if rekey {
+		messageID = s.newUniqueDraftMessageID(ctx)
 	}
 	fromName, fromAddr := msg.FromName, msg.FromAddr
 	if list, aerr := parsed.Header.AddressList("From"); aerr == nil && len(list) > 0 {
@@ -225,12 +274,44 @@ func (s *Service) EditMessageAsDraft(ctx context.Context, numericID int64) (Draf
 	if strings.TrimSpace(subject) == "" {
 		subject = parsed.Header.Get("Subject")
 	}
+	// Bcc убираем из заголовков (адреса уже в bcc_addrs); при перевыпуске
+	// ID меняем и Message-ID в сыром письме, чтобы серверная копия совпадала
+	// с новой записью черновика.
+	prepared := prepareDraftRaw(raw, messageID)
 	draft := store.Draft{
 		MessageID: messageID, AccountID: msg.AccountID, FromName: fromName, FromAddr: fromAddr,
-		ToAddrs: to, CcAddrs: cc, BccAddrs: bcc, Subject: subject,
-		Raw: stripBccHeader(raw),
+		ToAddrs: to, CcAddrs: cc, BccAddrs: bcc, Subject: subject, Raw: prepared,
 	}
-	if err := s.st.SaveDraft(ctx, draft); err != nil {
+	if rekey {
+		err = s.st.WithTx(ctx, func(tx context.Context) error {
+			if err := s.st.SaveDraft(tx, draft); err != nil {
+				return err
+			}
+			if err := s.st.UpdateMessageMessageID(tx, numericID, messageID); err != nil {
+				return err
+			}
+			if desiredID != "" {
+				// Убираем старую серверную копию с прежним Message-ID.
+				if qerr := s.enqueueAction(tx, msg.AccountID, contracts.ActionJob{
+					Kind: contracts.ActionDraftDelete, Folder: folder.Name, MessageID: desiredID,
+				}); qerr != nil {
+					return qerr
+				}
+			}
+			// Кладём серверную копию с новым ID, чтобы «Черновики» не
+			// потеряли письмо при следующем синке.
+			if qerr := s.enqueueAction(tx, msg.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionDraftSave, Folder: folder.Name, MessageID: messageID, Raw: prepared,
+			}); qerr != nil {
+				return qerr
+			}
+			s.BroadcastEventCtx(tx, "mail")
+			return nil
+		})
+	} else {
+		err = s.st.SaveDraft(ctx, draft)
+	}
+	if err != nil {
 		return DraftContent{}, err
 	}
 	return s.GetDraftContent(ctx, messageID)
@@ -251,9 +332,9 @@ func joinAddressList(list []*netmail.Address) string {
 	return strings.Join(out, ", ")
 }
 
-// stripBccHeader убирает Bcc из сырого письма: получатели не должны видеть
-// скрытую копию, а адреса уже сохранены в drafts.bcc_addrs.
-func stripBccHeader(raw []byte) []byte {
+// prepareDraftRaw убирает Bcc из сырого письма (адреса уже в bcc_addrs) и,
+// если задан messageID, приводит заголовок Message-ID к нему.
+func prepareDraftRaw(raw []byte, messageID string) []byte {
 	msg, err := netmail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return raw
@@ -262,10 +343,18 @@ func stripBccHeader(raw []byte) []byte {
 	for key, values := range msg.Header {
 		header[key] = append([]string(nil), values...)
 	}
-	if header.Get("Bcc") == "" {
+	changed := false
+	if header.Get("Bcc") != "" {
+		header.Del("Bcc")
+		changed = true
+	}
+	if strings.TrimSpace(messageID) != "" {
+		header.Set("Message-Id", "<"+strings.TrimSpace(messageID)+">")
+		changed = true
+	}
+	if !changed {
 		return raw
 	}
-	header.Del("Bcc")
 	var buf bytes.Buffer
 	for key, values := range header {
 		for _, value := range values {
@@ -280,6 +369,19 @@ func stripBccHeader(raw []byte) []byte {
 		return raw
 	}
 	return buf.Bytes()
+}
+
+// newUniqueDraftMessageID выдаёт Message-ID, которого нет среди локальных
+// черновиков (и, на всякий случай, среди писем).
+func (s *Service) newUniqueDraftMessageID(ctx context.Context) string {
+	for i := 0; i < 8; i++ {
+		id := generateMessageID()
+		if _, err := s.st.GetDraft(ctx, id); !errors.Is(err, store.ErrNotFound) {
+			continue
+		}
+		return id
+	}
+	return generateMessageID()
 }
 
 // GetDraftContent отдаёт черновик с текстом для редактирования.

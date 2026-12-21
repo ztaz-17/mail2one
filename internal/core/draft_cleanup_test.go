@@ -282,3 +282,158 @@ func TestEditMovedMessageAsDraft(t *testing.T) {
 		t.Fatalf("письмо из INBOX не должно открываться как черновик: %v", err)
 	}
 }
+
+// TestDraftSameMessageIDAcrossAccounts: одинаковый Message-ID у черновиков
+// разных ящиков не должен открывать чужой черновик. Письмо из «Черновиков»
+// первого ящика перевыпускает ID, старый черновик второго остаётся своим.
+func TestDraftSameMessageIDAcrossAccounts(t *testing.T) {
+	ctx := context.Background()
+	svc, account1, _ := newLocalLabelService(t)
+	drafts1, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: account1, Name: "Drafts", Role: "drafts", UIDValidity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account2, err := svc.st.InsertAccount(ctx, store.Account{
+		Email: "other@example.org", Name: "Other", Color: "#188038", Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: account2, Name: "Drafts", Role: "drafts", UIDValidity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	// Черновик второго ящика занимает общий Message-ID.
+	if _, err := svc.SaveDraft(ctx, DraftInput{
+		DraftID: "shared@test", AccountID: account2, FromName: "Other", FromAddr: "other@example.org",
+		To: "to@example.org", Subject: "Чужой черновик", Text: "Текст второго ящика",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte("From: ztaz <ztaz@unr.ru>\r\nTo: to@example.org\r\nSubject: Черновик unr\r\nMessage-ID: <shared@test>\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nТекст первого ящика")
+	msgID, err := svc.st.UpsertMessage(ctx, store.Message{
+		AccountID: account1, FolderID: drafts1, UID: 5, MessageID: "shared@test",
+		Subject: "Черновик unr", FromName: "ztaz", FromAddr: "ztaz@unr.ru", ToAddrs: "to@example.org", Date: time.Now(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.st.SetBody(ctx, msgID, raw, "Текст первого ящика", false); err != nil {
+		t.Fatal(err)
+	}
+	content, err := svc.EditMessageAsDraft(ctx, msgID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if content.MessageID == "shared@test" {
+		t.Fatal("конфликтный черновик должен получить новый Message-ID")
+	}
+	if content.AccountID != account1 || content.FromAddr != "ztaz@unr.ru" || content.FromName != "ztaz" {
+		t.Fatalf("открылся чужой черновик: %+v", content.DraftView)
+	}
+	if content.Subject != "Черновик unr" || !strings.Contains(content.Text, "Текст первого ящика") {
+		t.Fatalf("содержимое первого ящика потеряно: %+v", content)
+	}
+	old, err := svc.st.GetDraft(ctx, "shared@test")
+	if err != nil || old.AccountID != account2 {
+		t.Fatalf("черновик второго ящика пострадал: %+v, %v", old, err)
+	}
+	fresh, err := svc.st.GetDraft(ctx, content.MessageID)
+	if err != nil || fresh.AccountID != account1 || fresh.FromAddr != "ztaz@unr.ru" {
+		t.Fatalf("новый черновик первого ящика: %+v, %v", fresh, err)
+	}
+	if !bytes.Contains(fresh.Raw, []byte("<"+content.MessageID+">")) {
+		t.Fatalf("в сыром черновике старый Message-ID: %s", fresh.Raw[:minInt(len(fresh.Raw), 200)])
+	}
+	msg, _ := svc.st.GetMessage(ctx, msgID)
+	if msg.MessageID != content.MessageID {
+		t.Fatalf("локальная копия не переведена на новый ID: %q", msg.MessageID)
+	}
+	jobs := queuedJobs(t, svc)
+	foundDelete, foundSave := false, false
+	for _, job := range jobs {
+		if job.AccountID != account1 {
+			continue
+		}
+		if job.Kind == contracts.ActionDraftDelete && job.MessageID == "shared@test" {
+			foundDelete = true
+		}
+		if job.Kind == contracts.ActionDraftSave && job.MessageID == content.MessageID {
+			foundSave = true
+		}
+	}
+	if !foundDelete || !foundSave {
+		t.Fatalf("ожидались draft_delete старого и draft_save нового ID: %+v", jobs)
+	}
+}
+
+// TestSaveDraftSwitchAccountMovesDraft: смена ящика у черновика переносит его
+// в новый ящик с новым Message-ID, убирает старую копию и не оставляет дубль.
+func TestSaveDraftSwitchAccountMovesDraft(t *testing.T) {
+	ctx := context.Background()
+	svc, account1, _ := newLocalLabelService(t)
+	drafts1, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: account1, Name: "Drafts", Role: "drafts", UIDValidity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	account2, err := svc.st.InsertAccount(ctx, store.Account{
+		Email: "other@example.org", Name: "Other", Color: "#188038", Enabled: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: account2, Name: "Drafts", Role: "drafts", UIDValidity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.SaveDraft(ctx, DraftInput{
+		AccountID: account1, FromName: "ztaz", FromAddr: "ztaz@unr.ru",
+		To: "to@example.org", Subject: "Исходный", Text: "Текст",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localID := seedDraftCopy(t, svc, account1, drafts1, 9, first.MessageID, 20)
+	// Меняем ящик и сохраняем тот же DraftID.
+	moved, err := svc.SaveDraft(ctx, DraftInput{
+		DraftID: first.MessageID, AccountID: account2, FromName: "Other", FromAddr: "other@example.org",
+		To: "to@example.org", Subject: "Перенесённый", Text: "Текст",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if moved.MessageID == first.MessageID || moved.AccountID != account2 {
+		t.Fatalf("перенос черновика: %+v", moved)
+	}
+	if _, err := svc.st.GetDraft(ctx, first.MessageID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("старый черновик остался: %v", err)
+	}
+	if _, err := svc.st.GetMessage(ctx, localID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("старая локальная копия осталась: %v", err)
+	}
+	if labels, _ := svc.st.MessageLabels(ctx, localID); len(labels) != 0 {
+		t.Fatalf("метки старой копии остались: %+v", labels)
+	}
+	saved, err := svc.st.GetDraft(ctx, moved.MessageID)
+	if err != nil || saved.AccountID != account2 || saved.FromAddr != "other@example.org" {
+		t.Fatalf("новый черновик: %+v, %v", saved, err)
+	}
+	jobs := queuedJobs(t, svc)
+	foundDelete, foundSave := false, false
+	for _, job := range jobs {
+		if job.Kind == contracts.ActionDraftDelete && job.AccountID == account1 && job.MessageID == first.MessageID {
+			foundDelete = true
+		}
+		if job.Kind == contracts.ActionDraftSave && job.AccountID == account2 && job.MessageID == moved.MessageID {
+			foundSave = true
+		}
+	}
+	if !foundDelete || !foundSave {
+		t.Fatalf("ожидались удаление старой копии и сохранение новой: %+v", jobs)
+	}
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}

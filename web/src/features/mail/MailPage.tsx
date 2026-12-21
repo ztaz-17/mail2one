@@ -1156,13 +1156,30 @@ export function MailPage() {
     if (selectedIds.size !== 1) return
     const targetID = [...selectedIds][0]
     const summary = displayedMessages.find((item) => item.id === targetID) ?? messages.find((item) => item.id === targetID)
-    const draft = summary ? drafts.find((item) => item.message_id === summary.message_id) : undefined
+    // Черновик ищем в том же ящике: одинаковый Message-ID у разных ящиков
+    // не должен приводить к отправке чужого черновика.
+    const draft = summary
+      ? drafts.find((item) => item.message_id === summary.message_id && item.account_id === summary.account_id)
+      : undefined
     setSelectedIds(new Set())
-    if (!draft) {
+    if (draft) {
+      void sendDraftNow(draft)
+      return
+    }
+    if (!summary) {
       showToast(t('common.error'))
       return
     }
-    void sendDraftNow(draft)
+    // Письмо в «Черновиках» без локальной записи (перенесли из другой папки):
+    // сначала собираем черновик из письма, затем отправляем.
+    void (async () => {
+      try {
+        const content = await api.messageAsDraft(summary.id)
+        await sendDraftNow({ message_id: content.message_id })
+      } catch {
+        showToast(t('common.error'))
+      }
+    })()
   }
 
   // «Ответить» в тулбаре: активно только при одном выбранном письме.
@@ -1226,7 +1243,9 @@ export function MailPage() {
   // Клик по черновику сразу открывает редактор, без панели просмотра.
   const openMessageOrDraft = (id: number) => {
     const item = displayedMessages.find((message) => message.id === id)
-    const draft = item ? drafts.find((candidate) => candidate.message_id === item.message_id) : undefined
+    const draft = item
+      ? drafts.find((candidate) => candidate.message_id === item.message_id && candidate.account_id === item.account_id)
+      : undefined
     if (draft) {
       void openDraft(draft)
       return
@@ -1240,7 +1259,9 @@ export function MailPage() {
 
   // Черновик, открытый по прямой ссылке (?folder=...&message=...), тоже сразу
   // уходит в редактор.
-  const draftForFull = full ? drafts.find((item) => item.message_id === full.message_id) : undefined
+  const draftForFull = full
+    ? drafts.find((item) => item.message_id === full.message_id && item.account_id === full.account_id)
+    : undefined
   useEffect(() => {
     if (!full || composeOpen) return
     if (draftForFull) {
@@ -1254,7 +1275,7 @@ export function MailPage() {
       selectMessage(null, { replace: true })
       void openMessageInEditor(messageID)
     }
-  }, [full?.id, full?.folder_role, draftForFull?.message_id, composeOpen])
+  }, [full?.id, full?.account_id, full?.folder_role, draftForFull?.message_id, composeOpen])
 
   const cancelDraftSend = async (draft: Draft) => {
     try {
@@ -1267,7 +1288,7 @@ export function MailPage() {
     }
   }
 
-  const sendDraftNow = async (draft: Draft) => {
+  const sendDraftNow = async (draft: { message_id: string }) => {
     try {
       const at = Math.floor(Date.now() / 1000) + readSendDelay()
       const result = await api.sendDraft(draft.message_id, at)
@@ -1550,7 +1571,7 @@ export function MailPage() {
             onLoadImages={(message) => void loadImages(message)}
             onSaveAsTemplate={saveAsTemplate}
             onForwardAttachment={openForwardAttachment}
-            draft={drafts.find((item) => item.message_id === full?.message_id)}
+            draft={drafts.find((item) => item.message_id === full?.message_id && item.account_id === full?.account_id)}
             onEditDraft={(draft) => void openDraft(draft)}
             onCancelDraftSend={(draft) => void cancelDraftSend(draft)}
             onSendDraft={(draft) => void sendDraftNow(draft)}

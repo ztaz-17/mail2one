@@ -687,3 +687,16 @@ ORDER BY m.id`)
 	}
 	return out, rows.Err()
 }
+
+// UpdateMessageMessageID меняет Message-ID локальной строки письма. Нужно,
+// когда черновик с тем же Message-ID уже принадлежит другому ящику: запись
+// получает новый уникальный ID, а локальная копия в папке «Черновики» должна
+// ссылаться на него.
+func (s *Store) UpdateMessageMessageID(ctx context.Context, id int64, messageID string) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "UPDATE messages SET message_id = ? WHERE id = ?", messageID, id); err != nil {
+			return fmt.Errorf("store: смена Message-ID письма: %w", err)
+		}
+		return nil
+	})
+}

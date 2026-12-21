@@ -730,3 +730,28 @@
     grid-template-columns: 48px minmax(0, 1fr) 66px 94px;
   }
 }
+
+/* Плашка OAuth стоит перед полем «Имя», внутри ячейки email: так имя,
+   палитра и действия остаются на одних местах во всех строках. */
+.settings-page .account-row .account-email-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.settings-page .account-row .account-email-cell .account-email,
+.settings-page .account-row .account-email-cell .label-settings-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-page .account-row .account-email-cell .account-oauth-badge {
+  flex: none;
+}
+@media (max-width: 720px) {
+  .settings-page .account-row .account-email-cell {
+    grid-area: email;
+  }
+}

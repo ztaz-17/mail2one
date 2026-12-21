@@ -688,7 +688,21 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                   onChange={(event) => void toggleAccountEnabled(account, event.target.checked)}
                 />
                 <span className="account-dot" style={{ background: account.color || 'var(--color-primary)' }} aria-hidden="true" />
-                <span className="label-settings-name">{account.email}</span>
+                <div className="account-email-cell">
+                  <span className="label-settings-name">{account.email}</span>
+                  {account.auth_type === 'oauth2' ? (
+                    <button
+                      type="button"
+                      className="account-oauth-badge"
+                      title={t('account.oauth_reconnect')}
+                      aria-label={t('account.oauth_reconnect')}
+                      disabled={Boolean(oauthBusy)}
+                      onClick={() => { if (account.oauth_provider) void connectOAuth(account.oauth_provider, account.id) }}
+                    >
+                      {t('account.oauth_badge')}
+                    </button>
+                  ) : null}
+                </div>
                 <input
                   className="account-name-input"
                   defaultValue={account.name}
@@ -706,18 +720,6 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                   onChange={(color) => void changeAccountColor(account, color)}
                 />
                 <div className="account-actions">
-                {account.auth_type === 'oauth2' ? (
-                  <button
-                    type="button"
-                    className="account-oauth-badge"
-                    title={t('account.oauth_reconnect')}
-                    aria-label={t('account.oauth_reconnect')}
-                    disabled={Boolean(oauthBusy)}
-                    onClick={() => { if (account.oauth_provider) void connectOAuth(account.oauth_provider, account.id) }}
-                  >
-                    {t('account.oauth_badge')}
-                  </button>
-                ) : null}
                   <button
                     type="button"
                     className="icon-button"

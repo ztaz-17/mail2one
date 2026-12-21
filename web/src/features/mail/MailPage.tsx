@@ -1175,7 +1175,8 @@ export function MailPage() {
           filename: item.filename,
           url: item.url,
           content_type: item.content_type
-        }))
+        })),
+        cloud_attachments: content.cloud_attachments ?? []
       })
       setComposeOpen(true)
     } catch {
@@ -1426,6 +1427,7 @@ export function MailPage() {
           <ComposerPane
             accounts={accounts}
             initial={composerInitial ?? undefined}
+            cloudEnabled={cloudEnabled}
             onClose={() => { setComposeOpen(false); setComposerInitial(null) }}
             onScheduled={(draft) => {
               setComposeOpen(false)

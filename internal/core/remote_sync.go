@@ -52,6 +52,21 @@ func (s *Service) StartCoreBackground(ctx context.Context) {
 		s.backfillSearch(ctx)
 	}()
 	go func() {
+		// Автоудаление файлов вложений по сроку хранения: при старте и раз
+		// в час. Ссылки на удалённые файлы уходят каскадом.
+		s.runCloudCleanup(ctx)
+		ticker := time.NewTicker(time.Hour)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				s.runCloudCleanup(ctx)
+			}
+		}
+	}()
+	go func() {
 		// Брошенные загрузки облака: при штатной отмене временный файл
 		// удаляет обработчик, при падении процесса - старт core. Здесь
 		// подчищаем то, что могло зависнуть насовсем (старше 2 часов).
@@ -132,4 +147,16 @@ func (s *Service) syncMailOp(ctx context.Context, op contracts.MailOpRequest) (c
 		return contracts.MailOpResponse{}, err
 	}
 	return out, nil
+}
+
+// runCloudCleanup удаляет файлы вложений, у которых вышел срок хранения.
+func (s *Service) runCloudCleanup(ctx context.Context) {
+	removed, err := s.CleanupExpiredAttachments(ctx)
+	if err != nil {
+		s.log.Warn("облако: автоудаление вложений", "error", err)
+		return
+	}
+	if removed > 0 {
+		s.log.Info("облако: удалены просроченные вложения", "count", removed)
+	}
 }

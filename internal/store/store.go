@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS files (
 	mime TEXT NOT NULL DEFAULT 'application/octet-stream',
 	blob TEXT NOT NULL UNIQUE,
 	sha256 TEXT NOT NULL DEFAULT '',
+	auto_delete INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
 	UNIQUE(folder_id, name)
@@ -202,6 +203,13 @@ CREATE TABLE IF NOT EXISTS files (
 
 CREATE INDEX IF NOT EXISTS files_folder_idx ON files(folder_id, name);
 CREATE INDEX IF NOT EXISTS file_folders_parent_idx ON file_folders(parent_id, name);
+
+CREATE TABLE IF NOT EXISTS file_links (
+	token TEXT PRIMARY KEY,
+	file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+	created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS file_links_file_idx ON file_links(file_id);
 
 CREATE TABLE IF NOT EXISTS labels (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -422,6 +430,9 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "drafts", "cc_addrs", "TEXT NOT NULL DEFAULT ''"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "files", "auto_delete", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "rules", "position", "INTEGER NOT NULL DEFAULT 0"); err != nil {

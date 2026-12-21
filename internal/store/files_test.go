@@ -3,7 +3,9 @@ package store
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestFileStorage(t *testing.T) {
@@ -64,5 +66,42 @@ func TestFileStorage(t *testing.T) {
 	}
 	if err := st.DeleteFileFolder(ctx, rootFolder.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFileLinksAndExpiredAutoDelete(t *testing.T) {
+	st, err := Open(filepath.Join(t.TempDir(), "links.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	ctx := context.Background()
+	file, err := st.CreateFile(ctx, FileEntry{Name: "attachment.bin", Size: 10, Blob: "blob-att", AutoDelete: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !file.AutoDelete {
+		t.Fatal("auto_delete не сохранился")
+	}
+	if err := st.CreateFileLink(ctx, "tok-1", file.ID, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	link, err := st.GetFileLink(ctx, "tok-1")
+	if err != nil || link.FileID != file.ID {
+		t.Fatalf("ссылка: %+v, %v", link, err)
+	}
+	// Состарим файл и найдём его как просроченный.
+	if _, err := st.db.ExecContext(ctx, "UPDATE files SET created_at = ? WHERE id = ?", time.Now().Add(-40*24*time.Hour).Unix(), file.ID); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := st.ListExpiredAutoDeleteFileIDs(ctx, time.Now().Add(-30*24*time.Hour).Unix())
+	if err != nil || len(ids) != 1 || ids[0] != file.ID {
+		t.Fatalf("просроченные: %v, %v", ids, err)
+	}
+	if _, err := st.DeleteFile(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.GetFileLink(ctx, "tok-1"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("ссылка должна удалиться каскадом: %v", err)
 	}
 }

@@ -44,10 +44,11 @@ type DraftAttachmentView struct {
 // DraftContent черновик с текстом для редактирования.
 type DraftContent struct {
 	DraftView
-	Text           string                `json:"text"`
-	HTML           string                `json:"html"`
-	HasAttachments bool                  `json:"has_attachments"`
-	Attachments    []DraftAttachmentView `json:"attachments"`
+	Text             string                `json:"text"`
+	HTML             string                `json:"html"`
+	HasAttachments   bool                  `json:"has_attachments"`
+	Attachments      []DraftAttachmentView `json:"attachments"`
+	CloudAttachments []CloudAttachmentView `json:"cloud_attachments"`
 }
 
 // ErrDraftNotFound черновик не найден.
@@ -55,16 +56,19 @@ var ErrDraftNotFound = errors.New("core: черновик не найден")
 
 // DraftInput данные сохранения черновика.
 type DraftInput struct {
-	DraftID     string
-	AccountID   int64
-	FromName    string
-	FromAddr    string
-	To          string
-	Cc          string
-	Subject     string
-	Text        string
-	HTML        string
-	Attachments []SendAttachment
+	DraftID          string
+	AccountID        int64
+	FromName         string
+	FromAddr         string
+	To               string
+	Cc               string
+	Subject          string
+	Text             string
+	HTML             string
+	Attachments      []SendAttachment
+	CloudAttachments []CloudAttachmentRef
+	PublicBase       string
+	Locale           string
 }
 
 const (
@@ -113,8 +117,13 @@ func (s *Service) SaveDraft(ctx context.Context, in DraftInput) (DraftView, erro
 			return DraftView{}, err
 		}
 	}
+	cloudLinks, err := s.ResolveCloudAttachments(ctx, in.CloudAttachments, in.PublicBase)
+	if err != nil {
+		return DraftView{}, err
+	}
 	raw, err := buildMessageWithID(fromName, fromAddr, recipients, cc, SendInput{
 		AccountID: in.AccountID, Subject: in.Subject, Text: in.Text, HTML: in.HTML, Attachments: in.Attachments,
+		CloudLinks: cloudLinks, Locale: in.Locale,
 	}, messageID)
 	if err != nil {
 		return DraftView{}, err
@@ -152,11 +161,23 @@ func (s *Service) GetDraftContent(ctx context.Context, messageID string) (DraftC
 	if err != nil {
 		return DraftContent{}, err
 	}
-	content := DraftContent{DraftView: view, Attachments: []DraftAttachmentView{}}
+	content := DraftContent{DraftView: view, Attachments: []DraftAttachmentView{}, CloudAttachments: []CloudAttachmentView{}}
 	if parsed, perr := messages.Parse(draft.Raw); perr == nil {
-		content.Text = parsed.Text
-		if cleanHTML, herr := sanitizeOutgoingHTML(parsed.HTML); herr == nil {
-			content.HTML = cleanHTML
+		cleanHTML, cleanText, cloudLinks := extractCloudAttachments(parsed.HTML, parsed.Text)
+		for _, link := range cloudLinks {
+			if _, err := s.st.GetFile(ctx, link.FileID); err != nil {
+				continue
+			}
+			if _, err := s.st.GetFileLink(ctx, link.Token); err != nil {
+				continue
+			}
+			content.CloudAttachments = append(content.CloudAttachments, link)
+		}
+		content.Text = cleanText
+		if cleanHTML != "" {
+			if html, herr := sanitizeOutgoingHTML(cleanHTML); herr == nil {
+				content.HTML = html
+			}
 		}
 		content.HasAttachments = len(parsed.Attachments) > 0
 		for _, a := range parsed.Attachments {

@@ -18,15 +18,16 @@ type FileFolder struct {
 
 // FileEntry файл в файловом сервере; blob - имя файла в хранилище.
 type FileEntry struct {
-	ID        int64
-	FolderID  int64
-	Name      string
-	Size      int64
-	MIME      string
-	Blob      string
-	SHA256    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         int64
+	FolderID   int64
+	Name       string
+	Size       int64
+	MIME       string
+	Blob       string
+	SHA256     string
+	AutoDelete bool
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 var (
@@ -187,7 +188,7 @@ func (s *Store) DeleteFileFolder(ctx context.Context, id int64) error {
 // ListFiles отдаёт файлы папки.
 func (s *Store) ListFiles(ctx context.Context, folderID int64) ([]FileEntry, error) {
 	rows, err := s.reader(ctx).QueryContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, created_at, updated_at
+SELECT id, folder_id, name, size, mime, blob, sha256, auto_delete, created_at, updated_at
 FROM files WHERE folder_id = ? ORDER BY name COLLATE NOCASE, id`, folderID)
 	if err != nil {
 		return nil, fmt.Errorf("store: файлы: %w", err)
@@ -207,7 +208,7 @@ FROM files WHERE folder_id = ? ORDER BY name COLLATE NOCASE, id`, folderID)
 // GetFile отдаёт файл по id.
 func (s *Store) GetFile(ctx context.Context, id int64) (FileEntry, error) {
 	row := s.reader(ctx).QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, auto_delete, created_at, updated_at FROM files WHERE id = ?`, id)
 	f, err := scanFile(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FileEntry{}, ErrNotFound
@@ -225,12 +226,14 @@ type rowScanner interface {
 func scanFile(row rowScanner) (FileEntry, error) {
 	var f FileEntry
 	var created, updated int64
-	if err := row.Scan(&f.ID, &f.FolderID, &f.Name, &f.Size, &f.MIME, &f.Blob, &f.SHA256, &created, &updated); err != nil {
+	var autoDelete int
+	if err := row.Scan(&f.ID, &f.FolderID, &f.Name, &f.Size, &f.MIME, &f.Blob, &f.SHA256, &autoDelete, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return FileEntry{}, err
 		}
 		return FileEntry{}, fmt.Errorf("store: чтение файла: %w", err)
 	}
+	f.AutoDelete = autoDelete != 0
 	f.CreatedAt = time.Unix(created, 0)
 	f.UpdatedAt = time.Unix(updated, 0)
 	return f, nil
@@ -259,9 +262,13 @@ func (s *Store) CreateFile(ctx context.Context, f FileEntry) (FileEntry, error) 
 			return err
 		}
 		now := time.Now().Unix()
+		autoDelete := 0
+		if f.AutoDelete {
+			autoDelete = 1
+		}
 		res, err := tx.ExecContext(ctx, `
-INSERT INTO files(folder_id, name, size, mime, blob, sha256, created_at, updated_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, f.FolderID, f.Name, f.Size, f.MIME, f.Blob, f.SHA256, now, now)
+INSERT INTO files(folder_id, name, size, mime, blob, sha256, auto_delete, created_at, updated_at)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`, f.FolderID, f.Name, f.Size, f.MIME, f.Blob, f.SHA256, autoDelete, now, now)
 		if err != nil {
 			return fmt.Errorf("store: файл: %w", err)
 		}
@@ -285,7 +292,7 @@ func (s *Store) RenameFile(ctx context.Context, id int64, name string) (FileEntr
 	var out FileEntry
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, auto_delete, created_at, updated_at FROM files WHERE id = ?`, id)
 		f, err := scanFile(row)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -322,7 +329,7 @@ func (s *Store) DeleteFile(ctx context.Context, id int64) (FileEntry, error) {
 	var out FileEntry
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, auto_delete, created_at, updated_at FROM files WHERE id = ?`, id)
 		f, err := scanFile(row)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -349,4 +356,24 @@ func (s *Store) FileStorageUsed(ctx context.Context) (int64, error) {
 		return 0, fmt.Errorf("store: размер файлов: %w", err)
 	}
 	return used, nil
+}
+
+// ListExpiredAutoDeleteFileIDs отдаёт файлы вложений, срок хранения которых
+// истёк (created_at <= beforeUnix). Обычные файлы облака не затрагиваются.
+func (s *Store) ListExpiredAutoDeleteFileIDs(ctx context.Context, beforeUnix int64) ([]int64, error) {
+	rows, err := s.reader(ctx).QueryContext(ctx,
+		"SELECT id FROM files WHERE auto_delete = 1 AND created_at <= ? ORDER BY id", beforeUnix)
+	if err != nil {
+		return nil, fmt.Errorf("store: просроченные вложения: %w", err)
+	}
+	defer rows.Close()
+	var out []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("store: просроченное вложение: %w", err)
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }

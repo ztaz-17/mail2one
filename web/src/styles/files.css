@@ -851,3 +851,171 @@
 .files-keepalive.is-hidden {
   display: none;
 }
+
+/* Настройка срока хранения вложений в облаке. */
+.files-retention {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.files-retention-label {
+  color: var(--color-text-muted);
+}
+.files-retention select {
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-field-bg, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+}
+.files-retention-hint {
+  margin: -8px 0 0;
+  font-size: 12px;
+  color: var(--color-text-faint);
+}
+
+/* Выбор файла из облака для письма. */
+.cloud-picker-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(14, 18, 25, .38);
+}
+.cloud-picker {
+  width: min(620px, 100%);
+  max-height: min(680px, 88vh);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface, #fff);
+  color: var(--color-text);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, .28);
+}
+.cloud-picker-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.cloud-picker-head h3 {
+  margin: 0;
+  font-size: 18px;
+}
+.cloud-picker-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.cloud-picker-crumbs {
+  margin: 0;
+}
+.cloud-picker-body {
+  min-height: 180px;
+  max-height: 420px;
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 6px;
+}
+.cloud-picker-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cloud-picker-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.cloud-picker-row:hover {
+  background: var(--color-surface-hover, rgba(0, 0, 0, .06));
+}
+.cloud-picker-row.is-selected {
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+}
+.cloud-picker-row.is-folder .cloud-picker-name {
+  font-weight: 600;
+}
+.cloud-picker-check {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--color-border);
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--color-primary);
+}
+.cloud-picker-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cloud-picker-meta {
+  flex: none;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.cloud-picker-empty {
+  margin: 0;
+  padding: 32px 12px;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-size: 13px;
+}
+.cloud-picker-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Облачные вложения в композере: отдельные плашки-ссылки. */
+.compose-files-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--color-text-faint);
+}
+.compose-cloud-state {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.compose-file.is-cloud {
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+}
+.compose-cloud-expiry {
+  flex: none;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+.compose-cloud-files {
+  margin-top: 6px;
+}

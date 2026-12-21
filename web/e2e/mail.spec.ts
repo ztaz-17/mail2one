@@ -47,6 +47,7 @@ interface State {
   failSecondPage: boolean
   threadNodes: Record<number, unknown[]>
   filesEnabled: boolean
+  filesRetention: number
   uploadDelayMs: number
   oauthConfigured: string[]
   oauthProviderNames: Record<string, string>
@@ -173,6 +174,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     failSecondPage: options.failSecondPage ?? false,
     threadNodes: options.threadNodes ?? {},
     filesEnabled: options.filesEnabled ?? false,
+    filesRetention: 30,
     uploadDelayMs: options.uploadDelayMs ?? 0,
     oauthConfigured: ['google'],
     oauthProviderNames: { google: 'Google' },
@@ -278,6 +280,38 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
         files: state.files.filter((f) => f.folder_id === folderId),
         usage: { used: state.files.reduce((sum, f) => sum + f.size, 0), quota: 20 * 1024 * 1024 * 1024, max_file: 1024 * 1024 * 1024 }
       })
+      return
+    }
+    if (method === 'GET' && p === '/files/settings') {
+      await json({ retention_days: state.filesRetention, max_attachment_bytes: 25 * 1024 * 1024 })
+      return
+    }
+    if (method === 'PUT' && p === '/files/settings') {
+      const parsed = JSON.parse(body || '{}') as { retention_days?: number }
+      state.filesRetention = Number(parsed.retention_days ?? state.filesRetention)
+      await json({ retention_days: state.filesRetention, removed: 0, max_attachment_bytes: 25 * 1024 * 1024 })
+      return
+    }
+    if (method === 'POST' && p === '/files/attachments') {
+      if (!state.filesEnabled) { await json({ error: 'files.disabled' }, 403); return }
+      const raw = request.postDataBuffer()?.toString('utf8') ?? ''
+      const match = /filename="([^"]+)"/.exec(raw)
+      const id = state.files.length + 100
+      const name = match?.[1] ?? 'attachment.bin'
+      const file = { id, folder_id: 2, name, size: 30 * 1024 * 1024, mime: 'application/octet-stream', created_at: '2026-01-01T12:00:00Z' }
+      state.files.push(file)
+      await json({
+        file,
+        link: { file_id: id, name, size: file.size, token: 'cloud-token-' + id, url: 'https://mail.unr.ru/api/v1/public/files/cloud-token-' + id, expires_at: '2027-01-20T10:00:00Z' }
+      }, 201)
+      return
+    }
+    if (method === 'POST' && p.startsWith('/files/') && p.endsWith('/link')) {
+      if (!state.filesEnabled) { await json({ error: 'files.disabled' }, 403); return }
+      const id = Number(p.split('/')[2])
+      const file = state.files.find((item) => item.id === id)
+      if (!file) { await json({ error: 'files.not_found' }, 404); return }
+      await json({ file_id: id, name: file.name, size: file.size, token: 'cloud-token-' + id, url: 'https://mail.unr.ru/api/v1/public/files/cloud-token-' + id, expires_at: '2027-01-20T10:00:00Z' }, 201)
       return
     }
     if (method === 'POST' && p === '/files/upload') {
@@ -968,6 +1002,53 @@ test('Облако: после перезагрузки посреди загр�
   await expect(page.locator('.files-page')).toBeVisible()
   await expect(page.locator('.files-error')).toContainText('Прошлая загрузка прервалась')
   await expect(page.locator('.files-error')).toContainText('обрыв.txt')
+})
+
+test('Облако: срок хранения вложений сохраняется', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
+  const select = page.locator('.files-retention select')
+  await expect(select).toHaveValue('30')
+  await select.selectOption('90')
+  await expect.poll(() => state.filesRetention).toBe(90)
+  const save = state.requests.find((r) => r.method === 'PUT' && r.path === '/files/settings')
+  expect(save?.body).toContain('"retention_days":90')
+})
+
+test('Письмо: вложения больше 25 МБ автоматически уходят в облако и вставляются ссылкой', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1, subject: 'Письмо' }], { filesEnabled: true })
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  await field('Кому').fill('to@example.org')
+  await field('Тема').fill('Большое вложение')
+  // 26 МБ: больше лимита 25 МБ, поэтому файл должен уйти в облако.
+  await composer.locator('input[type="file"]').setInputFiles({
+    name: 'большой.bin', mimeType: 'application/octet-stream', buffer: Buffer.alloc(26 * 1024 * 1024, 7)
+  })
+  await expect(composer.locator('.compose-cloud-files .compose-file.is-cloud')).toContainText('большой.bin')
+  await expect(composer.locator('.compose-cloud-files .compose-file.is-cloud')).toContainText('до')
+  expect(await composer.locator('.compose-files:not(.compose-cloud-files) .compose-file').count()).toBe(0)
+  await composer.locator('.compose-pane-foot button[type="submit"]').click()
+  await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
+  const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
+  expect(saved?.body).toContain('name="cloud_attachments"')
+  expect(saved?.body).toContain('cloud-token-')
+  expect(saved?.body).not.toContain('filename="большой.bin"')
+})
+
+test('Письмо: файл из облака вставляется плашкой через «Из облака»', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1, subject: 'Письмо' }], { filesEnabled: true })
+  state.files.push({ id: 77, folder_id: 0, name: 'из-облака.pdf', size: 2048, mime: 'application/pdf', created_at: '2026-01-01T12:00:00Z' })
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  await composer.locator('.file-row button').filter({ hasText: 'Из облака' }).click()
+  await expect(page.locator('.cloud-picker')).toBeVisible()
+  await page.locator('.cloud-picker-row').filter({ hasText: 'из-облака.pdf' }).click()
+  await page.locator('.cloud-picker-foot .primary-button').click()
+  await expect(composer.locator('.compose-cloud-files .compose-file.is-cloud')).toContainText('из-облака.pdf')
+  expect(state.requests.some((r) => r.method === 'POST' && r.path === '/files/77/link')).toBe(true)
 })
 
 test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {

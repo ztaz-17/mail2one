@@ -55,6 +55,8 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   const [busy, setBusy] = useState(false)
   const [uploadTask, setUploadTask] = useState<UploadTask | null>(null)
   const [dragActive, setDragActive] = useState(false)
+  const [retention, setRetention] = useState(30)
+  const [retentionSaving, setRetentionSaving] = useState(false)
   const dragDepth = useRef(0)
   const uploadAbort = useRef<AbortController | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
@@ -83,6 +85,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
 
   useEffect(() => {
     void load(0)
+    api.filesSettings().then((result) => setRetention(result.retention_days)).catch(() => undefined)
   }, [load])
 
   // Вернулись в облако из другой вкладки приложения: обновляем список, но
@@ -125,6 +128,22 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     setRename(null)
     setNewFolderOpen(false)
     void load(id)
+  }
+
+  const saveRetention = async (days: number) => {
+    if (retentionSaving) return
+    setRetentionSaving(true)
+    setError('')
+    try {
+      const result = await api.saveFilesSettings(days)
+      setRetention(result.retention_days)
+      if (result.removed > 0) onMessage(t('files.retention_removed', { count: result.removed }))
+      await reload()
+    } catch (err) {
+      setError(errorText(err, t('common.error')))
+    } finally {
+      setRetentionSaving(false)
+    }
   }
 
   const uploadFiles = async (files: FileList | File[] | null) => {
@@ -366,6 +385,22 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
               <div className="files-usage-bar" aria-hidden="true"><span style={{ width: usedPercent + '%' }} /></div>
             </div>
           ) : null}
+
+          <div className="files-retention">
+            <label className="files-retention-label" htmlFor="files-retention-select">{t('files.retention_label')}</label>
+            <select
+              id="files-retention-select"
+              value={retention}
+              disabled={retentionSaving}
+              onChange={(event) => void saveRetention(Number(event.target.value))}
+            >
+              {[30, 90, 180, 360].map((days) => (
+                <option key={days} value={days}>{t('files.retention_days', { days })}</option>
+              ))}
+              <option value={0}>{t('files.retention_never')}</option>
+            </select>
+          </div>
+          <p className="files-retention-hint">{t('files.retention_hint')}</p>
 
           <p className="files-drop-hint">{t('files.upload_drop_hint')}</p>
 

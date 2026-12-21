@@ -315,6 +315,16 @@ func (s *Service) RenameFile(ctx context.Context, id int64, name string) (FileVi
 // временный файл и атомарно переносится в blobs; лимиты проверяются до
 // появления метаданных в БД.
 func (s *Service) Upload(ctx context.Context, folderID int64, rawName, declaredMIME string, r io.Reader) (FileView, error) {
+	return s.upload(ctx, folderID, rawName, declaredMIME, false, r)
+}
+
+// UploadAttachment сохраняет файл, который пришёл как вложение письма:
+// он лежит в папке «Вложения» и удаляется по настройке срока хранения.
+func (s *Service) UploadAttachment(ctx context.Context, folderID int64, rawName, declaredMIME string, r io.Reader) (FileView, error) {
+	return s.upload(ctx, folderID, rawName, declaredMIME, true, r)
+}
+
+func (s *Service) upload(ctx context.Context, folderID int64, rawName, declaredMIME string, autoDelete bool, r io.Reader) (FileView, error) {
 	name, err := cleanName(rawName, false)
 	if err != nil {
 		return FileView{}, err
@@ -398,7 +408,7 @@ func (s *Service) Upload(ctx context.Context, folderID int64, rawName, declaredM
 	contentType := detectContentType(head[:headLen], declaredMIME, name)
 	entry, err := s.st.CreateFile(ctx, store.FileEntry{
 		FolderID: folderID, Name: name, Size: written, MIME: contentType,
-		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)),
+		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)), AutoDelete: autoDelete,
 	})
 	if err != nil {
 		_ = os.Remove(blobPath)
@@ -427,6 +437,107 @@ func (s *Service) Open(ctx context.Context, id int64) (FileView, *os.File, error
 }
 
 // DeleteFile удаляет метаданные и blob.
+// UniqueName подбирает имя файла в папке: если имя занято, добавляет
+// « (2)», « (3)» и так далее. Нужно для вложений, которые разные письма
+// приносят с одинаковым именем.
+func (s *Service) UniqueName(ctx context.Context, folderID int64, rawName string) (string, error) {
+	name, err := cleanName(rawName, false)
+	if err != nil {
+		return "", err
+	}
+	entries, err := s.st.ListFiles(ctx, folderID)
+	if err != nil {
+		return "", err
+	}
+	taken := func(candidate string) bool {
+		for _, entry := range entries {
+			if strings.EqualFold(entry.Name, candidate) {
+				return true
+			}
+		}
+		return false
+	}
+	if !taken(name) {
+		return name, nil
+	}
+	ext := filepath.Ext(name)
+	stem := strings.TrimSuffix(name, ext)
+	for i := 2; i < 1000; i++ {
+		candidate := fmt.Sprintf("%s (%d)%s", stem, i, ext)
+		if !taken(candidate) {
+			return candidate, nil
+		}
+	}
+	return "", ErrExists
+}
+
+// EnsureAttachmentsFolder находит или создаёт папку для вложений в корне.
+// Имя локализовано; уже существующая папка на другом языке переиспользуется.
+func (s *Service) EnsureAttachmentsFolder(ctx context.Context, preferred string) (FolderView, error) {
+	preferred = strings.TrimSpace(preferred)
+	if preferred == "" {
+		preferred = "Вложения"
+	}
+	candidates := []string{preferred, "Вложения", "Attachments"}
+	seen := map[string]bool{}
+	for _, candidate := range candidates {
+		key := strings.ToLower(candidate)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		folders, err := s.st.ListFileFolders(ctx, 0)
+		if err != nil {
+			return FolderView{}, err
+		}
+		for _, folder := range folders {
+			if strings.EqualFold(folder.Name, candidate) {
+				return folderView(folder), nil
+			}
+		}
+	}
+	folder, err := s.st.CreateFileFolder(ctx, 0, preferred)
+	if err != nil {
+		if errors.Is(err, store.ErrFileExists) {
+			// Параллельная загрузка успела создать папку: берём её.
+			folders, lerr := s.st.ListFileFolders(ctx, 0)
+			if lerr == nil {
+				for _, f := range folders {
+					if strings.EqualFold(f.Name, preferred) {
+						return folderView(f), nil
+					}
+				}
+			}
+		}
+		return FolderView{}, mapStoreError(err)
+	}
+	return folderView(folder), nil
+}
+
+// CleanupExpired удаляет файлы вложений старше retentionDays. Обычные файлы
+// облака (AutoDelete=false) не трогает. Ссылки на файлы уходят каскадом.
+func (s *Service) CleanupExpired(ctx context.Context, retentionDays int) (int, error) {
+	if retentionDays <= 0 {
+		return 0, nil
+	}
+	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour).Unix()
+	ids, err := s.st.ListExpiredAutoDeleteFileIDs(ctx, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	removed := 0
+	for _, id := range ids {
+		if err := s.DeleteFile(ctx, id); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}
+
 func (s *Service) DeleteFile(ctx context.Context, id int64) error {
 	entry, err := s.st.DeleteFile(ctx, id)
 	if err != nil {

@@ -122,6 +122,9 @@ func (s *Server) proxyRequest(r *http.Request) bool {
 	case strings.HasPrefix(path, "/api/v1/oauth/"):
 		// OAuth: старт, callback и список провайдеров живут в core.
 		return true
+	case strings.HasPrefix(path, "/api/v1/public/"):
+		// Публичные ссылки на файлы: скачивание, проверка срока и счётчики в core.
+		return true
 	case path == "/api/v1/sync/status", path == "/api/v1/session":
 		// Состояние синка и создание сессии - зона core; SSE web читает
 		// из SQLite-Outbox сам.
@@ -224,6 +227,10 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
 	case errors.Is(err, core.ErrOAuthConfig):
 		writeError(w, http.StatusBadRequest, "oauth.invalid", err.Error())
+	case errors.Is(err, core.ErrCloudAttachment):
+		writeError(w, http.StatusConflict, "files.cloud_unavailable", err.Error())
+	case errors.Is(err, core.ErrInvalidFilesRetention):
+		writeError(w, http.StatusBadRequest, "files.retention_invalid", err.Error())
 	case errors.Is(err, errFilesDisabled):
 		writeError(w, http.StatusForbidden, "files.disabled", "плагин «Облако» выключен")
 	case errors.Is(err, files.ErrNotFound):

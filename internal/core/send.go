@@ -27,15 +27,21 @@ type SendAttachment struct {
 
 // SendInput данные формы отправки.
 type SendInput struct {
-	AccountID   int64
-	FromName    string
-	FromAddr    string
-	To          string
-	Cc          string
-	Subject     string
-	Text        string
-	HTML        string
-	Attachments []SendAttachment
+	AccountID        int64
+	FromName         string
+	FromAddr         string
+	To               string
+	Cc               string
+	Subject          string
+	Text             string
+	HTML             string
+	Attachments      []SendAttachment
+	CloudAttachments []CloudAttachmentRef
+	// CloudLinks и PublicBase/Locale заполняет core: ссылки уже проверены,
+	// базовый адрес нужен для карточек в письме.
+	CloudLinks []CloudAttachmentView
+	PublicBase string
+	Locale     string
 }
 
 // ErrInvalidFrom неверный адрес отправителя.
@@ -81,6 +87,11 @@ func (s *Service) Send(ctx context.Context, in SendInput) error {
 	if total > MaxAttachmentBytes {
 		return fmt.Errorf("core: вложения больше %d МБ", MaxAttachmentBytes>>20)
 	}
+	cloudLinks, err := s.ResolveCloudAttachments(ctx, in.CloudAttachments, in.PublicBase)
+	if err != nil {
+		return err
+	}
+	in.CloudLinks = cloudLinks
 
 	fromName := strings.TrimSpace(in.FromName)
 	fromAddr := strings.TrimSpace(in.FromAddr)
@@ -218,6 +229,7 @@ func buildMessageWithID(fromName, fromAddr string, recipients, cc []string, in S
 	if err != nil {
 		return nil, fmt.Errorf("core: HTML письма: %w", err)
 	}
+	htmlBody, textBody := appendCloudAttachments(htmlBody, in.Text, in.CloudLinks, in.Locale)
 	inline, err := writer.CreateInline()
 	if err != nil {
 		return nil, fmt.Errorf("core: текст письма: %w", err)
@@ -243,11 +255,11 @@ func buildMessageWithID(fromName, fromAddr string, recipients, cc []string, in S
 	// тесты и письма не меняются. С HTML собираем multipart/alternative:
 	// сначала text/plain, затем text/html.
 	if htmlBody == "" {
-		if err := writePart("", in.Text); err != nil {
+		if err := writePart("", textBody); err != nil {
 			return nil, err
 		}
 	} else {
-		if err := writePart("text/plain; charset=utf-8", in.Text); err != nil {
+		if err := writePart("text/plain; charset=utf-8", textBody); err != nil {
 			return nil, err
 		}
 		if err := writePart("text/html; charset=utf-8", htmlBody); err != nil {

@@ -44,12 +44,18 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/v1/oauth/providers/{id}", s.authRequired(s.wrap(s.handleOAuthSaveProvider)))
 	mux.HandleFunc("POST /api/v1/oauth/start", s.authRequired(s.wrap(s.handleOAuthStart)))
 	mux.HandleFunc("GET /api/v1/oauth/callback", s.wrap(s.handleOAuthCallback))
+	// Публичная ссылка на файл облака: без сессии, токен и срок проверяет core.
+	mux.HandleFunc("GET /api/v1/public/files/{token}", s.wrap(s.handlePublicFileDownload))
 
 	// Плагины и файловый сервер «Облако». GET читает web, изменения уходят в core.
 	mux.HandleFunc("GET /api/v1/plugins", s.authRequired(s.wrap(s.handlePlugins)))
 	mux.HandleFunc("PUT /api/v1/plugins/{id}", s.authRequired(s.wrap(s.handlePluginToggle)))
 	mux.HandleFunc("GET /api/v1/files", s.authRequired(s.wrap(s.handleFilesList)))
+	mux.HandleFunc("GET /api/v1/files/settings", s.authRequired(s.wrap(s.handleFilesSettings)))
+	mux.HandleFunc("PUT /api/v1/files/settings", s.authRequired(s.wrap(s.handleSaveFilesSettings)))
 	mux.HandleFunc("POST /api/v1/files/upload", s.authRequired(s.wrap(s.handleFileUpload)))
+	mux.HandleFunc("POST /api/v1/files/attachments", s.authRequired(s.wrap(s.handleFileAttachmentUpload)))
+	mux.HandleFunc("POST /api/v1/files/{id}/link", s.authRequired(s.wrap(s.handleFileCreateLink)))
 	mux.HandleFunc("POST /api/v1/files/folders", s.authRequired(s.wrap(s.handleFileFolderCreate)))
 	mux.HandleFunc("PATCH /api/v1/files/folders/{id}", s.authRequired(s.wrap(s.handleFileFolderRename)))
 	mux.HandleFunc("DELETE /api/v1/files/folders/{id}", s.authRequired(s.wrap(s.handleFileFolderDelete)))

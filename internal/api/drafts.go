@@ -22,16 +22,23 @@ func (s *Server) handleSaveDraft(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("неверный account_id")
 	}
 	in := core.DraftInput{
-		DraftID:   r.FormValue("draft_id"),
-		AccountID: accountID,
-		FromName:  r.FormValue("from_name"),
-		FromAddr:  r.FormValue("from_addr"),
-		To:        r.FormValue("to"),
-		Cc:        r.FormValue("cc"),
-		Subject:   r.FormValue("subject"),
-		Text:      r.FormValue("text"),
-		HTML:      r.FormValue("html"),
+		DraftID:    r.FormValue("draft_id"),
+		AccountID:  accountID,
+		FromName:   r.FormValue("from_name"),
+		FromAddr:   r.FormValue("from_addr"),
+		To:         r.FormValue("to"),
+		Cc:         r.FormValue("cc"),
+		Subject:    r.FormValue("subject"),
+		Text:       r.FormValue("text"),
+		HTML:       r.FormValue("html"),
+		PublicBase: s.publicBaseURL(r),
+		Locale:     r.FormValue("locale"),
 	}
+	cloudRefs, err := parseCloudAttachmentRefs(r.FormValue("cloud_attachments"))
+	if err != nil {
+		return err
+	}
+	in.CloudAttachments = cloudRefs
 	if files := r.MultipartForm.File["files"]; len(files) > 0 {
 		for _, fh := range files {
 			file, err := fh.Open()

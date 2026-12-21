@@ -465,16 +465,14 @@ export function VirtualFoldersSection({
 
         <div className="vf-group">
           <div className="vf-group-title">{t('virtual.section.images')}</div>
-          <div className="vf-switches">
-            <label className="vf-switch">
-              <input
-                type="checkbox"
-                checked={loadImages}
-                onChange={(event) => setLoadImages(event.target.checked)}
-              />
-              <span>{t('virtual.images.load')}</span>
-            </label>
-          </div>
+          <label className="image-setting-row">
+            <span>{t('virtual.images.load')}</span>
+            <input
+              type="checkbox"
+              checked={loadImages}
+              onChange={(event) => setLoadImages(event.target.checked)}
+            />
+          </label>
           <p className="vf-hint">{t('virtual.images.hint')}</p>
         </div>
 

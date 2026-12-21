@@ -597,7 +597,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
               ) : null}
               {accountEditId !== null ? (
                 <>
-                  <label className="check-row account-images-row">
+                  <label className="check-row account-images-row image-setting-row">
                     <input
                       type="checkbox"
                       checked={allowExternalImages}

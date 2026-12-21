@@ -698,7 +698,7 @@ test('OAuth: кнопка провайдера запускает подключ
 test('общая папка: настройка картинок сохраняется', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?settings=virtual' })
   await page.locator('.virtual-row .folder-row-action').first().click()
-  const toggle = page.locator('.vf-form .vf-switch').filter({ hasText: 'Загружать картинки' }).locator('input[type=checkbox]')
+  const toggle = page.locator('.vf-form .image-setting-row input[type=checkbox]')
   await expect(toggle).toBeChecked()
   await toggle.uncheck()
   await page.locator('.vf-form button[type="submit"]').click()

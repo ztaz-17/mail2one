@@ -8,6 +8,9 @@ WorkingDirectory=%h/mail2one
 Environment=PATH=%h/.local/go/bin:%h/.local/node/bin:/usr/local/bin:/usr/bin:/bin
 Environment=MAIL2ONE_DATA=%h/mail2one/data
 Environment=MAIL2ONE_BASE_PATH=/mail2one
+# Публичный адрес для OAuth redirect_uri; в разделённой схеме с корневым web
+# задайте канонический адрес, например https://mail.example.org
+# Environment=MAIL2ONE_PUBLIC_URL=https://mail.example.org
 Environment=MAIL2ONE_SYNC_EVERY=10m
 Environment=MAIL2ONE_SYNC_URL=http://127.0.0.1:8093
 # Внутренний API для web и sync; наружу порт не публикуется.

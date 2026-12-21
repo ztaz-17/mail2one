@@ -268,7 +268,7 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 			AllowRemoteImages: imagesAllowed,
 			RewriteImage:      rewriteImage,
 			RewriteCID: func(cid string) string {
-				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePath, id, url.PathEscape(cid))
+				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePrefix(), id, url.PathEscape(cid))
 			},
 		})
 		if err != nil {
@@ -286,7 +286,7 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		attachments = append(attachments, AttachmentView{
 			Index: a.Index, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size,
 			Inline: a.Inline, Blocked: DangerousAttachment(a.Filename),
-			URL: fmt.Sprintf("%s/api/v1/messages/%d/attachments/%d", s.cfg.BasePath, id, a.Index),
+			URL: fmt.Sprintf("%s/api/v1/messages/%d/attachments/%d", s.cfg.BasePrefix(), id, a.Index),
 		})
 	}
 

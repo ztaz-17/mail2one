@@ -29,6 +29,16 @@ func TestPublicBaseURL(t *testing.T) {
 	}
 }
 
+func TestPublicBaseURLRoot(t *testing.T) {
+	s := &Server{cfg: config.Config{BasePath: "/"}}
+	req := httptest.NewRequest(http.MethodGet, "https://mail.example.org/api/v1/oauth/start", nil)
+	req.Host = "mail.example.org"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	if got := s.publicBaseURL(req); got != "https://mail.example.org" {
+		t.Fatalf("корневой publicBaseURL: %q", got)
+	}
+}
+
 func TestOAuthCallbackRedirectsWithError(t *testing.T) {
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "api.db"))

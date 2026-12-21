@@ -162,7 +162,7 @@ func (s *Service) GetDraftContent(ctx context.Context, messageID string) (DraftC
 		for _, a := range parsed.Attachments {
 			content.Attachments = append(content.Attachments, DraftAttachmentView{
 				Index: a.Index, Filename: a.Filename, ContentType: a.ContentType, Size: a.Size,
-				URL: fmt.Sprintf("%s/api/v1/drafts/%s/attachments/%d", s.cfg.BasePath, url.PathEscape(draft.MessageID), a.Index),
+				URL: fmt.Sprintf("%s/api/v1/drafts/%s/attachments/%d", s.cfg.BasePrefix(), url.PathEscape(draft.MessageID), a.Index),
 			})
 		}
 	}

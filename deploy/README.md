@@ -1,6 +1,10 @@
 # Развёртывание на сервере
 
 Проверено на Ubuntu-сервере, где работает nginx с путём `/mail2one/`.
+Канонический домен может быть и корнем (`https://mail.unr.ru/`): для этого
+поднимается второй web-процесс на `/` из сборки `web/dist-root`, а nginx
+проксирует корень на его порты. Пока backend остаётся на work, домен
+проксирует через скрытый обратный туннель, см. раздел 3.3.
 Сейчас три процесса: `mail2one.service` (core: SQLite, крон, action_queue,
 внутренний API на `127.0.0.1:8092`), `mail2one-sync.service` (sync: IMAP,
 IDLE, очередь действий; управление на `127.0.0.1:8093`; SQLite не открывает) и
@@ -25,6 +29,8 @@ core, 502 на запись и восстановление после возв�
 cd <каталог проекта>
 go build -trimpath -o bin/mail2one ./cmd/mail2one
 cd web && npm ci && npm run build
+# для корневого домена (https://mail.unr.ru/) - отдельная сборка:
+cd web && npm run build:root
 ```
 
 ## 2. Первый запуск: база, пароль, ящик
@@ -94,8 +100,11 @@ OAuth позволяет подключать ящики без пароля п�
 появляются только для настроенных провайдеров. Встроены пресеты Google и
 Яндекс; другие провайдеры можно добавить в `data/oauth.json`.
 
-1. Зарегистрируйте OAuth-приложение у провайдера. Redirect URI:
-   `https://<ваш-домен>/mail2one/api/v1/oauth/callback`.
+1. Зарегистрируйте OAuth-приложение у провайдера. Redirect URI должен точно
+   совпадать с внешним адресом инсталляции: для корня
+   `https://<ваш-домен>/api/v1/oauth/callback`, для пути -
+   `https://<ваш-домен>/mail2one/api/v1/oauth/callback`. Канонический адрес
+   этого сервера: `https://mail.unr.ru/api/v1/oauth/callback`.
    Для Google включите scope `https://mail.google.com/`, `openid`, `email`
    (в тестовом режиме добавьте свой адрес в тестовых пользователей).
    Для Яндекс ID включите права `mail:imap_full`, `mail:smtp`,
@@ -106,9 +115,13 @@ OAuth позволяет подключать ящики без пароля п�
    Вместо файла можно задать окружение core:
    `MAIL2ONE_OAUTH_GOOGLE_CLIENT_ID`, `MAIL2ONE_OAUTH_GOOGLE_CLIENT_SECRET`,
    `MAIL2ONE_OAUTH_YANDEX_CLIENT_ID`, `MAIL2ONE_OAUTH_YANDEX_CLIENT_SECRET`.
-3. Если внешний адрес приложения отличается от хоста из nginx, задайте
-   `MAIL2ONE_PUBLIC_URL=https://<ваш-домен>/mail2one`. По умолчанию core
-   собирает адрес из `Host` и `X-Forwarded-Proto`, которые передаёт nginx.
+3. Задайте `MAIL2ONE_PUBLIC_URL` на **core** (OAuth-обработчики живут там) и,
+   если корневой web работает отдельно, на нём тоже:
+   `MAIL2ONE_PUBLIC_URL=https://<ваш-домен>` для корня или
+   `https://<ваш-домен>/mail2one` для пути. Если переменная не задана,
+   адрес собирается из `Host` и `X-Forwarded-Proto`, но в разделённой схеме
+   core видит свой `/mail2one`, поэтому для корня `MAIL2ONE_PUBLIC_URL`
+   обязателен.
 4. Откройте «Настройки → Ящики» и нажмите «Подключить ящик OAuth», выберите
    провайдера. После согласия провайдер вернёт в настройки; ящик появится в
    списке. Для уже подключённого ящика нажмите кнопку `OAuth` в строке ящика
@@ -133,7 +146,63 @@ access token по refresh token; sync получает только свежий
 проверьте место на диске. Резервное копирование должно включать `data/files`
 вместе с `data/mail2one.db`.
 
+## 3.3. Канонический домен и скрытый прокси на время разработки
+
+Целевой адрес - корень `https://mail.unr.ru/`, старый Cypht на этом домене
+удалён. Пока backend и `web/dist` разрабатываются на `work.unr.ru`, схема
+такая:
+
+- на work работают обычные core/sync и `web` для `/mail2one/`, плюс второй
+  `web` для корня: `mail2one-web-root.service` (`MAIL2ONE_BASE_PATH=/`,
+  `MAIL2ONE_WEB_DIST=web/dist-root`, API 8095, статика 5180, общая база и
+  core). Он читает SQLite read-only, как и основной web;
+- work держит обратный SSH-туннель до почтового сервера: loopback-порты
+  15180 (статика) и 18095 (API) на `unr.ru` ведут на 5180/8095 work
+  (`mail2one-mail-tunnel.service`, пример в
+  `deploy/systemd/mail2one-mail-tunnel.service.example`);
+- nginx на `mail.unr.ru` проксирует `/` на 15180 и `/api/` на 18095.
+  Порты туннеля слушают только `127.0.0.1`, наружу не публикуются;
+- `MAIL2ONE_PUBLIC_URL=https://mail.unr.ru` задан на core и корневом web,
+  поэтому OAuth redirect_uri и возврат после callback сразу канонические:
+  `https://mail.unr.ru/api/v1/oauth/callback` → `https://mail.unr.ru/?settings=accounts`;
+- core остаётся с `MAIL2ONE_BASE_PATH=/mail2one`, поэтому ставит cookie с
+  `Path=/mail2one`; nginx на `mail.unr.ru` переписывает её на `/`
+  (`proxy_cookie_path /mail2one /;`), а ссылки вида `/mail2one/api/...`
+  (вложения черновиков и т.п.) тоже проксирует в API туннеля;
+- старые адреса `/mail/`, `/mail2one/` на `mail.unr.ru` редиректят в `/`.
+
+Когда backend переедет на почтовый сервер, nginx `mail.unr.ru` переключается
+с туннеля на локальные 5180/8095, а процессы запускаются с
+`MAIL2ONE_BASE_PATH=/` и тем же `data/`. Домен, путь, OAuth redirect_uri и
+cookie не меняются; туннель и второй web на work можно убрать.
+
 ## 4. nginx
+
+Для корневого домена (`https://<host>/`) nginx отдаёт статику корневого web
+и API:
+
+```nginx
+location /api/ {
+    proxy_pass http://127.0.0.1:8095/api/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_buffering off;
+    proxy_read_timeout 1h;
+    client_max_body_size 40m;
+}
+
+location / {
+    proxy_pass http://127.0.0.1:5180/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 1h;
+    client_max_body_size 40m;
+}
+```
+
+Для варианта с путём `/mail2one/` используются 8090/5174:
 
 ```nginx
 location /mail2one/api/ {
@@ -163,8 +232,8 @@ curl -s http://127.0.0.1:8093/health
 systemctl --user status mail2one.service mail2one-sync.service mail2one-web.service
 ```
 
-В браузере открыть `https://<host>/mail2one/`, войти мастер-паролем, проверить
-список, чтение и отправку письма себе.
+В браузере открыть `https://<host>/` (или `https://<host>/mail2one/` для
+пути), войти мастер-паролем, проверить список, чтение и отправку письма себе.
 
 ## 6. Обновление
 
@@ -172,10 +241,14 @@ systemctl --user status mail2one.service mail2one-sync.service mail2one-web.serv
 cd <каталог проекта>
 go build -trimpath -o bin/mail2one ./cmd/mail2one
 cd web && npm run build
+cd web && npm run build:root
 systemctl --user restart mail2one.service mail2one-sync.service mail2one-web.service
+# если включён корневой домен и скрытый прокси:
+systemctl --user restart mail2one-web-root.service mail2one-mail-tunnel.service
 ```
 
-Перезапускать нужно все три юнита: web и sync — отдельные процессы со своей
+Перезапускать нужно все три юнита (а при корневом домене ещё
+`mail2one-web-root` и туннель): web и sync — отдельные процессы со своей
 копией кода, поэтому после изменения backend без рестарта web продолжит
 отдавать GET-API по старой логике. Сессии после рестарта core сбрасываются,
 нужно войти заново.

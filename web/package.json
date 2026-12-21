@@ -11,7 +11,8 @@
     "check:locales": "node scripts/check-locales.mjs",
     "serve": "node scripts/serve.mjs",
     "smoke": "playwright test",
-    "smoke:install": "playwright install chromium"
+    "smoke:install": "playwright install chromium",
+    "build:root": "tsc --noEmit && MAIL2ONE_BASE_PATH=/ vite build --outDir dist-root --emptyOutDir"
   },
   "dependencies": {
     "react": "18.3.1",

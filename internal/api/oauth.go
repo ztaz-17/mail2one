@@ -26,7 +26,7 @@ func (s *Server) publicBaseURL(r *http.Request) string {
 	if host == "" {
 		host = r.Host
 	}
-	return proto + "://" + host + s.cfg.BasePath
+	return strings.TrimRight(proto+"://"+host+s.cfg.BasePath, "/")
 }
 
 func (s *Server) handleOAuthProviders(w http.ResponseWriter, r *http.Request) error {

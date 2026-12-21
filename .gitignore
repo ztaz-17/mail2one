@@ -20,6 +20,7 @@ id_ecdsa*
 bin/
 dist/
 web/dist/
+web/dist-root/
 node_modules/
 web/node_modules/
 coverage/

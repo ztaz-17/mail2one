@@ -1,0 +1,17 @@
+# Пример обратного SSH-туннеля: work (где идёт разработка) держит туннель до
+# почтового сервера с каноническим доменом. На почтовом сервере nginx
+# проксирует https://mail.example.org/ на 127.0.0.1:15175 (статика) и
+# 127.0.0.1:18095 (API). Порт наружу не публикуется, только loopback.
+[Unit]
+Description=mail2one reverse SSH tunnel to canonical mail host
+After=network-online.target mail2one-web-root.service
+Wants=network-online.target mail2one-web-root.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/ssh -N -T -o BatchMode=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=20 -o ServerAliveCountMax=3 -o StrictHostKeyChecking=yes -i %h/.ssh/id_ed25519 -R 127.0.0.1:15175:127.0.0.1:5180 -R 127.0.0.1:18095:127.0.0.1:8095 root@mail.example.org
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target

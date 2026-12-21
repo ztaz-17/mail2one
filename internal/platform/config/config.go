@@ -119,10 +119,17 @@ func (c Config) Validate() error {
 	if c.FilesQuota < 0 || c.FilesMaxFile < 0 {
 		return fmt.Errorf("config: лимиты файлового сервера должны быть положительными")
 	}
-	if !strings.HasPrefix(c.BasePath, "/") || strings.HasSuffix(c.BasePath, "/") {
-		return fmt.Errorf("config: базовый путь должен начинаться с / и не заканчиваться им")
+	if !strings.HasPrefix(c.BasePath, "/") || (c.BasePath != "/" && strings.HasSuffix(c.BasePath, "/")) {
+		return fmt.Errorf("config: базовый путь должен начинаться с / и не заканчиваться им (кроме корня /)")
 	}
 	return nil
+}
+
+// BasePrefix возвращает префикс URL без завершающего слэша: для корня "/"
+// это пустая строка, для "/mail2one" - "/mail2one". Нужен для ссылок вида
+// "<prefix>/api/v1/...", чтобы в корневом режиме не получалось "//api".
+func (c Config) BasePrefix() string {
+	return strings.TrimRight(c.BasePath, "/")
 }
 
 // Valid сообщает, знает ли ядро такой режим.

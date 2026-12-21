@@ -67,9 +67,9 @@ type AttachmentView struct {
 	URL         string `json:"url"`
 }
 
-// imageRe ищет любые картинки письма: внешние, встроенные cid:/data: и
-// background. Если картинки выключены, по нему показывается кнопка загрузки.
-var imageRe = regexp.MustCompile(`(?i)(<img\b|background\s*=\s*["']?(?:https?:)?//)`)
+// remoteImageRe ищет внешние картинки: img src и background. По нему
+// показывается кнопка «Показать картинки», если внешние картинки выключены.
+var remoteImageRe = regexp.MustCompile(`(?i)(<img[^>]+src\s*=\s*["']?(?:https?:)?//|background\s*=\s*["']?(?:https?:)?//)`)
 
 // MessageFull письмо целиком для панели чтения.
 type MessageFull struct {
@@ -223,7 +223,8 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 	}
 	// Внешние картинки: в общей папке решает её настройка, в обычной -
 	// настройка ящика; ручная загрузка кнопкой работает всегда. Все внешние
-	// картинки идут только через локальный подписанный прокси.
+	// картинки идут только через локальный подписанный прокси. Встроенные
+	// cid:/data: картинки показываются всегда, потому что они уже в письме.
 	account, err := s.st.GetAccount(ctx, m.AccountID)
 	if err != nil {
 		return MessageFull{}, err
@@ -260,12 +261,11 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		return signed
 	}
 
-	hasImages := imageRe.MatchString(parsed.HTML)
+	hasRemote := remoteImageRe.MatchString(parsed.HTML)
 	htmlBody := ""
 	if parsed.HTML != "" {
 		htmlBody, err = security.SanitizeHTML(parsed.HTML, security.SanitizeOptions{
 			AllowRemoteImages: imagesAllowed,
-			AllowInlineImages: imagesAllowed,
 			RewriteImage:      rewriteImage,
 			RewriteCID: func(cid string) string {
 				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePath, id, url.PathEscape(cid))
@@ -305,7 +305,7 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		Headers:       headers,
 		Attachments:   attachments,
 		ImagesAllowed: imagesAllowed,
-		HasRemote:     hasImages,
+		HasRemote:     hasRemote,
 		FolderRole:    folder.Role,
 	}
 	full.Labels = labels

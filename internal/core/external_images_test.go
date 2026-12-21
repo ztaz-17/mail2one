@@ -215,17 +215,16 @@ func TestVirtualFolderImagePolicy(t *testing.T) {
 	}
 }
 
-// TestInlineImagesFollowImageToggle: встроенные cid-картинки тоже скрываются
-// выключенным переключателем и показываются по кнопке; внешние при этом
-// всегда идут через прокси, встроенные — с локального адреса вложения.
-func TestInlineImagesFollowImageToggle(t *testing.T) {
+// TestInlineImagesAlwaysShown: встроенные cid-картинки — часть письма, они
+// показываются всегда; переключатель и кнопка управляют только внешними.
+func TestInlineImagesAlwaysShown(t *testing.T) {
 	ctx := context.Background()
 	svc, accountID, inboxID := newLocalLabelService(t)
 	raw := []byte("Date: Mon, 01 Jan 2026 10:00:00 +0000\r\n" +
 		"From: sender@example.org\r\nTo: me@mail.ru\r\nSubject: Inline\r\n" +
 		"MIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=b\r\n\r\n" +
 		"--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n" +
-		"<p>Привет</p><img src=\"cid:logo@example\" alt=\"logo\">\r\n" +
+		"<p>Привет</p><img src=\"cid:logo@example\" alt=\"logo\"><img src=\"https://tracker.example/pixel.png\" alt=\"pixel\">\r\n" +
 		"--b\r\nContent-Type: image/png\r\nContent-ID: <logo@example>\r\nContent-Transfer-Encoding: base64\r\n\r\n" +
 		"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==\r\n--b--\r\n")
 	id, err := svc.st.UpsertMessage(ctx, store.Message{AccountID: accountID, FolderID: inboxID, UID: 9, Subject: "Inline", FromAddr: "sender@example.org", ToAddrs: "me@mail.ru", Date: time.Now()})
@@ -243,14 +242,21 @@ func TestInlineImagesFollowImageToggle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if blocked.ImagesAllowed || !blocked.HasRemote || strings.Contains(blocked.HTML, "<img") {
-		t.Fatalf("встроенная картинка должна скрываться: allowed=%v hasImages=%v html=%s", blocked.ImagesAllowed, blocked.HasRemote, blocked.HTML)
+	if blocked.ImagesAllowed || !blocked.HasRemote {
+		t.Fatalf("внешняя картинка должна быть заблокирована: allowed=%v hasRemote=%v", blocked.ImagesAllowed, blocked.HasRemote)
+	}
+	if !strings.Contains(blocked.HTML, "/api/v1/messages/"+fmt.Sprint(id)+"/cid/") {
+		t.Fatalf("встроенная картинка должна остаться: %s", blocked.HTML)
+	}
+	if strings.Contains(blocked.HTML, "tracker.example") {
+		t.Fatalf("внешняя картинка не должна грузиться: %s", blocked.HTML)
 	}
 	manual, err := svc.MessageWithImages(ctx, id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !manual.ImagesAllowed || !strings.Contains(manual.HTML, "/api/v1/messages/"+fmt.Sprint(id)+"/cid/") {
-		t.Fatalf("ручная загрузка встроенной картинки: %s", manual.HTML)
+	if !manual.ImagesAllowed || !strings.Contains(manual.HTML, "/api/v1/messages/"+fmt.Sprint(id)+"/cid/") ||
+		!strings.Contains(manual.HTML, "/api/v1/proxy/image?") {
+		t.Fatalf("ручная загрузка: %s", manual.HTML)
 	}
 }

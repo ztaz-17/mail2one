@@ -11,12 +11,9 @@ import (
 
 // SanitizeOptions настройки очистки HTML письма.
 type SanitizeOptions struct {
-	// AllowRemoteImages разрешает картинки с внешних адресов.
+	// AllowRemoteImages разрешает картинки с внешних адресов. Встроенные
+	// cid: и data: картинки приходят внутри письма и показываются всегда.
 	AllowRemoteImages bool
-	// AllowInlineImages разрешает встроенные картинки cid: и data: (они
-	// приходят внутри письма и не требуют сети). Управляется тем же
-	// переключателем «Загружать картинки», что и внешние.
-	AllowInlineImages bool
 	// RewriteCID переводит cid: на внутренний адрес вложения.
 	RewriteCID func(cid string) string
 	// RewriteImage переводит внешний URL картинки (img src, background) на
@@ -135,9 +132,6 @@ func cleanImage(n *html.Node, opts SanitizeOptions) bool {
 	}
 	lower := strings.ToLower(strings.TrimSpace(src))
 	if strings.HasPrefix(lower, "cid:") {
-		if !opts.AllowInlineImages {
-			return false
-		}
 		cid := strings.Trim(strings.TrimSpace(src[4:]), "<>")
 		if opts.RewriteCID != nil && cid != "" {
 			setAttr(n, "src", opts.RewriteCID(cid))
@@ -147,9 +141,6 @@ func cleanImage(n *html.Node, opts SanitizeOptions) bool {
 		return false
 	}
 	if strings.HasPrefix(lower, "data:image/") {
-		if !opts.AllowInlineImages {
-			return false
-		}
 		return strings.HasPrefix(lower, "data:image/png;base64,") ||
 			strings.HasPrefix(lower, "data:image/jpeg;base64,") ||
 			strings.HasPrefix(lower, "data:image/gif;base64,") ||

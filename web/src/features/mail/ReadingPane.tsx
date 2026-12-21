@@ -12,7 +12,7 @@ import { HtmlBody } from './HtmlBody'
 import { FolderOptions } from './FolderOptions'
 import { SplitButton } from '../../components/SplitButton'
 import { AttachmentCards } from './Attachments'
-import { ThreadTree, countThreadMessages } from './ThreadTree'
+import { ThreadStrip, countThreadMessages } from './ThreadStrip'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
 
@@ -462,7 +462,7 @@ export function ReadingPane({
           attachments: attachmentCards,
           replySplit,
           thread: (
-            <ThreadTree
+            <ThreadStrip
               nodes={thread ?? []}
               currentId={message.id}
               currentFolderId={message.folder_id}
@@ -481,17 +481,6 @@ export function ReadingPane({
       </button>
       <header className="reading-head">
         <h1 className="reading-subject">{message.subject || t('list.no_subject')}</h1>
-        {countThreadMessages(thread) > 1 ? (
-          <div className="reading-thread">
-            <span className="reading-thread-title">{t('read.thread')}</span>
-            <ThreadTree
-              nodes={thread ?? []}
-              currentId={message.id}
-              currentFolderId={message.folder_id}
-              onOpen={onOpenThreadMessage}
-            />
-          </div>
-        ) : null}
         <div className="reading-actions">
           {replySplit}
           <details className="reading-menu download-menu">
@@ -725,6 +714,14 @@ export function ReadingPane({
       </header>
 
       <div className="reading-body">
+        {countThreadMessages(thread) > 1 ? (
+          <ThreadStrip
+            nodes={thread ?? []}
+            currentId={message.id}
+            currentFolderId={message.folder_id}
+            onOpen={onOpenThreadMessage}
+          />
+        ) : null}
         {mode === 'html' ? (
           message.html ? (
             <HtmlBody html={splitQuote(message).htmlHas && quoteCollapsed ? splitQuote(message).htmlHead : message.html} />

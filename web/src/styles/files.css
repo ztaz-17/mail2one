@@ -486,3 +486,117 @@
   font-size: 11.5px;
   line-height: 1.45;
 }
+
+/* Переписка в теле письма: одна строка, до пяти писем, текущее в центре. */
+.reading-thread-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 32px;
+  margin: 0 0 16px;
+}
+.reading-thread-bar .reading-thread-title {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  white-space: nowrap;
+}
+.reading-thread-total {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-surface-hover, rgba(0, 0, 0, .06));
+  color: var(--color-text-muted, #667085);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+  text-transform: none;
+}
+.reading-thread-strip {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 1px;
+  scrollbar-width: thin;
+}
+.reading-thread-chip {
+  flex: 1 1 0;
+  min-width: 116px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, .12));
+  border-radius: 999px;
+  background: var(--color-surface, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  transition:
+    background var(--transition-fast, .15s) ease,
+    border-color var(--transition-fast, .15s) ease;
+}
+.reading-thread-chip:hover {
+  border-color: var(--color-border-strong, var(--color-border));
+  background: var(--color-surface-hover, rgba(0, 0, 0, .04));
+}
+.reading-thread-chip.is-current {
+  border-color: color-mix(in srgb, var(--color-primary) 48%, transparent);
+  background: var(--color-primary-soft, rgba(20, 99, 214, .12));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 22%, transparent);
+}
+.reading-thread-chip .reading-thread-from {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+.reading-thread-chip.is-current .reading-thread-from {
+  font-weight: 650;
+}
+.reading-thread-chip .reading-thread-date {
+  flex: none;
+  color: var(--color-text-faint, #8a92a0);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.reading-thread-chip .reading-thread-folder {
+  flex: none;
+  max-width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 5px;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, .12));
+  border-radius: 999px;
+  color: var(--color-text-muted, #667085);
+  font-size: 10px;
+  line-height: 1.35;
+}
+@media (max-width: 720px) {
+  .reading-thread-bar {
+    padding: 0 16px;
+    gap: 8px;
+  }
+  .reading-thread-chip {
+    min-width: 136px;
+  }
+}

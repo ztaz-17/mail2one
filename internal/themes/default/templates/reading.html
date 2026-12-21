@@ -47,10 +47,6 @@
         </div>
       </details>
     </div>
-    <div class="reading-thread" data-if="hasThread">
-      <span class="reading-thread-title" data-i18n="read.thread"></span>
-      <div data-slot="thread"></div>
-    </div>
     <div class="reading-toolbar">
       <button type="button" class="icon-button" data-class-field="starClass" data-action="toggleStar" title="">
         <span data-icon="star" data-icon-size="17" data-icon-filled-field="flagged"></span>
@@ -86,7 +82,10 @@
       </div>
     </div>
   </header>
-  <div class="reading-body" data-slot="body"></div>
+  <div class="reading-body">
+    <div data-slot="thread"></div>
+    <div data-slot="body"></div>
+  </div>
   <div class="reading-quote-toggle" data-if="hasQuote">
     <button type="button" class="ghost-button" data-action="toggleQuote" data-field="quoteToggleLabel"></button>
   </div>

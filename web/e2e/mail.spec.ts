@@ -590,29 +590,39 @@ test('HTML-композер: форматирование и HTML в черно�
   expect(saved?.body).toMatch(/<b>|<strong>|font-weight/)
 })
 
-test('дерево переписки: ветки сворачиваются и открывают письмо из другой папки', async ({ page }) => {
-  const root = summary({ id: 1, folder_id: 1, subject: 'Проект', seen: true, flagged: false })
-  const reply = summary({ id: 2, folder_id: 2, subject: 'Re: Проект', seen: true, flagged: false })
-  const nodes = [{ message: root, children: [{ message: reply, children: [] }] }]
-  await openApp(page, [
-    { id: 1, subject: 'Проект' },
-    { id: 2, folder_id: 2, subject: 'Re: Проект' }
-  ], { route: '?folder=1&message=1', threadNodes: { 1: nodes, 2: nodes } })
-  await expect(page.locator('.reading-thread')).toBeVisible()
-  await expect(page.locator('.reading-thread-item')).toHaveCount(2)
-  await expect(page.locator('.reading-thread-item.is-current')).toContainText('Проект')
-  await expect(page.locator('.reading-thread-folder')).toContainText('Trash')
-  const toggle = page.locator('.thread-toggle')
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true')
-  await toggle.click()
-  await expect(page.locator('.reading-thread-item')).toHaveCount(1)
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await toggle.click()
-  await expect(page.locator('.reading-thread-item')).toHaveCount(2)
-  await page.locator('.reading-thread-item').filter({ hasText: 'Re: Проект' }).click()
-  await expect(page).toHaveURL(/message=2/)
-  await expect(page.locator('.reading-subject')).toHaveText('Re: Проект')
-  await expect(page.locator('.reading-thread-item.is-current')).toContainText('Re: Проект')
+test('переписка: одна строка, до 5 писем, текущее по возможности в центре', async ({ page }) => {
+  const byId = (id: number, folderId = 1, subject = `Письмо ${id}`) =>
+    summary({ id, folder_id: folderId, subject, seen: true, flagged: false })
+  const nodes = Array.from({ length: 8 }, (_, index) => {
+    const id = index + 1
+    return { message: byId(id, id === 2 ? 2 : 1), children: [] }
+  })
+  const threadNodes = Object.fromEntries(nodes.map((node) => [node.message.id, nodes]))
+  const messages = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, folder_id: 1, subject: `Письмо ${index + 1}` }))
+  await openApp(page, messages, { route: '?folder=1&message=5', threadNodes })
+  const chipIds = () => page.locator('.reading-thread-chip').evaluateAll((els) => els.map((el) => el.getAttribute('data-message-id')))
+  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
+  expect(await chipIds()).toEqual(['3', '4', '5', '6', '7'])
+  await expect(page.locator('.reading-thread-chip.is-current')).toHaveAttribute('data-message-id', '5')
+  await expect(page.locator('.reading-thread-chip[data-message-id="2"] .reading-thread-folder')).toHaveCount(0)
+  // Все чипы в одной строке.
+  const tops = await page.locator('.reading-thread-chip').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
+  expect(new Set(tops).size).toBe(1)
+  // Текущее первое: оно и 4 следующих.
+  await page.goto('/mail2one/?folder=1&message=1')
+  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
+  expect(await chipIds()).toEqual(['1', '2', '3', '4', '5'])
+  await expect(page.locator('.reading-thread-chip[data-message-id="2"] .reading-thread-folder')).toHaveText('Trash')
+  // Текущее последнее: 4 предыдущих и оно.
+  await page.goto('/mail2one/?folder=1&message=8')
+  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
+  expect(await chipIds()).toEqual(['4', '5', '6', '7', '8'])
+  // Клик по другому письму открывает его, текущее снова в центре.
+  await page.locator('.reading-thread-chip[data-message-id="6"]').click()
+  await expect(page).toHaveURL(/message=6/)
+  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
+  expect(await chipIds()).toEqual(['4', '5', '6', '7', '8'])
+  await expect(page.locator('.reading-thread-chip.is-current')).toHaveAttribute('data-message-id', '6')
 })
 
 test('широкое письмо вписывается в узкую панель и на телефоне, и в десктопном окне', async ({ page }) => {

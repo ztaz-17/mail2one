@@ -487,22 +487,18 @@
   line-height: 1.45;
 }
 
-/* Переписка в теле письма: одна строка, до пяти писем, текущее в центре. */
-.reading-thread-bar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+/* Переписка в теле письма: список из пяти строк, каждая строка в одну линию,
+   текущее письмо по возможности в центре. */
+.reading-thread-block {
   min-width: 0;
   padding: 0 32px;
-  margin: 0 0 16px;
+  margin: 0 0 18px;
 }
-.reading-thread-bar .reading-thread-title {
-  flex: none;
+.reading-thread-block .reading-thread-title {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  margin: 0;
-  white-space: nowrap;
+  margin: 0 0 6px;
 }
 .reading-thread-total {
   display: inline-flex;
@@ -520,30 +516,27 @@
   line-height: 1;
   text-transform: none;
 }
-.reading-thread-strip {
-  flex: 1;
-  min-width: 0;
+.reading-thread-block .reading-thread-list {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  padding: 2px 1px;
-  scrollbar-width: thin;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
 }
-.reading-thread-chip {
-  flex: 1 1 0;
-  min-width: 116px;
+.reading-thread-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
   height: 30px;
   padding: 0 9px;
-  border: 1px solid var(--color-border, rgba(0, 0, 0, .12));
-  border-radius: 999px;
-  background: var(--color-surface, transparent);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
   color: var(--color-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1;
   text-align: left;
   cursor: pointer;
@@ -552,35 +545,45 @@
     background var(--transition-fast, .15s) ease,
     border-color var(--transition-fast, .15s) ease;
 }
-.reading-thread-chip:hover {
-  border-color: var(--color-border-strong, var(--color-border));
+.reading-thread-row:hover {
   background: var(--color-surface-hover, rgba(0, 0, 0, .04));
 }
-.reading-thread-chip.is-current {
-  border-color: color-mix(in srgb, var(--color-primary) 48%, transparent);
+.reading-thread-row.is-current {
+  border-color: color-mix(in srgb, var(--color-primary) 42%, transparent);
   background: var(--color-primary-soft, rgba(20, 99, 214, .12));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-primary) 22%, transparent);
 }
-.reading-thread-chip .reading-thread-from {
-  flex: 1;
+.reading-thread-row .reading-thread-from {
+  flex: 0 1 auto;
+  max-width: 32%;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
 }
-.reading-thread-chip.is-current .reading-thread-from {
+.reading-thread-row.is-current .reading-thread-from {
   font-weight: 650;
 }
-.reading-thread-chip .reading-thread-date {
+.reading-thread-row .reading-thread-subj {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-muted, #667085);
+}
+.reading-thread-row.is-current .reading-thread-subj {
+  color: var(--color-text);
+}
+.reading-thread-row .reading-thread-date {
   flex: none;
   color: var(--color-text-faint, #8a92a0);
   font-size: 11px;
   white-space: nowrap;
 }
-.reading-thread-chip .reading-thread-folder {
+.reading-thread-row .reading-thread-folder {
   flex: none;
-  max-width: 72px;
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -592,11 +595,10 @@
   line-height: 1.35;
 }
 @media (max-width: 720px) {
-  .reading-thread-bar {
+  .reading-thread-block {
     padding: 0 16px;
-    gap: 8px;
   }
-  .reading-thread-chip {
-    min-width: 136px;
+  .reading-thread-row .reading-thread-from {
+    max-width: 38%;
   }
 }

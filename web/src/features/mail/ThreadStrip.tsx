@@ -66,12 +66,12 @@ export function ThreadStrip({ nodes, currentId, currentFolderId, onOpen }: Threa
   const visible = threadWindow(flat, currentIndex, 5)
 
   return (
-    <div className="reading-thread-bar" role="navigation" aria-label={t('read.thread')} title={t('list.thread_count', { count: flat.length })}>
+    <div className="reading-thread-block" role="navigation" aria-label={t('read.thread')} title={t('list.thread_count', { count: flat.length })}>
       <span className="reading-thread-title">
         {t('read.thread')}
         <span className="reading-thread-total">{flat.length}</span>
       </span>
-      <div className="reading-thread-strip" role="list">
+      <div className="reading-thread-list" role="list">
         {visible.map((message) => {
           const isCurrent = message.id === currentId
           const folder = message.folder_name && (currentFolderId === undefined || message.folder_id !== currentFolderId)
@@ -88,7 +88,7 @@ export function ThreadStrip({ nodes, currentId, currentFolderId, onOpen }: Threa
               key={message.id}
               type="button"
               role="listitem"
-              className={'reading-thread-chip' + (isCurrent ? ' is-current' : '')}
+              className={'reading-thread-row' + (isCurrent ? ' is-current' : '')}
               data-message-id={message.id}
               aria-current={isCurrent ? 'true' : undefined}
               title={fullTitle}
@@ -96,6 +96,7 @@ export function ThreadStrip({ nodes, currentId, currentFolderId, onOpen }: Threa
             >
               {folder ? <span className="reading-thread-folder">{folder}</span> : null}
               <span className="reading-thread-from">{message.from_name || message.from_addr}</span>
+              <span className="reading-thread-subj">{message.subject || t('list.no_subject')}</span>
               <span className="reading-thread-date">{shortThreadDate(message.date, locale)}</span>
             </button>
           )

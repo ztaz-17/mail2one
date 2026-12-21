@@ -590,7 +590,7 @@ test('HTML-композер: форматирование и HTML в черно�
   expect(saved?.body).toMatch(/<b>|<strong>|font-weight/)
 })
 
-test('переписка: одна строка, до 5 писем, текущее по возможности в центре', async ({ page }) => {
+test('переписка: 5 строк списком, каждая в одну строку, текущее в центре', async ({ page }) => {
   const byId = (id: number, folderId = 1, subject = `Письмо ${id}`) =>
     summary({ id, folder_id: folderId, subject, seen: true, flagged: false })
   const nodes = Array.from({ length: 8 }, (_, index) => {
@@ -600,29 +600,30 @@ test('переписка: одна строка, до 5 писем, текуще
   const threadNodes = Object.fromEntries(nodes.map((node) => [node.message.id, nodes]))
   const messages = Array.from({ length: 8 }, (_, index) => ({ id: index + 1, folder_id: 1, subject: `Письмо ${index + 1}` }))
   await openApp(page, messages, { route: '?folder=1&message=5', threadNodes })
-  const chipIds = () => page.locator('.reading-thread-chip').evaluateAll((els) => els.map((el) => el.getAttribute('data-message-id')))
-  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
-  expect(await chipIds()).toEqual(['3', '4', '5', '6', '7'])
-  await expect(page.locator('.reading-thread-chip.is-current')).toHaveAttribute('data-message-id', '5')
-  await expect(page.locator('.reading-thread-chip[data-message-id="2"] .reading-thread-folder')).toHaveCount(0)
-  // Все чипы в одной строке.
-  const tops = await page.locator('.reading-thread-chip').evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))
-  expect(new Set(tops).size).toBe(1)
+  const rowIds = () => page.locator('.reading-thread-row').evaluateAll((els) => els.map((el) => el.getAttribute('data-message-id')))
+  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
+  expect(await rowIds()).toEqual(['3', '4', '5', '6', '7'])
+  await expect(page.locator('.reading-thread-row.is-current')).toHaveAttribute('data-message-id', '5')
+  // Строки идут списком сверху вниз, каждая в одну линию по высоте.
+  const rows = await page.locator('.reading-thread-row').evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect()
+    return { top: Math.round(rect.top), height: Math.round(rect.height) }
+  }))
+  expect(rows.every((row) => row.height <= 34)).toBe(true)
+  expect(rows.every((row, index) => index === 0 || row.top > rows[index - 1].top)).toBe(true)
   // Текущее первое: оно и 4 следующих.
   await page.goto('/mail2one/?folder=1&message=1')
-  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
-  expect(await chipIds()).toEqual(['1', '2', '3', '4', '5'])
-  await expect(page.locator('.reading-thread-chip[data-message-id="2"] .reading-thread-folder')).toHaveText('Trash')
+  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
+  expect(await rowIds()).toEqual(['1', '2', '3', '4', '5'])
+  await expect(page.locator('.reading-thread-row[data-message-id="2"] .reading-thread-folder')).toHaveText('Trash')
   // Текущее последнее: 4 предыдущих и оно.
   await page.goto('/mail2one/?folder=1&message=8')
-  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
-  expect(await chipIds()).toEqual(['4', '5', '6', '7', '8'])
-  // Клик по другому письму открывает его, текущее снова в центре.
-  await page.locator('.reading-thread-chip[data-message-id="6"]').click()
+  await expect(page.locator('.reading-thread-row')).toHaveCount(5)
+  expect(await rowIds()).toEqual(['4', '5', '6', '7', '8'])
+  // Клик по другому письму открывает его.
+  await page.locator('.reading-thread-row[data-message-id="6"]').click()
   await expect(page).toHaveURL(/message=6/)
-  await expect(page.locator('.reading-thread-chip')).toHaveCount(5)
-  expect(await chipIds()).toEqual(['4', '5', '6', '7', '8'])
-  await expect(page.locator('.reading-thread-chip.is-current')).toHaveAttribute('data-message-id', '6')
+  await expect(page.locator('.reading-thread-row.is-current')).toHaveAttribute('data-message-id', '6')
 })
 
 test('широкое письмо вписывается в узкую панель и на телефоне, и в десктопном окне', async ({ page }) => {

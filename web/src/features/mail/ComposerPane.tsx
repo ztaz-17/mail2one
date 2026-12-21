@@ -240,15 +240,6 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     return run
   }
 
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      if (dirtyRef.current) {
-        void saveNow().catch(() => undefined)
-      }
-    }, 5000)
-    return () => window.clearInterval(timer)
-  }, [])
-
   // Если композер закрывают переходом в настройки или другой раздел,
   // не теряем несохранённый текст: сохраняем черновик при размонтировании.
   useEffect(() => {
@@ -502,6 +493,8 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
       saveState: saving ? t('compose.saving') : savedAt ? t('compose.saved_at', { time: savedAt }) : '',
       sendDisabled,
       sendLabel: busy ? t('common.loading') : t('actions.send'),
+      saveDisabled: saving || busy || inheritedLoading || cloudBusy || !hasContent,
+      saveLabel: saving ? t('compose.saving') : t('compose.save'),
       attachLabel: t('compose.files'),
       hasFiles: files.length > 0,
       files: files.map((file, index) => ({
@@ -573,6 +566,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
             input.value = ''
           },
           pickCloudFiles: () => setCloudPickerOpen(true),
+          saveDraft: () => { void saveNow().catch(() => undefined) },
           removeCloudFile: (_event, index) => {
             setCloudFiles((current) => current.filter((_, i) => i !== Number(index)))
             markDirty()
@@ -778,6 +772,9 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
             {t('actions.cancel')}
           </button>
           <div className="send-actions">
+            <button type="button" className="ghost-button" disabled={saving || busy || inheritedLoading || cloudBusy || !hasContent} onClick={() => { void saveNow().catch(() => undefined) }}>
+              {saving ? t('compose.saving') : t('compose.save')}
+            </button>
             <details className="send-later">
               <summary className="icon-button" title={t('compose.send_later')} aria-label={t('compose.send_later')}>
                 <Icon name="calendar" size={16} />

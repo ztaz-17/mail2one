@@ -51,7 +51,7 @@ interface State {
   uploadDelayMs: number
   oauthConfigured: string[]
   oauthProviderNames: Record<string, string>
-  files: { id: number; folder_id: number; name: string; size: number; mime: string; created_at: string }[]
+  files: { id: number; folder_id: number; name: string; size: number; mime: string; retention_days?: number; created_at: string }[]
   fileFolders: { id: number; parent_id: number; name: string; created_at: string }[]
   holdBulk: boolean
   bulkStarted: Promise<void>
@@ -298,7 +298,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       const match = /filename="([^"]+)"/.exec(raw)
       const id = state.files.length + 100
       const name = match?.[1] ?? 'attachment.bin'
-      const file = { id, folder_id: 2, name, size: 30 * 1024 * 1024, mime: 'application/octet-stream', created_at: '2026-01-01T12:00:00Z' }
+      const file = { id, folder_id: 2, name, size: 30 * 1024 * 1024, mime: 'application/octet-stream', retention_days: -1, created_at: '2026-01-01T12:00:00Z' }
       state.files.push(file)
       await json({
         file,
@@ -319,9 +319,19 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       const raw = request.postDataBuffer()?.toString('utf8') ?? ''
       const match = /filename="([^"]+)"/.exec(raw)
       if (state.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.uploadDelayMs))
-      const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', created_at: '2026-01-01T12:00:00Z' }
+      const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', retention_days: -1, created_at: '2026-01-01T12:00:00Z' }
       state.files.push(file)
       await json(file, 201)
+      return
+    }
+    if (method === 'PATCH' && p.startsWith('/files/') && !p.includes('/folders/')) {
+      const id = Number(p.split('/')[2])
+      const parsed = JSON.parse(body || '{}') as { name?: string; retention_days?: number }
+      const file = state.files.find((item) => item.id === id)
+      if (!file) { await json({ error: 'files.not_found' }, 404); return }
+      if (parsed.name) file.name = parsed.name
+      if (parsed.retention_days !== undefined) file.retention_days = parsed.retention_days
+      await json(file)
       return
     }
     if (method === 'DELETE' && p.startsWith('/files/')) {
@@ -1049,6 +1059,46 @@ test('Письмо: файл из облака вставляется плашк
   await page.locator('.cloud-picker-foot .primary-button').click()
   await expect(composer.locator('.compose-cloud-files .compose-file.is-cloud')).toContainText('из-облака.pdf')
   expect(state.requests.some((r) => r.method === 'POST' && r.path === '/files/77/link')).toBe(true)
+})
+
+test('Облако: срок файла меняется в редактировании, дата удаления в таблице', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
+  state.files.push({ id: 50, folder_id: 0, name: 'отчёт.pdf', size: 2048, mime: 'application/pdf', retention_days: -1, created_at: '2026-01-01T12:00:00Z' })
+  await page.reload()
+  await expect(page.locator('.files-table-head')).toContainText('Удаление')
+  const row = page.locator('.files-file-row').filter({ hasText: 'отчёт.pdf' })
+  // Глобальный срок 30 дней: дата удаления = создан + 30.
+  await expect(row.locator('.files-delete-at')).toContainText('31 янв')
+  await row.locator('.files-row-actions button').first().click()
+  const form = row.locator('.files-rename-form')
+  await form.locator('select').selectOption('0')
+  await form.locator('button[type="submit"]').click()
+  await expect.poll(() => {
+    const file = state.files.find((item) => item.id === 50)
+    return file?.retention_days
+  }).toBe(0)
+  await expect(row.locator('.files-delete-at')).toContainText('Не удаляется')
+  // Убираем файл из мока, чтобы не мешал следующим тестам.
+  state.files = state.files.filter((item) => item.id !== 50)
+})
+
+test('Письмо: автосохранения нет, кнопка Сохранить сохраняет черновик', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1, subject: 'Письмо' }])
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  const field = (label: string) => composer.locator('label.field').filter({ hasText: label }).locator('input').first()
+  await field('Кому').fill('to@example.org')
+  await field('Тема').fill('Ручное сохранение')
+  await composer.locator('.rich-editor').click()
+  await composer.locator('.rich-editor').pressSequentially('Текст для сохранения')
+  // Ждём дольше старого интервала автосохранения: запроса быть не должно.
+  await page.waitForTimeout(5600)
+  expect(state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(false)
+  await composer.locator('.compose-pane-foot button').filter({ hasText: 'Сохранить' }).click()
+  await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
+  const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
+  expect(saved?.body).toContain('Текст для сохранения')
 })
 
 test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {

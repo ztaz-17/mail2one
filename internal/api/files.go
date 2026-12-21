@@ -97,7 +97,8 @@ func (s *Server) handleFileFolderCreate(w http.ResponseWriter, r *http.Request) 
 }
 
 type renameRequest struct {
-	Name string `json:"name"`
+	Name          string `json:"name"`
+	RetentionDays *int   `json:"retention_days,omitempty"`
 }
 
 func (s *Server) handleFileFolderRename(w http.ResponseWriter, r *http.Request) error {
@@ -209,7 +210,7 @@ func (s *Server) handleFileRename(w http.ResponseWriter, r *http.Request) error 
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	view, err := s.core.Files().RenameFile(r.Context(), id, req.Name)
+	view, err := s.core.Files().UpdateFile(r.Context(), id, req.Name, req.RetentionDays)
 	if err != nil {
 		return err
 	}

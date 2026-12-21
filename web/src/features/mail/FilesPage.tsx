@@ -51,7 +51,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   const [uploading, setUploading] = useState(false)
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [newFolderName, setNewFolderName] = useState('')
-  const [rename, setRename] = useState<{ kind: 'file' | 'folder'; id: number; name: string } | null>(null)
+  const [rename, setRename] = useState<{ kind: 'file' | 'folder'; id: number; name: string; retention?: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [uploadTask, setUploadTask] = useState<UploadTask | null>(null)
   const [dragActive, setDragActive] = useState(false)
@@ -273,7 +273,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     setError('')
     try {
       if (rename.kind === 'folder') await api.filesRenameFolder(rename.id, name)
-      else await api.filesRename(rename.id, name)
+      else await api.filesRename(rename.id, name, rename.retention === undefined ? undefined : Number(rename.retention))
       setRename(null)
       await reload()
     } catch (err) {
@@ -307,6 +307,20 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     const date = new Date(raw)
     if (Number.isNaN(date.getTime())) return ''
     return date.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })
+  }
+
+  const effectiveRetention = (file: FilesFile) => {
+    if (file.retention_days !== undefined && file.retention_days >= 0) return file.retention_days
+    return retention
+  }
+
+  const deleteAtText = (file: FilesFile) => {
+    const days = effectiveRetention(file)
+    if (days <= 0) return t('files.never_deleted')
+    const created = new Date(file.created_at)
+    if (Number.isNaN(created.getTime())) return ''
+    created.setDate(created.getDate() + days)
+    return dateText(created.toISOString())
   }
 
   const usage = data?.usage
@@ -499,6 +513,15 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                 </ul>
               ) : null}
               {data.files.length > 0 ? (
+                <div className="files-table-head" aria-hidden="true">
+                  <span className="files-th-name">{t('files.column_name')}</span>
+                  <span className="files-th-size">{t('files.column_size')}</span>
+                  <span className="files-th-date">{t('files.column_created')}</span>
+                  <span className="files-th-delete">{t('files.column_delete_at')}</span>
+                  <span className="files-th-actions" />
+                </div>
+              ) : null}
+              {data.files.length > 0 ? (
                 <ul className="files-list">
                   {data.files.map((file) => (
                     <li className="files-row files-file-row" key={'f' + file.id}>
@@ -508,6 +531,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                       </span>
                       <span className="files-meta files-size">{formatBytes(file.size)}</span>
                       <span className="files-meta files-date">{dateText(file.created_at)}</span>
+                      <span className="files-meta files-delete-at" title={t('files.column_delete_at')}>{deleteAtText(file)}</span>
                       {rename && rename.kind === 'file' && rename.id === file.id ? (
                         <form className="files-rename-form" onSubmit={(event) => void saveRename(event)}>
                           <input
@@ -517,6 +541,17 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                             aria-label={t('files.rename')}
                             maxLength={200}
                           />
+                          <select
+                            value={rename.retention ?? '-1'}
+                            onChange={(event) => setRename({ ...rename, retention: event.target.value })}
+                            aria-label={t('files.retention_label')}
+                          >
+                            <option value="-1">{t('files.retention_inherit')}</option>
+                            {[30, 90, 180, 360].map((days) => (
+                              <option key={days} value={String(days)}>{t('files.retention_days', { days })}</option>
+                            ))}
+                            <option value="0">{t('files.retention_never')}</option>
+                          </select>
                           <button type="submit" className="primary-button" disabled={busy || !rename.name.trim()}>{t('actions.save')}</button>
                           <button type="button" className="ghost-button" onClick={() => setRename(null)}>{t('actions.cancel')}</button>
                         </form>
@@ -525,7 +560,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                           <a className="icon-button" href={api.filesDownloadURL(file.id)} download={file.name} title={t('files.download')} aria-label={t('files.download')}>
                             <Icon name="download" size={15} />
                           </a>
-                          <button type="button" className="icon-button" title={t('files.rename')} aria-label={t('files.rename')} onClick={() => setRename({ kind: 'file', id: file.id, name: file.name })}>
+                          <button type="button" className="icon-button" title={t('files.edit')} aria-label={t('files.edit')} onClick={() => setRename({ kind: 'file', id: file.id, name: file.name, retention: String(file.retention_days ?? -1) })}>
                             <Icon name="edit" size={15} />
                           </button>
                           <button type="button" className="icon-button" title={t('files.delete')} aria-label={t('files.delete')} onClick={() => void deleteFile(file)}>

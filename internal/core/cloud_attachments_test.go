@@ -2,12 +2,14 @@ package core
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"mail2one/internal/files"
 	"mail2one/internal/messages"
 	"mail2one/internal/platform/config"
 	"mail2one/internal/store"
@@ -151,15 +153,37 @@ func TestCloudLinkRetentionAndDownload(t *testing.T) {
 	if _, err := svc.ResolveCloudAttachments(ctx, []CloudAttachmentRef{{FileID: file.ID + 1, Token: link.Token}}, "https://mail.unr.ru"); err == nil {
 		t.Fatal("чужой file_id должен отклоняться")
 	}
-	// «Не удалять»: у новой ссылки нет срока.
-	if _, err := svc.SetFilesRetentionDays(ctx, 0); err != nil {
+	// Индивидуальный срок файла переопределяет общий: 90 дней.
+	updated, err := svc.Files().UpdateFile(ctx, file.ID, "договор.pdf", intPtr(90))
+	if err != nil || updated.RetentionDays != 90 {
+		t.Fatalf("срок файла: %+v, %v", updated, err)
+	}
+	override, err := svc.CreateFileLink(ctx, file.ID, "https://mail.unr.ru")
+	if err != nil || override.ExpiresAt == "" || !strings.HasPrefix(override.ExpiresAt, "2027-") {
+		t.Fatalf("ссылка с индивидуальным сроком: %+v, %v", override, err)
+	}
+	// «Не удалять» у файла: ссылка без срока, даже если общий срок 30.
+	if _, err := svc.Files().UpdateFile(ctx, file.ID, "договор.pdf", intPtr(0)); err != nil {
 		t.Fatal(err)
 	}
 	forever, err := svc.CreateFileLink(ctx, file.ID, "https://mail.unr.ru")
 	if err != nil || forever.ExpiresAt != "" {
-		t.Fatalf("бессрочная ссылка: %+v, %v", forever, err)
+		t.Fatalf("бессрочная ссылка файла: %+v, %v", forever, err)
+	}
+	if _, err := svc.Files().UpdateFile(ctx, file.ID, "договор.pdf", intPtr(45)); !errors.Is(err, files.ErrInvalidRetention) {
+		t.Fatalf("недопустимый срок файла: %v", err)
+	}
+	// «Не удалять» глобально: у новой ссылки нет срока.
+	if _, err := svc.SetFilesRetentionDays(ctx, 0); err != nil {
+		t.Fatal(err)
+	}
+	foreverGlobal, err := svc.CreateFileLink(ctx, file.ID, "https://mail.unr.ru")
+	if err != nil || foreverGlobal.ExpiresAt != "" {
+		t.Fatalf("бессрочная ссылка: %+v, %v", foreverGlobal, err)
 	}
 	if _, err := svc.SetFilesRetentionDays(ctx, 45); err == nil {
 		t.Fatal("недопустимый срок должен отклоняться")
 	}
 }
+
+func intPtr(v int) *int { return &v }

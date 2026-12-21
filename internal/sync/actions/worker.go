@@ -45,6 +45,7 @@ type Session interface {
 func structuralKind(kind contracts.ActionKind) bool {
 	switch kind {
 	case contracts.ActionMove, contracts.ActionDelete,
+		contracts.ActionDraftSave, contracts.ActionDraftDelete,
 		contracts.ActionFolderCreate, contracts.ActionFolderRename, contracts.ActionFolderDelete:
 		return true
 	default:

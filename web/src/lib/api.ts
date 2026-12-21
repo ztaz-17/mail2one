@@ -532,6 +532,7 @@ export interface FilesFile {
   name: string
   size: number
   mime: string
+  retention_days?: number
   created_at: string
   updated_at?: string
 }
@@ -647,8 +648,11 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify({ retention_days: retentionDays })
     }),
-  filesRename: (id: number, name: string) =>
-    request<FilesFile>(`/files/${id}`, { method: 'PATCH', body: JSON.stringify({ name }) }),
+  filesRename: (id: number, name: string, retentionDays?: number) =>
+    request<FilesFile>(`/files/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(retentionDays === undefined ? { name } : { name, retention_days: retentionDays })
+    }),
   filesDelete: (id: number) => request<{ ok: boolean }>(`/files/${id}`, { method: 'DELETE' }),
   filesDownloadURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/files/${id}/download`,
   oauthStart: (provider: string, accountId?: number) =>

@@ -241,6 +241,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusConflict, "files.folder_not_empty", "папка не пуста")
 	case errors.Is(err, files.ErrInvalidName):
 		writeError(w, http.StatusBadRequest, "files.invalid_name", "недопустимое имя")
+	case errors.Is(err, files.ErrInvalidRetention):
+		writeError(w, http.StatusBadRequest, "files.invalid_retention", "недопустимый срок хранения")
 	case errors.Is(err, files.ErrTooLarge):
 		writeError(w, http.StatusRequestEntityTooLarge, "files.too_large", "файл больше допустимого размера")
 	case errors.Is(err, files.ErrQuota):

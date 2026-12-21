@@ -1019,3 +1019,43 @@
 .compose-cloud-files {
   margin-top: 6px;
 }
+
+/* Таблица файлов: колонка даты удаления и срок в редактировании. */
+.files-table-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 12px;
+  font-size: 11px;
+  color: var(--color-text-faint);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+}
+.files-th-name { flex: 1 1 auto; min-width: 0; }
+.files-th-size, .files-file-row .files-size { flex: none; width: 66px; }
+.files-th-date, .files-file-row .files-date { flex: none; width: 102px; }
+.files-th-delete, .files-file-row .files-delete-at { flex: none; width: 112px; }
+.files-th-actions, .files-file-row .files-row-actions { flex: none; width: 96px; justify-content: flex-end; }
+.files-file-row:has(.files-rename-form) {
+  flex-wrap: wrap;
+}
+.files-file-row .files-rename-form {
+  flex: 1 1 100%;
+}
+.files-rename-form select {
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--color-border);
+  background: var(--color-field-bg, transparent);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+}
+@media (max-width: 720px) {
+  .files-table-head { display: none; }
+  .files-file-row .files-date { display: none; }
+  .files-th-actions, .files-file-row .files-row-actions { width: auto; }
+  .files-file-row .files-size { width: 54px; }
+  .files-file-row .files-delete-at { width: 92px; white-space: normal; }
+}

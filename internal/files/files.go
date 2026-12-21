@@ -40,12 +40,13 @@ func Manifest() plugins.Manifest {
 }
 
 var (
-	ErrNotFound       = errors.New("files: файл или папка не найдены")
-	ErrExists         = errors.New("files: файл или папка с таким именем уже есть")
-	ErrFolderNotEmpty = errors.New("files: папка не пуста")
-	ErrTooLarge       = errors.New("files: файл больше допустимого размера")
-	ErrQuota          = errors.New("files: закончилось место")
-	ErrInvalidName    = errors.New("files: недопустимое имя")
+	ErrNotFound         = errors.New("files: файл или папка не найдены")
+	ErrExists           = errors.New("files: файл или папка с таким именем уже есть")
+	ErrFolderNotEmpty   = errors.New("files: папка не пуста")
+	ErrTooLarge         = errors.New("files: файл больше допустимого размера")
+	ErrQuota            = errors.New("files: закончилось место")
+	ErrInvalidName      = errors.New("files: недопустимое имя")
+	ErrInvalidRetention = errors.New("files: недопустимый срок хранения")
 )
 
 // Limits ограничения файлового сервера.
@@ -64,13 +65,14 @@ type FolderView struct {
 
 // FileView файл для API.
 type FileView struct {
-	ID        int64  `json:"id"`
-	FolderID  int64  `json:"folder_id"`
-	Name      string `json:"name"`
-	Size      int64  `json:"size"`
-	MIME      string `json:"mime"`
-	CreatedAt string `json:"created_at"`
-	UpdatedAt string `json:"updated_at,omitempty"`
+	ID            int64  `json:"id"`
+	FolderID      int64  `json:"folder_id"`
+	Name          string `json:"name"`
+	Size          int64  `json:"size"`
+	MIME          string `json:"mime"`
+	RetentionDays int    `json:"retention_days"` // -1: как в облаке, 0: не удалять, иначе дни
+	CreatedAt     string `json:"created_at"`
+	UpdatedAt     string `json:"updated_at,omitempty"`
 }
 
 // Usage занятое место.
@@ -315,16 +317,16 @@ func (s *Service) RenameFile(ctx context.Context, id int64, name string) (FileVi
 // временный файл и атомарно переносится в blobs; лимиты проверяются до
 // появления метаданных в БД.
 func (s *Service) Upload(ctx context.Context, folderID int64, rawName, declaredMIME string, r io.Reader) (FileView, error) {
-	return s.upload(ctx, folderID, rawName, declaredMIME, false, r)
+	return s.upload(ctx, folderID, rawName, declaredMIME, r)
 }
 
-// UploadAttachment сохраняет файл, который пришёл как вложение письма:
-// он лежит в папке «Вложения» и удаляется по настройке срока хранения.
+// UploadAttachment сохраняет файл, пришедший как вложение письма, в папке
+// «Вложения». Срок хранения у него общий, как у всех файлов облака.
 func (s *Service) UploadAttachment(ctx context.Context, folderID int64, rawName, declaredMIME string, r io.Reader) (FileView, error) {
-	return s.upload(ctx, folderID, rawName, declaredMIME, true, r)
+	return s.upload(ctx, folderID, rawName, declaredMIME, r)
 }
 
-func (s *Service) upload(ctx context.Context, folderID int64, rawName, declaredMIME string, autoDelete bool, r io.Reader) (FileView, error) {
+func (s *Service) upload(ctx context.Context, folderID int64, rawName, declaredMIME string, r io.Reader) (FileView, error) {
 	name, err := cleanName(rawName, false)
 	if err != nil {
 		return FileView{}, err
@@ -408,7 +410,7 @@ func (s *Service) upload(ctx context.Context, folderID int64, rawName, declaredM
 	contentType := detectContentType(head[:headLen], declaredMIME, name)
 	entry, err := s.st.CreateFile(ctx, store.FileEntry{
 		FolderID: folderID, Name: name, Size: written, MIME: contentType,
-		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)), AutoDelete: autoDelete,
+		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)), RetentionDays: -1,
 	})
 	if err != nil {
 		_ = os.Remove(blobPath)
@@ -514,20 +516,71 @@ func (s *Service) EnsureAttachmentsFolder(ctx context.Context, preferred string)
 	return folderView(folder), nil
 }
 
-// CleanupExpired удаляет файлы вложений старше retentionDays. Обычные файлы
-// облака (AutoDelete=false) не трогает. Ссылки на файлы уходят каскадом.
-func (s *Service) CleanupExpired(ctx context.Context, retentionDays int) (int, error) {
-	if retentionDays <= 0 {
-		return 0, nil
+// UpdateFile меняет имя и срок хранения файла. retentionDays = nil оставляет
+// прежний срок; -1 значит «как в облаке», 0 - не удалять, иначе дни.
+func (s *Service) UpdateFile(ctx context.Context, id int64, rawName string, retentionDays *int) (FileView, error) {
+	name, err := cleanName(rawName, false)
+	if err != nil {
+		return FileView{}, err
 	}
-	cutoff := time.Now().Add(-time.Duration(retentionDays) * 24 * time.Hour).Unix()
-	ids, err := s.st.ListExpiredAutoDeleteFileIDs(ctx, cutoff)
+	entry, err := s.st.GetFile(ctx, id)
+	if err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	days := entry.RetentionDays
+	if retentionDays != nil {
+		if !validRetention(*retentionDays) {
+			return FileView{}, ErrInvalidRetention
+		}
+		days = *retentionDays
+	}
+	entries, err := s.st.ListFiles(ctx, entry.FolderID)
+	if err != nil {
+		return FileView{}, err
+	}
+	for _, other := range entries {
+		if other.ID != id && strings.EqualFold(other.Name, name) {
+			return FileView{}, ErrExists
+		}
+	}
+	updated, err := s.st.UpdateFile(ctx, id, name, days)
+	if err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	return fileView(updated), nil
+}
+
+func validRetention(days int) bool {
+	switch days {
+	case -1, 0, 30, 90, 180, 360:
+		return true
+	default:
+		return false
+	}
+}
+
+// CleanupExpired удаляет файлы, у которых вышел срок хранения. Для файла
+// с индивидуальным сроком берётся он, иначе общий срок облака. Ссылки на
+// удалённые файлы уходят каскадом.
+func (s *Service) CleanupExpired(ctx context.Context, globalRetentionDays int) (int, error) {
+	filesList, err := s.st.ListAllFiles(ctx)
 	if err != nil {
 		return 0, err
 	}
+	now := time.Now()
 	removed := 0
-	for _, id := range ids {
-		if err := s.DeleteFile(ctx, id); err != nil {
+	for _, file := range filesList {
+		days := globalRetentionDays
+		if file.RetentionDays >= 0 {
+			days = file.RetentionDays
+		}
+		if days <= 0 {
+			continue
+		}
+		if file.CreatedAt.Add(time.Duration(days) * 24 * time.Hour).After(now) {
+			continue
+		}
+		if err := s.DeleteFile(ctx, file.ID); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
@@ -585,7 +638,8 @@ func folderView(f store.FileFolder) FolderView {
 func fileView(f store.FileEntry) FileView {
 	return FileView{
 		ID: f.ID, FolderID: f.FolderID, Name: f.Name, Size: f.Size, MIME: f.MIME,
-		CreatedAt: f.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: f.UpdatedAt.UTC().Format(time.RFC3339),
+		RetentionDays: f.RetentionDays,
+		CreatedAt:     f.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: f.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 

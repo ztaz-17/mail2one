@@ -118,11 +118,19 @@ func (s *Service) CreateFileLink(ctx context.Context, fileID int64, publicBase s
 	if err := s.st.CreateFileLink(ctx, token, file.ID, createdAt); err != nil {
 		return CloudAttachmentView{}, err
 	}
-	days, err := s.FilesRetentionDays(ctx)
+	days, err := s.fileRetentionDays(ctx, file)
 	if err != nil {
 		return CloudAttachmentView{}, err
 	}
 	return s.cloudAttachmentView(file, token, createdAt, days, publicBase), nil
+}
+
+// fileRetentionDays: индивидуальный срок файла, если задан, иначе общий.
+func (s *Service) fileRetentionDays(ctx context.Context, file store.FileEntry) (int, error) {
+	if file.RetentionDays >= 0 {
+		return file.RetentionDays, nil
+	}
+	return s.FilesRetentionDays(ctx)
 }
 
 // ResolveCloudAttachments проверяет ссылки из композера и подставляет
@@ -130,10 +138,6 @@ func (s *Service) CreateFileLink(ctx context.Context, fileID int64, publicBase s
 func (s *Service) ResolveCloudAttachments(ctx context.Context, refs []CloudAttachmentRef, publicBase string) ([]CloudAttachmentView, error) {
 	if len(refs) == 0 {
 		return nil, nil
-	}
-	days, err := s.FilesRetentionDays(ctx)
-	if err != nil {
-		return nil, err
 	}
 	seen := map[string]bool{}
 	out := make([]CloudAttachmentView, 0, len(refs))
@@ -163,6 +167,10 @@ func (s *Service) ResolveCloudAttachments(ctx context.Context, refs []CloudAttac
 			}
 			return nil, err
 		}
+		days, derr := s.fileRetentionDays(ctx, file)
+		if derr != nil {
+			return nil, derr
+		}
 		out = append(out, s.cloudAttachmentView(file, token, link.CreatedAt, days, publicBase))
 	}
 	return out, nil
@@ -182,14 +190,6 @@ func (s *Service) PublicFile(ctx context.Context, token string) (files.FileView,
 		}
 		return files.FileView{}, nil, err
 	}
-	days, err := s.FilesRetentionDays(ctx)
-	if err != nil {
-		return files.FileView{}, nil, err
-	}
-	now := time.Now()
-	if days > 0 && !link.CreatedAt.Add(time.Duration(days)*24*time.Hour).After(now) {
-		return files.FileView{}, nil, ErrNotFound
-	}
 	file, err := s.st.GetFile(ctx, link.FileID)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -197,8 +197,18 @@ func (s *Service) PublicFile(ctx context.Context, token string) (files.FileView,
 		}
 		return files.FileView{}, nil, err
 	}
-	if file.AutoDelete && days > 0 && !file.CreatedAt.Add(time.Duration(days)*24*time.Hour).After(now) {
-		return files.FileView{}, nil, ErrNotFound
+	days, err := s.fileRetentionDays(ctx, file)
+	if err != nil {
+		return files.FileView{}, nil, err
+	}
+	now := time.Now()
+	if days > 0 {
+		if !link.CreatedAt.Add(time.Duration(days) * 24 * time.Hour).After(now) {
+			return files.FileView{}, nil, ErrNotFound
+		}
+		if !file.CreatedAt.Add(time.Duration(days) * 24 * time.Hour).After(now) {
+			return files.FileView{}, nil, ErrNotFound
+		}
 	}
 	view, f, err := s.files.Open(ctx, file.ID)
 	if err != nil {

@@ -10,7 +10,7 @@ function formatFileSize(bytes: number): string {
 }
 
 /** Вложения письма: карточки, для картинок — превью. Скачать всё — в меню «Скачать». */
-export function AttachmentCards({ message }: { message: MessageFull }) {
+export function AttachmentCards({ message, showImagePreviews = true }: { message: MessageFull; showImagePreviews?: boolean }) {
   const { t } = useI18n()
   return (
     <div className="attachment-grid-wrap">
@@ -40,7 +40,7 @@ export function AttachmentCards({ message }: { message: MessageFull }) {
               rel="noopener noreferrer"
               download={attachment.filename || undefined}
             >
-              {isImage ? (
+              {isImage && showImagePreviews ? (
                 <span className="attachment-preview">
                   <img src={absoluteURL(attachment.url)} alt={attachment.filename || ''} loading="lazy" />
                 </span>

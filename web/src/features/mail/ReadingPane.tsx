@@ -326,7 +326,7 @@ export function ReadingPane({
         ) : null}
       </>
     )
-    const attachmentCards = <AttachmentCards message={message} />
+    const attachmentCards = <AttachmentCards message={message} showImagePreviews={message.images_allowed} />
     const now = new Date()
     const hour = new Date(now.getTime() + 60 * 60 * 1000)
     const evening = new Date(now)
@@ -756,7 +756,7 @@ export function ReadingPane({
 
       {mode !== 'headers' && message.attachments.length > 0 ? (
         <div className="reading-attachments">
-          <AttachmentCards message={message} />
+          <AttachmentCards message={message} showImagePreviews={message.images_allowed} />
         </div>
       ) : null}
 

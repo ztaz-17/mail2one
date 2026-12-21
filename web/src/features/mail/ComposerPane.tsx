@@ -55,7 +55,7 @@ interface ComposerPaneProps {
   onScheduled: (draft: Draft) => void
 }
 
-/** Композер в окне чтения: автосохранение, отправка сразу или позже. */
+/** Композер в поле просмотра: сохранение кнопкой/при закрытии, отправка сразу или позже. */
 export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onScheduled }: ComposerPaneProps) {
   const { t, locale } = useI18n()
   const { templates } = useTheme()
@@ -67,9 +67,10 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   // новое письмо — берём из выбранного ящика. При смене ящика отправитель
   // всегда собирается заново из его настроек.
   const accountSender = formatSender(initialAccount?.name || '', initialAccount?.email || '')
-  const initialSender = initial
-    ? (formatSender(initial.from_name ?? '', initial.from_addr ?? '') || accountSender)
-    : accountSender
+  const savedSender = initial ? formatSender(initial.from_name ?? '', initial.from_addr ?? '') : ''
+  // «От кого» из черновика сохраняем, только если там есть адрес; пустое или
+  // битое значение заменяем отправителем выбранного ящика.
+  const initialSender = savedSender.includes('@') ? savedSender : accountSender
   const [fromText, setFromText] = useState(initialSender)
   const [to, setTo] = useState(initial?.to ?? '')
   const [cc, setCc] = useState(initial?.cc ?? '')
@@ -141,7 +142,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
         }
       }
       if (uploaded.length > 0) {
-        // Обновляем stateRef сразу: иначе автосохранение, проснувшееся во
+        // Обновляем stateRef сразу: иначе сохранение/закрытие, проснувшееся во
         // время загрузки, увидит старые files и запустит вторую выгрузку.
         const remainingFiles = stateRef.current.files.filter((file) => !uploadedLocal.includes(file))
         const nextCloud = [...stateRef.current.cloudFiles, ...uploaded]
@@ -218,9 +219,8 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     const saveSeq = dirtySeqRef.current
     const form = new FormData()
     const sender = parseSender(current.fromText)
-    const currentAccount = accounts.find((item) => item.id === current.accountID)
     form.append('account_id', String(current.accountID))
-    form.append('from_name', sender.name || currentAccount?.name || sender.addr)
+    form.append('from_name', sender.name)
     form.append('from_addr', sender.addr)
     form.append('to', current.to)
     form.append('cc', current.cc)
@@ -250,7 +250,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     }
   }
 
-  // Сохранения идут строго по очереди: автосохранение, закрытие и отправка
+  // Сохранения идут строго по очереди: кнопка, закрытие и отправка
   // не должны параллельно создавать несколько черновиков.
   const saveNow = (): Promise<string> => {
     const previous = saveInFlightRef.current
@@ -458,7 +458,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   }, [])
 
   const schedule = async (at: Date) => {
-    if (busy) return
+    if (!sendAllowed) return
     if (!to.trim()) {
       setError(t('compose.need_recipient'))
       return
@@ -481,7 +481,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
   }
 
   const sendNow = async () => {
-    if (busy) return
+    if (!sendAllowed) return
     const delay = readSendDelay()
     const at = new Date(Date.now() + delay * 1000)
     await schedule(at)
@@ -568,6 +568,15 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     <CloudFilePicker onClose={() => setCloudPickerOpen(false)} onPick={addCloudLinks} />
   ) : null
 
+  const changeAccount = (id: number) => {
+    setAccountID(id)
+    const next = accounts.find((item) => item.id === id)
+    if (next) setFromText(formatSender(next.name || '', next.email))
+    markDirty()
+  }
+
+  const sendAllowed = !busy && !saving && !inheritedLoading && !cloudBusy && !(needsOffload && !cloudEnabled)
+
   if (templates.composer) {
     const data = {
       hasAccounts: available.length > 0,
@@ -628,18 +637,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
       }))
     }
     const models = {
-      accountID: {
-        value: String(accountID),
-        onChange: (value: string) => {
-          const id = Number(value)
-          setAccountID(id)
-          const next = accounts.find((item) => item.id === id)
-          if (next) {
-            setFromText(formatSender(next.name || '', next.email))
-          }
-          markDirty()
-        }
-      },
+      accountID: { value: String(accountID), onChange: (value: string) => changeAccount(Number(value)) },
       fromText: { value: fromText, onChange: (value: string) => { setFromText(value); markDirty() } },
       to: { value: to, onChange: handleToChange },
       cc: { value: cc, onChange: (value: string) => { setCc(value); markDirty() } },
@@ -731,13 +729,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
                   value={accountID}
                   aria-label={t('compose.mailbox')}
                   title={t('compose.mailbox')}
-                  onChange={(event) => {
-                    const id = Number(event.target.value)
-                    setAccountID(id)
-                    const next = accounts.find((item) => item.id === id)
-                    if (next) setFromText(formatSender(next.name || '', next.email))
-                    markDirty()
-                  }}
+                  onChange={(event) => changeAccount(Number(event.target.value))}
                 >
                   {available.map((item) => <option key={item.id} value={item.id}>{item.email}</option>)}
                 </select>

@@ -3,7 +3,6 @@ package store
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -377,5 +376,3 @@ func sanitizeSearchQuery(query string) string {
 	}
 	return strings.Join(parts, " AND ")
 }
-
-var _ = errors.Is

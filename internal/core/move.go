@@ -65,6 +65,11 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 		}); err != nil {
 			return err
 		}
+		if source.Role == "drafts" {
+			if derr := s.dropDraftStateTx(tx, message); derr != nil {
+				return derr
+			}
+		}
 		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 			return err
 		}
@@ -141,7 +146,15 @@ func (s *Service) moveMessageAcrossAccounts(ctx context.Context, message store.M
 		}
 		return err
 	}
-	return s.st.DeleteMessage(ctx, message.ID)
+	if err := s.st.DeleteMessage(ctx, message.ID); err != nil {
+		return err
+	}
+	if source.Role == "drafts" {
+		if derr := s.dropDraftState(ctx, message); derr != nil {
+			return derr
+		}
+	}
+	return nil
 }
 
 // DeleteMessage удаляет письмо по единому правилу: если оно уже в Корзине,
@@ -169,6 +182,11 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 			}); err != nil {
 				return err
 			}
+			if source.Role == "trash" {
+				if derr := s.dropDraftStateTx(tx, message); derr != nil {
+					return derr
+				}
+			}
 			if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 				return err
 			}
@@ -193,6 +211,11 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 			Target: trash.Name, MessageID: message.MessageID,
 		}); err != nil {
 			return err
+		}
+		if source.Role == "drafts" {
+			if derr := s.dropDraftStateTx(tx, message); derr != nil {
+				return derr
+			}
 		}
 		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 			return err

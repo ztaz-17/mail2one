@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { messageIsJunk } from './mailSpam'
 import type { IconName } from '../../components/icons'
 import { useI18n } from '../../i18n'
-import { labelDisplayName, userLabels } from '../../lib/labels'
+import { labelDisplayName } from '../../lib/labels'
 import { groupFoldersByAccount } from '../../lib/folders'
 import { labelColorProps } from '../../lib/colors'
 import { absoluteURL, api } from '../../lib/api'
@@ -245,7 +245,7 @@ export function ReadingPane({
   })
 
   // В письме все метки, включая «В ожидании» и «Ошибка»: они обычные.
-  const pickerLabels = userLabels(labels)
+  const pickerLabels = labels
   const replySplit = draft ? (
     <button type="button" className="primary-button" onClick={() => onSendDraft(draft)}>
       {t('actions.send')}

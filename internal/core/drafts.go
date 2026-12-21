@@ -290,6 +290,9 @@ func (s *Service) EditMessageAsDraft(ctx context.Context, numericID int64) (Draf
 			if err := s.st.UpdateMessageMessageID(tx, numericID, messageID); err != nil {
 				return err
 			}
+			if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, msg.AccountID, desiredID); lerr != nil {
+				return lerr
+			}
 			if desiredID != "" {
 				// Убираем старую серверную копию с прежним Message-ID.
 				if qerr := s.enqueueAction(tx, msg.AccountID, contracts.ActionJob{
@@ -588,11 +591,71 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 	})
 }
 
+// dropDraftStateTx убирает локальное состояние черновика, когда письмо
+// уходит из папки «Черновики» обычным переносом или удалением (из списка,
+// массовым действием, из другого клиента). Само письмо при этом двигает или
+// удаляет ActionMove/ActionDelete, поэтому draft_delete здесь НЕ ставим.
+// Outbox снимается: перенесённый или удалённый черновик отправлять нельзя.
+func (s *Service) dropDraftStateTx(tx context.Context, message store.Message) error {
+	if message.MessageID == "" {
+		return nil
+	}
+	draft, err := s.st.GetDraft(tx, message.MessageID)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if draft.AccountID != message.AccountID {
+		return nil
+	}
+	if item, oerr := s.st.GetOutbox(tx, message.MessageID); oerr == nil && item.AccountID == message.AccountID {
+		if derr := s.st.DeleteOutbox(tx, message.MessageID); derr != nil {
+			return derr
+		}
+	}
+	if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, message.AccountID, message.MessageID); lerr != nil {
+		return lerr
+	}
+	return s.st.DeleteDraft(tx, message.MessageID)
+}
+
+// dropDraftState применяет dropDraftStateTx вне уже открытой транзакции.
+func (s *Service) dropDraftState(ctx context.Context, message store.Message) error {
+	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if err := s.dropDraftStateTx(tx, message); err != nil {
+			return err
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
+}
+
+// pruneOrphanDrafts убирает записи черновиков, у которых давно нет ни
+// локальной копии в «Черновиках», ни outbox, ни действий очереди. Страховка
+// на случай, если черновик удалили или перенесли в другом клиенте.
+func (s *Service) pruneOrphanDrafts(ctx context.Context) {
+	orphans, err := s.st.ListOrphanDrafts(ctx, time.Now().Add(-time.Hour))
+	if err != nil {
+		s.log.Warn("черновики: поиск осиротевших", "error", err)
+		return
+	}
+	for _, draft := range orphans {
+		if derr := s.st.DeleteDraft(ctx, draft.MessageID); derr != nil {
+			s.log.Warn("черновики: удаление осиротевшего", "message_id", draft.MessageID, "error", derr)
+			continue
+		}
+		s.log.Info("черновики: убран осиротевший", "message_id", draft.MessageID, "subject", draft.Subject)
+	}
+}
+
 // StartOutboxWorker запускает обработку отложенных писем.
 func (s *Service) StartOutboxWorker(ctx context.Context) {
 	go func() {
 		s.restoreSnoozed(ctx)
 		s.reconcileSentDrafts(ctx)
+		s.pruneOrphanDrafts(ctx)
 		timer := time.NewTicker(15 * time.Second)
 		defer timer.Stop()
 		for {
@@ -602,6 +665,7 @@ func (s *Service) StartOutboxWorker(ctx context.Context) {
 			case <-timer.C:
 				s.processOutbox(ctx)
 				s.reconcileSentDrafts(ctx)
+				s.pruneOrphanDrafts(ctx)
 				s.restoreSnoozed(ctx)
 			}
 		}
@@ -633,6 +697,14 @@ func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
 			MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
 			Recipients: item.Recipients, ScheduledAt: item.ScheduledAt, Attempts: item.Attempts,
 			Status: "error", LastError: "черновик не найден",
+		})
+		return
+	}
+	if draft.AccountID != item.AccountID {
+		_ = s.st.UpsertOutbox(ctx, store.Outbox{
+			MessageID: item.MessageID, AccountID: item.AccountID, FromAddr: item.FromAddr,
+			Recipients: item.Recipients, ScheduledAt: item.ScheduledAt, Attempts: item.Attempts,
+			Status: "manual", LastError: "черновик из другого ящика",
 		})
 		return
 	}

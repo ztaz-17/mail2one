@@ -440,3 +440,101 @@ func minInt(a, b int) int {
 	}
 	return b
 }
+
+// TestDraftMoveFromListClearsDraftState: перенос черновика из списка в другую
+// папку убирает запись drafts, outbox и метки, но НЕ ставит draft_delete:
+// само письмо переносит ActionMove, серверная копия остаётся в новой папке.
+func TestDraftMoveFromListClearsDraftState(t *testing.T) {
+	ctx := context.Background()
+	svc, accountID, inboxID := newLocalLabelService(t)
+	drafts, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: accountID, Name: "Drafts", Role: "drafts", UIDValidity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.SaveDraft(ctx, DraftInput{
+		AccountID: accountID, FromName: "me", FromAddr: "me@mail.ru",
+		To: "to@example.org", Subject: "Черновик из списка", Text: "Текст",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localID := seedDraftCopy(t, svc, accountID, drafts, 11, view.MessageID, 30)
+	if err := svc.st.UpsertOutbox(ctx, store.Outbox{
+		MessageID: view.MessageID, AccountID: accountID, FromAddr: "me@mail.ru",
+		Recipients: "to@example.org", ScheduledAt: time.Now().Add(time.Minute), Status: "pending",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.MoveMessage(ctx, localID, inboxID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.st.GetDraft(ctx, view.MessageID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("запись черновика осталась после переноса: %v", err)
+	}
+	if _, err := svc.st.GetOutbox(ctx, view.MessageID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("outbox остался после переноса: %v", err)
+	}
+	if _, err := svc.st.GetMessage(ctx, localID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("локальная копия осталась: %v", err)
+	}
+	if labels, _ := svc.st.MessageLabels(ctx, localID); len(labels) != 0 {
+		t.Fatalf("метки остались: %+v", labels)
+	}
+	jobs := queuedJobs(t, svc)
+	foundMove := false
+	for _, job := range jobs {
+		if job.Kind == contracts.ActionDraftDelete && job.MessageID == view.MessageID {
+			t.Fatalf("перенос черновика не должен ставить draft_delete: %+v", job)
+		}
+		if job.Kind == contracts.ActionMove && job.MessageID == view.MessageID && job.Target == "INBOX" {
+			foundMove = true
+		}
+	}
+	if !foundMove {
+		t.Fatalf("ожидался ActionMove в INBOX: %+v", jobs)
+	}
+}
+
+// TestDraftDeleteFromListClearsDraftState: удаление черновика из списка
+// (в Корзину) отменяет отложенную отправку и убирает запись drafts/метки,
+// не ставя отдельный draft_delete.
+func TestDraftDeleteFromListClearsDraftState(t *testing.T) {
+	ctx := context.Background()
+	svc, accountID, _ := newLocalLabelService(t)
+	drafts, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: accountID, Name: "Drafts", Role: "drafts", UIDValidity: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.st.UpsertFolder(ctx, store.Folder{AccountID: accountID, Name: "Trash", Role: "trash", UIDValidity: 1}); err != nil {
+		t.Fatal(err)
+	}
+	view, err := svc.SaveDraft(ctx, DraftInput{
+		AccountID: accountID, FromName: "me", FromAddr: "me@mail.ru",
+		To: "to@example.org", Subject: "Удаляемый черновик", Text: "Текст",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	localID := seedDraftCopy(t, svc, accountID, drafts, 12, view.MessageID, 31)
+	if err := svc.st.UpsertOutbox(ctx, store.Outbox{
+		MessageID: view.MessageID, AccountID: accountID, FromAddr: "me@mail.ru",
+		Recipients: "to@example.org", ScheduledAt: time.Now().Add(time.Minute), Status: "pending",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.DeleteMessage(ctx, localID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.st.GetDraft(ctx, view.MessageID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("запись черновика осталась после удаления: %v", err)
+	}
+	if _, err := svc.st.GetOutbox(ctx, view.MessageID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("outbox остался после удаления: %v", err)
+	}
+	jobs := queuedJobs(t, svc)
+	for _, job := range jobs {
+		if job.Kind == contracts.ActionDraftDelete && job.MessageID == view.MessageID {
+			t.Fatalf("удаление черновика в Корзину не должно ставить draft_delete: %+v", job)
+		}
+	}
+}

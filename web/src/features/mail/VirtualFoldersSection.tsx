@@ -5,7 +5,7 @@ import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { api } from '../../lib/api'
 import { useI18n } from '../../i18n'
 import { COLOR_PRESETS, colorHex } from '../../lib/colors'
-import { labelDisplayName, userLabels } from '../../lib/labels'
+import { labelDisplayName } from '../../lib/labels'
 import { VIRTUAL_ROLE_ORDER, virtualIcon, virtualRoleIcon, virtualRuleGroups, virtualSummary } from '../../lib/virtual'
 
 interface VirtualFoldersSectionProps {
@@ -295,7 +295,7 @@ export function VirtualFoldersSection({
     label: account.email,
     color: account.color || COLOR_PRESETS[0].hex
   }))
-  const labelOptions: FilterOption[] = userLabels(labels).map((label) => ({
+  const labelOptions: FilterOption[] = labels.map((label) => ({
     id: String(label.id),
     label: labelDisplayName(label, t),
     color: colorHex(label.color)

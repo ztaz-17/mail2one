@@ -3,8 +3,6 @@ package api
 import (
 	"net/http"
 	"strconv"
-
-	"mail2one/internal/core"
 )
 
 // handleLabels отдаёт все метки.
@@ -149,5 +147,3 @@ func (s *Server) handleDeleteLabel(w http.ResponseWriter, r *http.Request) error
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	return nil
 }
-
-var _ = core.ErrLabelExists

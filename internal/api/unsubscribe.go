@@ -2,8 +2,6 @@ package api
 
 import (
 	"net/http"
-
-	"mail2one/internal/core"
 )
 
 type unsubscribeRequest struct {
@@ -26,5 +24,3 @@ func (s *Server) handleUnsubscribeOneClick(w http.ResponseWriter, r *http.Reques
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 	return nil
 }
-
-var _ = core.ErrUnsubscribeInvalid

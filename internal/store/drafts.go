@@ -86,6 +86,42 @@ FROM drafts ORDER BY updated_at DESC`)
 	return out, rows.Err()
 }
 
+// ListOrphanDrafts ищет черновики, которых уже нет в папке «Черновики»
+// своего ящика: нет локальной копии, outbox и действий очереди, а запись
+// старше olderThan. Нужно для уборки мусора после удаления/переноса
+// черновика из списка или из другого клиента.
+func (s *Store) ListOrphanDrafts(ctx context.Context, olderThan time.Time) ([]Draft, error) {
+	rows, err := s.read.QueryContext(ctx, `
+SELECT d.message_id, d.account_id, d.from_name, d.from_addr, d.to_addrs, d.cc_addrs, d.bcc_addrs, d.subject, d.created_at, d.updated_at
+FROM drafts d
+WHERE d.updated_at < ?
+  AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.message_id = d.message_id)
+  AND NOT EXISTS (SELECT 1 FROM action_queue a WHERE json_extract(a.payload, '$.message_id') = d.message_id)
+  AND NOT EXISTS (
+    SELECT 1 FROM messages m JOIN folders f ON f.id = m.folder_id
+    WHERE f.role = 'drafts' AND m.message_id = d.message_id AND m.account_id = d.account_id
+  )
+  AND EXISTS (SELECT 1 FROM folders f WHERE f.account_id = d.account_id AND f.role = 'drafts')
+ORDER BY d.updated_at`, olderThan.Unix())
+	if err != nil {
+		return nil, fmt.Errorf("store: осиротевшие черновики: %w", err)
+	}
+	defer rows.Close()
+	var out []Draft
+	for rows.Next() {
+		var d Draft
+		var created, updated int64
+		if err := rows.Scan(&d.MessageID, &d.AccountID, &d.FromName, &d.FromAddr, &d.ToAddrs, &d.CcAddrs,
+			&d.BccAddrs, &d.Subject, &created, &updated); err != nil {
+			return nil, fmt.Errorf("store: чтение осиротевшего черновика: %w", err)
+		}
+		d.CreatedAt = time.Unix(created, 0)
+		d.UpdatedAt = time.Unix(updated, 0)
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // DeleteDraft удаляет черновик из локальной базы.
 func (s *Store) DeleteDraft(ctx context.Context, messageID string) error {
 	return s.withWrite(ctx, func(tx *sql.Tx) error {

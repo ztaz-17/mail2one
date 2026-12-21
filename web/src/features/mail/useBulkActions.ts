@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useI18n } from '../../i18n'
 import type { Account, Folder, Label, MessageSummary } from '../../lib/api'
 import { groupFoldersByAccount } from '../../lib/folders'
-import { labelDisplayName, userLabels } from '../../lib/labels'
+import { labelDisplayName } from '../../lib/labels'
 import { labelColorProps } from '../../lib/colors'
 import type { IconName } from '../../components/icons'
 
@@ -134,7 +134,7 @@ export function useBulkActions({
   const allSelectedHaveLabel = (labelID: number) =>
     selectedCount > 0 && selectedMessages.every((message) => message.labels.some((label) => label.id === labelID))
   // В массовом выборе все метки, включая «В ожидании» и «Ошибка».
-  const pickerLabels = userLabels(labels)
+  const pickerLabels = labels
   const labelItems = pickerLabels.map((label) => {
     const color = labelColorProps(label.color)
     return {

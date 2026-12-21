@@ -2,8 +2,6 @@ package api
 
 import (
 	"net/http"
-
-	"mail2one/internal/core"
 )
 
 type bulkRequest struct {
@@ -25,8 +23,6 @@ func (s *Server) handleBulkMessageAction(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, result)
 	return nil
 }
-
-var _ = core.ErrInvalidBulkAction
 
 type folderBulkRequest struct {
 	Action string `json:"action"`

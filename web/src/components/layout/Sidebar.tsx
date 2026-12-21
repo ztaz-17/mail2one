@@ -3,7 +3,7 @@ import { Icon } from '../icons'
 import type { IconName } from '../icons'
 import type { Account, Folder, Label, VirtualFolder } from '../../lib/api'
 import { useI18n } from '../../i18n'
-import { labelDisplayName, userLabels } from '../../lib/labels'
+import { labelDisplayName } from '../../lib/labels'
 import { compareFolders, folderLabel } from '../../lib/folders'
 import { labelColorProps } from '../../lib/colors'
 import { isMobileViewport } from '../../lib/viewport'
@@ -138,7 +138,7 @@ export function Sidebar({
   // В дереве только пользовательские метки, у которых есть письма: пустые
   // метки (0) в дереве не показываем. Это правило только для меток, не для
   // папок и общих папок. Служебные метки черновиков тоже скрыты.
-  const visibleLabels = userLabels(labels).filter((label) => label.count > 0)
+  const visibleLabels = labels.filter((label) => label.count > 0)
   const hasLabels = visibleLabels.length > 0
 
   const sidebarData = {

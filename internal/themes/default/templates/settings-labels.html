@@ -15,19 +15,17 @@
         <span class="label-dot" data-class-field="dotClass" aria-hidden="true"></span>
         <input
           class="account-name-input label-name-input"
-          data-if="system"
           data-default-value-field="name"
           data-attr-placeholder="placeholder"
           data-blur-action="renameLabel"
           data-action-arg-field="id"
           aria-label="Название"
         />
-        <span class="label-settings-name" data-if="!system" data-field="name"></span>
         <code class="label-settings-key" data-field="keyword"></code>
         <select data-value-field="color" data-change-action="changeLabelColor" data-action-arg-field="id" aria-label="Цвет">
           <option data-repeat="colors" data-attr-value="value" data-field="label"></option>
         </select>
-        <button type="button" class="icon-button" data-if="!system" data-action="deleteLabel" data-action-arg-field="id" title="Удалить">
+        <button type="button" class="icon-button" data-action="deleteLabel" data-action-arg-field="id" title="Удалить">
           <span data-icon="trash" data-icon-size="15"></span>
         </button>
       </li>

@@ -236,3 +236,53 @@ func TestFilesTrashRestorePurge(t *testing.T) {
 		t.Fatalf("blob не удалён: %v", entries)
 	}
 }
+
+func TestUploadRetentionFixedAtUpload(t *testing.T) {
+	ctx := context.Background()
+	svc, st, _ := newTestFiles(t, Limits{Quota: 10000, MaxFile: 1000})
+	if err := st.SetMeta(ctx, defaultRetentionMeta, "90"); err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.Upload(ctx, 0, "первый.txt", "text/plain", strings.NewReader("1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.RetentionDays != 90 {
+		t.Fatalf("новый файл должен получить срок 90: %d", first.RetentionDays)
+	}
+	// Меняем общий срок: уже загруженный файл сохраняет свой срок.
+	if err := st.SetMeta(ctx, defaultRetentionMeta, "30"); err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.Upload(ctx, 0, "второй.txt", "text/plain", strings.NewReader("2"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.RetentionDays != 30 {
+		t.Fatalf("второй файл должен получить 30: %d", second.RetentionDays)
+	}
+	kept, err := st.GetFile(ctx, first.ID)
+	if err != nil || kept.RetentionDays != 90 {
+		t.Fatalf("срок первого файла изменился: %+v, %v", kept, err)
+	}
+	if _, err := svc.UpdateFile(ctx, first.ID, first.Name, intPtr(-1)); !errors.Is(err, ErrInvalidRetention) {
+		t.Fatalf("«как в облаке» больше не должно приниматься: %v", err)
+	}
+	// Старые записи с -1 разово получают текущий общий срок.
+	legacy, err := st.CreateFile(ctx, store.FileEntry{
+		FolderID: 0, Name: "старый.txt", Size: 1, MIME: "text/plain", Blob: "legacy-blob", RetentionDays: -1,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	migrated, err := svc.MigrateInheritedRetention(ctx, 180)
+	if err != nil || migrated != 1 {
+		t.Fatalf("миграция старых сроков: %d, %v", migrated, err)
+	}
+	old, err := st.GetFile(ctx, legacy.ID)
+	if err != nil || old.RetentionDays != 180 {
+		t.Fatalf("старый файл после миграции: %+v, %v", old, err)
+	}
+}
+
+func intPtr(v int) *int { return &v }

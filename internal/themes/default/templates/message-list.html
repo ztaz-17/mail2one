@@ -19,6 +19,9 @@
       <input type="checkbox" class="row-check list-check" data-checked-field="allSelected" data-action="toggleAll" aria-label="Выбрать все" />
       <span class="list-toolbar-count" data-if="hasSelection" data-field="selectedText"></span>
       <div class="list-toolbar-actions">
+        <button type="button" class="icon-button" data-action="reply" data-attr-title="replyTitle" data-attr-aria-label="replyTitle" data-disabled-if="notSingleSelection">
+          <span data-icon-field="replyIcon" data-icon-size="15"></span>
+        </button>
         <button type="button" class="icon-button" data-action="markRead" data-disabled-if="noSelection" title="Пометить прочитанным">
           <span data-icon="inbox" data-icon-size="15"></span>
         </button>

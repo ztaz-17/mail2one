@@ -133,6 +133,15 @@ func New(st *store.Store, cfg config.Config, dialer Dialer, sender Sender, log *
 		log.Info("облако: удалены брошенные временные файлы", "count", removed)
 	}
 	ctx := context.Background()
+	// Старые файлы с «как в облаке» получают текущий общий срок: настройка
+	// теперь действует только на будущие загрузки.
+	if days, derr := s.FilesRetentionDays(ctx); derr == nil {
+		if n, merr := s.files.MigrateInheritedRetention(ctx, days); merr != nil {
+			log.Warn("облако: назначение срока старым файлам", "error", merr)
+		} else if n > 0 {
+			log.Info("облако: старым файлам назначен срок", "count", n, "days", days)
+		}
+	}
 	_ = st.RenameSystemLabelKeyword(ctx, "pending", "$pending", "pending")
 	_ = st.RenameSystemLabelKeyword(ctx, "error", "$error", "error")
 	if err := st.EnsureSystemLabel(ctx, "pending", "", "teal", "pending"); err != nil {

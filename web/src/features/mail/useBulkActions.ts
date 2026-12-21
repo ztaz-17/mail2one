@@ -13,6 +13,7 @@ interface UseBulkActionsOptions {
   folders: Folder[]
   accounts: ReadonlyMap<number, Account>
   junkFolder: boolean
+  draftsFolder: boolean
   title: string
   onBulkAction: (action: string, folderId?: number) => void
 }
@@ -26,6 +27,7 @@ export function useBulkActions({
   folders,
   accounts,
   junkFolder,
+  draftsFolder,
   title,
   onBulkAction
 }: UseBulkActionsOptions) {
@@ -118,7 +120,11 @@ export function useBulkActions({
   // Звезда показывает действие: жёлтая залитая — добавить в избранное,
   // пустая — убрать из избранного.
   const favFilled = hasSelection && hasUnflaggedSelected
-  const replyTitle = t('read.reply')
+  // В черновиках вместо «Ответить» — «Отправить»: выбранный черновик уходит
+  // в отправку. В спаме кнопки спама нет (её скрывает шаблон/панель).
+  const replyTitle = t(draftsFolder ? 'actions.send' : 'read.reply')
+  const replyIcon: IconName = draftsFolder ? 'send' : 'reply'
+  const isDrafts = draftsFolder
   const notSingleSelection = selectedCount !== 1
   const labelTitle = t('bulk.labels')
   const spamAction = junkFolder ? 'not_spam' : 'spam'
@@ -127,8 +133,7 @@ export function useBulkActions({
   const moveGroups = groupFoldersByAccount(Array.from(accounts.values()), folders, t)
   const allSelectedHaveLabel = (labelID: number) =>
     selectedCount > 0 && selectedMessages.every((message) => message.labels.some((label) => label.id === labelID))
-  // Служебные метки (ожидание/ошибка отправки) в массовом выборе не нужны:
-  // это состояния черновиков, а не пользовательские метки.
+  // В массовом выборе все метки, включая «В ожидании» и «Ошибка».
   const pickerLabels = userLabels(labels)
   const labelItems = pickerLabels.map((label) => {
     const color = labelColorProps(label.color)
@@ -182,6 +187,8 @@ export function useBulkActions({
     favTitle,
     favFilled,
     replyTitle,
+    replyIcon,
+    isDrafts,
     notSingleSelection,
     labelTitle,
     spamAction,

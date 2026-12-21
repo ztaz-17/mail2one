@@ -507,3 +507,21 @@ func (s *Store) DeleteFileLinks(ctx context.Context, fileID int64) error {
 		return nil
 	})
 }
+
+// SetInheritedFileRetention назначает срок файлам, у которых он ещё «как в
+// облаке» (−1). Возвращает число обновлённых записей.
+func (s *Store) SetInheritedFileRetention(ctx context.Context, days int) (int64, error) {
+	var updated int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, "UPDATE files SET retention_days = ? WHERE retention_days = -1", days)
+		if err != nil {
+			return fmt.Errorf("store: назначение срока файлам: %w", err)
+		}
+		updated, err = res.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return updated, nil
+}

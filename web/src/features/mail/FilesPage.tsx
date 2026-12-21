@@ -373,6 +373,8 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     return retention
   }
 
+  const fileRetentionValue = (file: FilesFile) => String(effectiveRetention(file))
+
   const deleteAtText = (file: FilesFile) => {
     const days = effectiveRetention(file)
     if (days <= 0) return t('files.never_deleted')
@@ -667,11 +669,10 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                             maxLength={200}
                           />
                           <select
-                            value={rename.retention ?? '-1'}
+                            value={rename.retention ?? '30'}
                             onChange={(event) => setRename({ ...rename, retention: event.target.value })}
                             aria-label={t('files.retention_label')}
                           >
-                            <option value="-1">{t('files.retention_inherit')}</option>
                             {[30, 90, 180, 360].map((days) => (
                               <option key={days} value={String(days)}>{t('files.retention_days', { days })}</option>
                             ))}
@@ -685,7 +686,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
                           <a className="icon-button" href={api.filesDownloadURL(file.id)} download={file.name} title={t('files.download')} aria-label={t('files.download')}>
                             <Icon name="download" size={15} />
                           </a>
-                          <button type="button" className="icon-button" title={t('files.edit')} aria-label={t('files.edit')} onClick={() => setRename({ kind: 'file', id: file.id, name: file.name, retention: String(file.retention_days ?? -1) })}>
+                          <button type="button" className="icon-button" title={t('files.edit')} aria-label={t('files.edit')} onClick={() => setRename({ kind: 'file', id: file.id, name: file.name, retention: fileRetentionValue(file) })}>
                             <Icon name="edit" size={15} />
                           </button>
                           <button type="button" className="icon-button" title={t('files.delete')} aria-label={t('files.delete')} onClick={() => void deleteFile(file)}>

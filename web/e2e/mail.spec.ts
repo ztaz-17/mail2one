@@ -300,7 +300,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       const match = /filename="([^"]+)"/.exec(raw)
       const id = state.files.length + 100
       const name = match?.[1] ?? 'attachment.bin'
-      const file = { id, folder_id: 2, name, size: 30 * 1024 * 1024, mime: 'application/octet-stream', retention_days: -1, created_at: '2026-01-01T12:00:00Z' }
+      const file = { id, folder_id: 2, name, size: 30 * 1024 * 1024, mime: 'application/octet-stream', retention_days: state.filesRetention, created_at: '2026-01-01T12:00:00Z' }
       state.files.push(file)
       await json({
         file,
@@ -321,7 +321,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       const raw = request.postDataBuffer()?.toString('utf8') ?? ''
       const match = /filename="([^"]+)"/.exec(raw)
       if (state.uploadDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, state.uploadDelayMs))
-      const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', retention_days: -1, created_at: '2026-01-01T12:00:00Z' }
+      const file = { id: state.files.length + 1, folder_id: 0, name: match?.[1] ?? 'file.txt', size: 5, mime: 'text/plain', retention_days: state.filesRetention, created_at: '2026-01-01T12:00:00Z' }
       state.files.push(file)
       await json(file, 201)
       return
@@ -444,6 +444,10 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     }
     if (method === 'POST' && p === '/drafts/draft-new@test/send') {
       await json({ message_id: 'draft-new@test', account_id: 1, from_name: 'Test', from_addr: 'test@example.org', to: 'to@example.org', subject: 'HTML тест', updated_at: '2026-01-01T10:00:00Z', status: 'pending', attempts: 0 })
+      return
+    }
+    if (method === 'POST' && /^\/drafts\/[^/]+\/send$/.test(p)) {
+      await json({ message_id: decodeURIComponent(p.split('/')[2]), account_id: 1, from_name: 'Я', from_addr: 'me@example.org', to: 'to@example.org', subject: 'Черновик с файлом', updated_at: '2026-01-01T10:00:00Z', status: 'pending', scheduled_at: Math.floor(Date.now() / 1000) + 5, attempts: 0 })
       return
     }
     if (method === 'GET' && p === '/messages') {
@@ -698,6 +702,33 @@ test('черновик с вложением сразу открывается �
   await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
   await expect(composer.locator('.compose-file-size')).not.toHaveText('')
   expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
+})
+
+test('Облако: общий срок применяется только к новым загрузкам', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
+  state.files.push({ id: 70, folder_id: 0, name: 'старый.txt', size: 10, mime: 'text/plain', retention_days: 30, created_at: '2026-01-01T12:00:00Z' })
+  await page.reload()
+  // Меняем общий срок на 90: старый файл сохраняет свои 30 дней.
+  await page.locator('.files-retention select').selectOption('90')
+  await expect.poll(() => state.filesRetention).toBe(90)
+  const oldRow = page.locator('.files-file-row').filter({ hasText: 'старый.txt' })
+  await expect(oldRow.locator('.files-delete-at')).toContainText('31 янв')
+  // Новый файл при загрузке получает текущий общий срок 90 дней.
+  await page.locator('.files-upload-input').setInputFiles({ name: 'новый.txt', mimeType: 'text/plain', buffer: Buffer.from('new') })
+  await expect.poll(() => state.files.find((file) => file.name === 'новый.txt')?.retention_days).toBe(90)
+  const newRow = page.locator('.files-file-row').filter({ hasText: 'новый.txt' })
+  await expect(newRow.locator('.files-delete-at')).toContainText('1 апр')
+})
+
+test('Черновики: в массовой панели «Отправить» вместо «Ответить» и нет «В спам»', async ({ page }) => {
+  const state = await openApp(page, [{ id: 10, folder_id: 3, message_id: 'draft-1@test', subject: 'Черновик с файлом' }], { route: '?folder=3' })
+  await page.locator('.mail-row').first().locator('.row-check').click()
+  await expect(page.locator('.list-toolbar-actions button[title="Отправить"]').first()).toBeVisible()
+  await expect(page.locator('button[title="В спам"]')).toHaveCount(0)
+  await expect(page.locator('button[title="Не спам"]')).toHaveCount(0)
+  await expect(page.locator('button[title="Ответить"]')).toHaveCount(0)
+  await page.locator('.list-toolbar-actions button[title="Отправить"]').first().click()
+  await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/draft-1@test/send')).toBe(true)
 })
 
 test('черновик из списка открывается сразу в редакторе', async ({ page }) => {
@@ -1096,7 +1127,7 @@ test('Письмо: файл из облака вставляется плашк
 
 test('Облако: срок файла меняется в редактировании, дата удаления в таблице', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
-  state.files.push({ id: 50, folder_id: 0, name: 'отчёт.pdf', size: 2048, mime: 'application/pdf', retention_days: -1, created_at: '2026-01-01T12:00:00Z' })
+  state.files.push({ id: 50, folder_id: 0, name: 'отчёт.pdf', size: 2048, mime: 'application/pdf', retention_days: 30, created_at: '2026-01-01T12:00:00Z' })
   await page.reload()
   await expect(page.locator('.files-table-head')).toContainText('Удаление')
   const row = page.locator('.files-file-row').filter({ hasText: 'отчёт.pdf' })
@@ -1104,6 +1135,8 @@ test('Облако: срок файла меняется в редактиров
   await expect(row.locator('.files-delete-at')).toContainText('31 янв')
   await row.locator('.files-row-actions button').first().click()
   const form = row.locator('.files-rename-form')
+  // «Как в облаке» больше нет: у файла всегда конкретный срок.
+  await expect(form.locator('select option')).toHaveText(['30 дней', '90 дней', '180 дней', '360 дней', 'Не удалять'])
   await form.locator('select').selectOption('0')
   await form.locator('button[type="submit"]').click()
   await expect.poll(() => {
@@ -1154,7 +1187,7 @@ test('Письмо: меню «Отправить позже» закрывае�
 test('Облако: удаление в корзину, восстановление и удаление навсегда', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
   page.on('dialog', (dialog) => void dialog.accept())
-  state.files.push({ id: 60, folder_id: 0, name: 'в-корзину.txt', size: 100, mime: 'text/plain', retention_days: -1, created_at: '2026-01-01T12:00:00Z' })
+  state.files.push({ id: 60, folder_id: 0, name: 'в-корзину.txt', size: 100, mime: 'text/plain', retention_days: 30, created_at: '2026-01-01T12:00:00Z' })
   await page.reload()
   const row = page.locator('.files-file-row').filter({ hasText: 'в-корзину.txt' })
   await row.locator('.files-row-actions button').nth(1).click()

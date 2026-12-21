@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,6 +33,12 @@ const PluginID = "files"
 
 // TrashQuarantineDays срок хранения удалённых файлов в корзине облака.
 const TrashQuarantineDays = 30
+
+// DefaultRetentionDays срок хранения новых файлов по умолчанию.
+const DefaultRetentionDays = 30
+
+// defaultRetentionMeta ключ meta с общим сроком для новых загрузок.
+const defaultRetentionMeta = "files_retention_days"
 
 // Manifest описание плагина «Облако».
 func Manifest() plugins.Manifest {
@@ -415,7 +422,7 @@ func (s *Service) upload(ctx context.Context, folderID int64, rawName, declaredM
 	contentType := detectContentType(head[:headLen], declaredMIME, name)
 	entry, err := s.st.CreateFile(ctx, store.FileEntry{
 		FolderID: folderID, Name: name, Size: written, MIME: contentType,
-		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)), RetentionDays: -1,
+		Blob: blob, SHA256: hex.EncodeToString(hasher.Sum(nil)), RetentionDays: s.defaultRetention(ctx),
 	})
 	if err != nil {
 		_ = os.Remove(blobPath)
@@ -557,16 +564,38 @@ func (s *Service) UpdateFile(ctx context.Context, id int64, rawName string, rete
 
 func validRetention(days int) bool {
 	switch days {
-	case -1, 0, 30, 90, 180, 360:
+	case 0, 30, 90, 180, 360:
 		return true
 	default:
 		return false
 	}
 }
 
-// CleanupExpired удаляет файлы, у которых вышел срок хранения. Для файла
-// с индивидуальным сроком берётся он, иначе общий срок облака. Ссылки на
-// удалённые файлы уходят каскадом.
+// defaultRetention читает срок для новых загрузок. Он фиксируется у файла при
+// загрузке и дальше не зависит от изменения общей настройки.
+func (s *Service) defaultRetention(ctx context.Context) int {
+	raw, ok, err := s.st.GetMeta(ctx, defaultRetentionMeta)
+	if err != nil || !ok || strings.TrimSpace(raw) == "" {
+		return DefaultRetentionDays
+	}
+	days, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || !validRetention(days) {
+		return DefaultRetentionDays
+	}
+	return days
+}
+
+// MigrateInheritedRetention назначает старым файлам с «как в облаке» (−1)
+// конкретный срок: общая настройка теперь действует только на новые загрузки.
+func (s *Service) MigrateInheritedRetention(ctx context.Context, days int) (int64, error) {
+	if !validRetention(days) {
+		days = DefaultRetentionDays
+	}
+	return s.st.SetInheritedFileRetention(ctx, days)
+}
+
+// CleanupExpired переносит в корзину файлы, у которых вышел их собственный
+// срок хранения. Для унаследованных записей (−1) берётся запасной общий срок.
 func (s *Service) CleanupExpired(ctx context.Context, globalRetentionDays int) (int, error) {
 	filesList, err := s.st.ListAllFiles(ctx)
 	if err != nil {
@@ -575,9 +604,9 @@ func (s *Service) CleanupExpired(ctx context.Context, globalRetentionDays int) (
 	now := time.Now()
 	removed := 0
 	for _, file := range filesList {
-		days := globalRetentionDays
-		if file.RetentionDays >= 0 {
-			days = file.RetentionDays
+		days := file.RetentionDays
+		if days < 0 {
+			days = globalRetentionDays
 		}
 		if days <= 0 {
 			continue

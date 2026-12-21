@@ -244,8 +244,7 @@ export function ReadingPane({
     excludeFolderId: message.folder_id
   })
 
-  // В письме в списке меток только пользовательские: служебные
-  // «В ожидании»/«Ошибка» — состояние черновика, а не ручная метка.
+  // В письме все метки, включая «В ожидании» и «Ошибка»: они обычные.
   const pickerLabels = userLabels(labels)
   const replySplit = draft ? (
     <button type="button" className="primary-button" onClick={() => onSendDraft(draft)}>

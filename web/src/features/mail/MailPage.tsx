@@ -812,7 +812,9 @@ export function MailPage() {
     () => new Map(accounts.map((item) => [item.id, item])),
     [accounts]
   )
-  const junkFolder = selection?.kind === 'folder' && folders.find((item) => item.id === selection.id)?.role === 'junk'
+  const selectedFolder = selection?.kind === 'folder' ? folders.find((item) => item.id === selection.id) : undefined
+  const junkFolder = Boolean(selectedFolder && messageIsJunk({ folder_id: selectedFolder.id, folder_role: selectedFolder.role }, folders))
+  const draftsFolder = selectedFolder?.role === 'drafts'
 
   const quickToggleStar = (message: MessageSummary) => {
     const flagged = !message.flagged
@@ -1144,6 +1146,20 @@ export function MailPage() {
     setComposeOpen(true)
   }
 
+  // В черновиках первичная кнопка тулбара отправляет выбранный черновик.
+  const sendSelectedDraft = () => {
+    if (selectedIds.size !== 1) return
+    const targetID = [...selectedIds][0]
+    const summary = displayedMessages.find((item) => item.id === targetID) ?? messages.find((item) => item.id === targetID)
+    const draft = summary ? drafts.find((item) => item.message_id === summary.message_id) : undefined
+    setSelectedIds(new Set())
+    if (!draft) {
+      showToast(t('common.error'))
+      return
+    }
+    void sendDraftNow(draft)
+  }
+
   // «Ответить» в тулбаре: активно только при одном выбранном письме.
   const replyToSelected = () => {
     if (selectedIds.size !== 1) return
@@ -1226,6 +1242,14 @@ export function MailPage() {
     } catch {
       showToast(t('common.error'))
     }
+  }
+
+  const primaryBulkAction = () => {
+    if (draftsFolder) {
+      sendSelectedDraft()
+      return
+    }
+    replyToSelected()
   }
 
   const removeDraft = async (draft: Draft) => {
@@ -1440,8 +1464,9 @@ export function MailPage() {
           onToggleSelect={toggleSelect}
           onToggleAll={toggleSelectAll}
           junkFolder={junkFolder}
+          draftsFolder={draftsFolder}
           onBulkAction={(action, folderId) => void bulkAction(action, folderId)}
-          onReply={replyToSelected}
+          onReply={primaryBulkAction}
           onLoadMore={() => void loadMore()}
           endRef={setListEndEl}
         />

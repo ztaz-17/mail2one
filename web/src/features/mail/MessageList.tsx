@@ -41,6 +41,7 @@ interface MessageListProps {
   onToggleSelect: (id: number) => void
   onToggleAll: () => void
   junkFolder: boolean
+  draftsFolder: boolean
   onBulkAction: (action: string, folderId?: number) => void
   onReply: () => void
   onLoadMore: () => void
@@ -84,6 +85,7 @@ export function MessageList({
   onToggleSelect,
   onToggleAll,
   junkFolder,
+  draftsFolder,
   onBulkAction,
   onReply,
   onLoadMore,
@@ -102,6 +104,7 @@ export function MessageList({
     folders,
     accounts,
     junkFolder,
+    draftsFolder,
     title,
     onBulkAction
   })
@@ -114,6 +117,8 @@ export function MessageList({
     deleteTitle,
     selectBoxClass,
     replyTitle,
+    replyIcon,
+    isDrafts,
     notSingleSelection,
     readAction,
     readTitle,
@@ -233,6 +238,8 @@ export function MessageList({
       deleteTitle,
       selectBoxClass,
       replyTitle,
+      replyIcon,
+      isDrafts,
       notSingleSelection,
       readTitle,
       readIcon,

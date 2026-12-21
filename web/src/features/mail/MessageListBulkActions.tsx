@@ -16,6 +16,8 @@ export function MessageListBulkActions({ bulk, onBulkAction, onReply }: MessageL
     hasSelection,
     notSingleSelection,
     replyTitle,
+    replyIcon,
+    isDrafts,
     readTitle,
     readAction,
     readIcon,
@@ -50,7 +52,7 @@ export function MessageListBulkActions({ bulk, onBulkAction, onReply }: MessageL
         disabled={notSingleSelection}
         onClick={onReply}
       >
-        <Icon name="reply" size={16} />
+        <Icon name={replyIcon} size={16} />
       </button>
       <button
         type="button"
@@ -144,16 +146,18 @@ export function MessageListBulkActions({ bulk, onBulkAction, onReply }: MessageL
           </div>
         ) : null}
       </div>
-      <button
-        type="button"
-        className="icon-button"
-        title={spamTitle}
-        aria-label={spamTitle}
-        disabled={!hasSelection}
-        onClick={() => onBulkAction(spamAction)}
-      >
-        <Icon name={spamIcon} size={16} />
-      </button>
+      {!isDrafts ? (
+        <button
+          type="button"
+          className="icon-button"
+          title={spamTitle}
+          aria-label={spamTitle}
+          disabled={!hasSelection}
+          onClick={() => onBulkAction(spamAction)}
+        >
+          <Icon name={spamIcon} size={16} />
+        </button>
+      ) : null}
       <button
         type="button"
         className="icon-button"

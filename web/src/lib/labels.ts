@@ -6,9 +6,12 @@ export function labelDisplayName(label: Label, t: (key: string) => string): stri
   return label.name
 }
 
-/** Только пользовательские метки: служебные pending/error — не ручные метки. */
+/**
+ * Все метки, включая служебные «В ожидании» и «Ошибка». Они обрабатываются
+ * как обычные: видны в списке, фильтрах, выборе меток и настройках.
+ */
 export function userLabels(labels: Label[]): Label[] {
-  return labels.filter((label) => !label.system_key)
+  return labels
 }
 
 /** Ключ IMAP: латиница, цифры, дефис и подчёркивание, до 40 символов. */

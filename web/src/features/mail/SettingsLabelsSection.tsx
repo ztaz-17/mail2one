@@ -103,7 +103,6 @@ export function SettingsLabelsSection({ labels, onLabelsChanged, onMessage }: Se
             hex,
             colorClass: color.className,
             colorStyle: color.style,
-            system: Boolean(label.system_key),
             placeholder: labelDisplayName(label, t),
             isCustom: !isPresetColor(label.color),
             colorOptions: COLOR_PRESETS.map((preset) => ({
@@ -213,17 +212,15 @@ export function SettingsLabelsSection({ labels, onLabelsChanged, onMessage }: Se
                   />
                   <code className="label-settings-key">{label.keyword}</code>
                   <ColorPicker value={label.color} onChange={(value) => void changeLabelColor(label.id, value)} />
-                  {label.system_key ? null : (
-                    <button
-                      type="button"
-                      className="icon-button label-delete"
-                      title={t('labels.delete')}
-                      aria-label={t('labels.delete')}
-                      onClick={() => void deleteLabel(label)}
-                    >
-                      <Icon name="trash" size={15} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="icon-button label-delete"
+                    title={t('labels.delete')}
+                    aria-label={t('labels.delete')}
+                    onClick={() => void deleteLabel(label)}
+                  >
+                    <Icon name="trash" size={15} />
+                  </button>
                 </li>
               )
             })}

@@ -216,32 +216,25 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 	if err != nil {
 		return MessageFull{}, err
 	}
-	// Внешние картинки в Корзине и Спаме не грузятся никогда (ADR-009);
-	// в остальных папках - по настройке общей папки (если она задана), иначе
-	// по настройке ящика (по умолчанию включена), либо вручную для письма.
+	// Внешние картинки: в общей папке решает её настройка, в обычной -
+	// настройка ящика; ручная загрузка кнопкой работает всегда. Все внешние
+	// картинки идут только через локальный подписанный прокси.
 	account, err := s.st.GetAccount(ctx, m.AccountID)
 	if err != nil {
 		return MessageFull{}, err
 	}
+	// Две независимые настройки: у ящика (обычные папки) и у общей папки.
+	// В общих папках действует их переключатель, включая Спам и Корзину;
+	// ручная загрузка кнопкой разрешена всегда.
 	imagesAllowed := allowImages
-	if folder.Role != "trash" && folder.Role != "junk" {
-		policy := ""
-		if virtualID != "" {
-			if rules, rerr := s.virtualRules(ctx, virtualID); rerr == nil {
-				policy = rules.Images
-				if policy == "" {
-					imagesAllowed = allowImages || account.AllowExternalImages
-				} else if policy == "on_demand" {
-					imagesAllowed = allowImages
-				} else if policy == "immediate" {
-					imagesAllowed = true
-				}
-			} else {
-				imagesAllowed = allowImages || account.AllowExternalImages
-			}
+	if virtualID != "" {
+		if rules, rerr := s.virtualRules(ctx, virtualID); rerr == nil {
+			imagesAllowed = allowImages || rules.Images != "on_demand"
 		} else {
 			imagesAllowed = allowImages || account.AllowExternalImages
 		}
+	} else {
+		imagesAllowed = allowImages || account.AllowExternalImages
 	}
 
 	// Внешние картинки идут только через локальный подписанный прокси.

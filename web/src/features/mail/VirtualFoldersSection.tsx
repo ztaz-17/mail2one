@@ -156,7 +156,7 @@ export function VirtualFoldersSection({
   const [roles, setRoles] = useState<string[]>([])
   const [accountIds, setAccountIds] = useState<number[]>([])
   const [labelIds, setLabelIds] = useState<number[]>([])
-  const [images, setImages] = useState<'' | 'immediate' | 'on_demand'>('')
+  const [loadImages, setLoadImages] = useState(true)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [openMenu, setOpenMenu] = useState<MenuKey>(null)
@@ -195,7 +195,7 @@ export function VirtualFoldersSection({
     setRoles([])
     setAccountIds([])
     setLabelIds([])
-    setImages('')
+    setLoadImages(true)
     setOpenMenu(null)
   }
 
@@ -215,7 +215,7 @@ export function VirtualFoldersSection({
     setRoles(groups.roles)
     setAccountIds(groups.accounts)
     setLabelIds(groups.labels)
-    setImages(item.rules.images ?? '')
+    setLoadImages(item.rules.images !== 'on_demand')
     setOpenMenu(null)
   }
 
@@ -232,7 +232,7 @@ export function VirtualFoldersSection({
       roles,
       account_ids: accountIds,
       label_ids: labelIds,
-      images
+      images: loadImages ? 'immediate' : 'on_demand'
     }
     try {
       if (editingId) {
@@ -465,18 +465,16 @@ export function VirtualFoldersSection({
 
         <div className="vf-group">
           <div className="vf-group-title">{t('virtual.section.images')}</div>
-          <label className="vf-name">
-            <span className="vf-row-label">{t('virtual.images.label')}</span>
-            <select
-              value={images}
-              onChange={(event) => setImages(event.target.value as '' | 'immediate' | 'on_demand')}
-              aria-label={t('virtual.images.label')}
-            >
-              <option value="">{t('virtual.images.inherit')}</option>
-              <option value="immediate">{t('virtual.images.immediate')}</option>
-              <option value="on_demand">{t('virtual.images.on_demand')}</option>
-            </select>
-          </label>
+          <div className="vf-switches">
+            <label className="vf-switch">
+              <input
+                type="checkbox"
+                checked={loadImages}
+                onChange={(event) => setLoadImages(event.target.checked)}
+              />
+              <span>{t('virtual.images.load')}</span>
+            </label>
+          </div>
           <p className="vf-hint">{t('virtual.images.hint')}</p>
         </div>
 

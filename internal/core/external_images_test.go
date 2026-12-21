@@ -20,9 +20,8 @@ func remoteImageRaw(subject string) []byte {
 		"<html><body><p>Привет</p><img src=\"https://tracker.example/pixel.png\"></body></html>\r\n")
 }
 
-// TestExternalImagesPerAccount: настройка ящика включает и выключает внешние
-// картинки в обычных папках; Корзина остаётся закрытой, ручная загрузка
-// работает всегда (ADR-009, F-080).
+// TestExternalImagesPerAccount: одна настройка ящика включает и выключает
+// внешние картинки во всех обычных папках; ручная загрузка работает всегда.
 func TestExternalImagesPerAccount(t *testing.T) {
 	ctx := context.Background()
 	svc, accountID, inboxID := newLocalLabelService(t)
@@ -96,7 +95,8 @@ func TestExternalImagesPerAccount(t *testing.T) {
 		t.Fatalf("ручная загрузка не сработала: allowed=%v", manual.ImagesAllowed)
 	}
 
-	// В Корзине картинки не грузятся даже при включённой настройке ящика.
+	// При включённой настройке ящика картинки грузятся и в Корзине: скрытых
+	// исключений по ролям папок больше нет, всё решает один переключатель.
 	if _, err := svc.UpdateAccountSettings(ctx, accountID, AccountSettingsInput{AllowExternalImages: &allow}); err != nil {
 		t.Fatal(err)
 	}
@@ -104,8 +104,8 @@ func TestExternalImagesPerAccount(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if trashFull.ImagesAllowed || strings.Contains(trashFull.HTML, "tracker.example") {
-		t.Fatalf("в Корзине картинки загрузились: allowed=%v", trashFull.ImagesAllowed)
+	if !trashFull.ImagesAllowed || !strings.Contains(trashFull.HTML, "/api/v1/proxy/image?") {
+		t.Fatalf("в Корзине картинки не загрузились: allowed=%v html=%s", trashFull.ImagesAllowed, trashFull.HTML)
 	}
 	// Настройка не сбрасывается при правке других полей ящика.
 	if _, err := svc.UpdateAccountSettings(ctx, accountID, AccountSettingsInput{Name: "Новое имя"}); err != nil {
@@ -116,8 +116,9 @@ func TestExternalImagesPerAccount(t *testing.T) {
 	}
 }
 
-// TestVirtualFolderImagePolicy: настройка картинок общей папки перекрывает
-// настройку ящика для обычных папок, но не для Спама и Корзины.
+// TestVirtualFolderImagePolicy: у общей папки свой переключатель картинок.
+// Он действует и для Спама/Корзины, перекрывает настройку ящика в обе
+// стороны; ручная загрузка работает всегда.
 func TestVirtualFolderImagePolicy(t *testing.T) {
 	ctx := context.Background()
 	svc, accountID, inboxID := newLocalLabelService(t)
@@ -145,7 +146,8 @@ func TestVirtualFolderImagePolicy(t *testing.T) {
 	inboxMessage := add(inboxID, 1, "Входящее")
 	trashMessage := add(trashID, 2, "Корзина")
 
-	virtual, err := svc.CreateVirtualFolder(ctx, "С картинками", store.VirtualRules{Images: "on_demand"})
+	// Выключено в общей папке: картинок нет, есть ручная загрузка.
+	virtual, err := svc.CreateVirtualFolder(ctx, "Без картинок", store.VirtualRules{Images: "on_demand"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,12 +166,13 @@ func TestVirtualFolderImagePolicy(t *testing.T) {
 		t.Fatalf("ручная загрузка не сработала: %s", manual.HTML)
 	}
 
-	// «Сразу» в общей папке включает картинки даже при выключенной настройке ящика.
+	// Включено в общей папке: грузим даже при выключенной настройке ящика,
+	// в том числе в Спаме и Корзине.
 	deny := false
 	if _, err := svc.UpdateAccountSettings(ctx, accountID, AccountSettingsInput{AllowExternalImages: &deny}); err != nil {
 		t.Fatal(err)
 	}
-	immediate, err := svc.CreateVirtualFolder(ctx, "Сразу", store.VirtualRules{Images: "immediate"})
+	immediate, err := svc.CreateVirtualFolder(ctx, "С картинками", store.VirtualRules{Images: "immediate"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,29 +183,30 @@ func TestVirtualFolderImagePolicy(t *testing.T) {
 	if !direct.ImagesAllowed || !strings.Contains(direct.HTML, "/api/v1/proxy/image?") {
 		t.Fatalf("immediate должна включать картинки: %s", direct.HTML)
 	}
-	// Корзина даже в общей папке «сразу» остаётся по кнопке.
 	trash, err := svc.MessageInContext(ctx, trashMessage, false, immediate.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if trash.ImagesAllowed || strings.Contains(trash.HTML, "<img") {
-		t.Fatalf("Корзина должна оставаться закрытой: %s", trash.HTML)
+	if !trash.ImagesAllowed || !strings.Contains(trash.HTML, "/api/v1/proxy/image?") {
+		t.Fatalf("Спам/Корзина в общей папке immediate должны грузить картинки: %s", trash.HTML)
 	}
-	trashManual, err := svc.MessageInContext(ctx, trashMessage, true, immediate.ID)
+	// В обычной папке (без virtual) действует настройка ящика.
+	regular, err := svc.MessageInContext(ctx, trashMessage, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !trashManual.ImagesAllowed || !strings.Contains(trashManual.HTML, "/api/v1/proxy/image?") {
-		t.Fatalf("ручная загрузка Корзины: %s", trashManual.HTML)
+	if regular.ImagesAllowed || strings.Contains(regular.HTML, "<img") {
+		t.Fatalf("настройка ящика off должна скрывать картинки в обычной папке: %s", regular.HTML)
 	}
-	// Наследование возвращает настройку ящика.
-	inherit, err := svc.CreateVirtualFolder(ctx, "Как в ящике", store.VirtualRules{})
+
+	// Старые общие папки без поля images считаются включёнными.
+	inherit, err := svc.CreateVirtualFolder(ctx, "Старая", store.VirtualRules{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	full, err = svc.MessageInContext(ctx, inboxMessage, false, inherit.ID)
-	if err != nil || full.ImagesAllowed {
-		t.Fatalf("inherit при выключенном ящике: allowed=%v err=%v", full.ImagesAllowed, err)
+	oldFolder, err := svc.MessageInContext(ctx, trashMessage, false, inherit.ID)
+	if err != nil || !oldFolder.ImagesAllowed {
+		t.Fatalf("пустая настройка общей папки должна считать картинки включёнными: allowed=%v err=%v", oldFolder.ImagesAllowed, err)
 	}
 	// Неверная политика не сохраняется.
 	if _, err := svc.CreateVirtualFolder(ctx, "Плохая", store.VirtualRules{Images: "sometimes"}); err == nil {

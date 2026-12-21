@@ -2,14 +2,31 @@
   <h3 data-i18n="settings.account"></h3>
   <p class="dialog-hint" data-i18n="settings.accounts_hint"></p>
   <p class="dialog-hint" data-if="accountsEmpty" data-i18n="account.no_mailboxes"></p>
-  <div class="oauth-connect" data-if="oauthAvailable">
-    <span class="settings-label" data-i18n="account.oauth_connect"></span>
-    <div class="oauth-buttons">
-      <div data-repeat="oauthProviders">
-        <button type="button" class="ghost-button oauth-provider" data-action="oauthConnect" data-action-arg-field="id" data-field="label"></button>
+  <div class="oauth-connect">
+    <button
+      type="button"
+      class="primary-button oauth-connect-button"
+      data-action="toggleOAuthChooser"
+      data-i18n="account.oauth_connect"
+    ></button>
+    <div class="oauth-chooser" data-if="oauthChooserOpen">
+      <p class="oauth-chooser-title" data-i18n="account.oauth_choose"></p>
+      <div class="oauth-buttons" data-if="oauthAvailable">
+        <div data-repeat="oauthProviders">
+          <button
+            type="button"
+            class="ghost-button oauth-provider"
+            data-action="oauthConnect"
+            data-action-arg-field="id"
+            data-field="label"
+          ></button>
+        </div>
+      </div>
+      <p class="dialog-hint" data-if="!oauthAvailable" data-i18n="account.oauth_not_configured"></p>
+      <div class="rule-inline">
+        <button type="button" class="ghost-button" data-action="closeOAuthChooser" data-i18n="actions.cancel"></button>
       </div>
     </div>
-    <p class="dialog-hint" data-i18n="account.oauth_hint"></p>
   </div>
   <ul class="label-settings-list">
     <div data-repeat="accounts">
@@ -38,16 +55,16 @@
     </div>
   </ul>
   <form class="account-form" data-if="showAddAccount" data-action="addAccount">
-    <input data-model="accountEmail" placeholder="Адрес" required />
+    <input data-if="!isOAuthAccount" data-model="accountEmail" placeholder="Адрес" required />
     <input data-model="accountName" placeholder="Название" />
-    <input type="password" data-model="accountPassword" placeholder="Пароль" required />
+    <input type="password" data-if="!isOAuthAccount" data-model="accountPassword" placeholder="Пароль" required />
     <div class="account-form-row">
       <span class="settings-label" data-i18n="account.color"></span>
       <select data-model="accountColor" aria-label="Цвет">
         <option data-repeat="colors" data-attr-value="optValue" data-field="label"></option>
       </select>
     </div>
-    <div class="account-form-row">
+    <div class="account-form-row" data-if="!isOAuthAccount">
       <span class="settings-label" data-i18n="account.imap"></span>
       <input data-model="imapHost" placeholder="Сервер" required />
       <input data-model="imapPort" placeholder="Порт" />
@@ -56,7 +73,7 @@
         <option value="starttls">STARTTLS</option>
       </select>
     </div>
-    <div class="account-form-row">
+    <div class="account-form-row" data-if="!isOAuthAccount">
       <span class="settings-label" data-i18n="account.smtp"></span>
       <input data-model="smtpHost" placeholder="Сервер" required />
       <input data-model="smtpPort" placeholder="Порт" />
@@ -65,13 +82,16 @@
         <option value="starttls">STARTTLS</option>
       </select>
     </div>
+    <div class="rule-inline" data-if="isOAuthAccount">
+      <button type="button" class="ghost-button" data-action="oauthReconnect" data-action-arg-field="editAccountId" data-i18n="account.oauth_reconnect"></button>
+    </div>
     <label class="check-row account-images-row" data-if="isEditingAccount">
       <input type="checkbox" data-model="allowExternalImages" />
       <span data-i18n="account.external_images"></span>
     </label>
     <p class="dialog-hint" data-if="isEditingAccount" data-i18n="account.external_images_hint"></p>
     <p class="dialog-hint" data-i18n="account.detect_hint"></p>
-    <div class="rule-inline">
+    <div class="rule-inline" data-if="!isOAuthAccount">
       <button type="button" class="ghost-button" data-action="detectAccount" data-disabled-if="detectBusy" data-field="detectLabel"></button>
     </div>
     <div class="rule-inline">

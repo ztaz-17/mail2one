@@ -685,6 +685,7 @@ test('название ящика в списке окрашено в цвет �
 
 test('OAuth: кнопка провайдера запускает подключение и показывает результат', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?settings=accounts' })
+  await page.locator('.oauth-connect-button').click()
   await expect(page.locator('.oauth-provider')).toHaveCount(2)
   await page.locator('.oauth-provider').first().click()
   await page.waitForURL(/oauth=ok/)
@@ -697,9 +698,9 @@ test('OAuth: кнопка провайдера запускает подключ
 test('общая папка: настройка картинок сохраняется', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?settings=virtual' })
   await page.locator('.virtual-row .folder-row-action').first().click()
-  const select = page.locator('.vf-form select')
-  await expect(select).toHaveValue('')
-  await select.selectOption('on_demand')
+  const toggle = page.locator('.vf-form .vf-switch').filter({ hasText: 'Загружать картинки' }).locator('input[type=checkbox]')
+  await expect(toggle).toBeChecked()
+  await toggle.uncheck()
   await page.locator('.vf-form button[type="submit"]').click()
   await expect.poll(() => {
     const save = state.requests.find((r) => r.method === 'PUT' && r.path.startsWith('/virtual/'))

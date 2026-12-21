@@ -39,6 +39,8 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const [allowExternalImages, setAllowExternalImages] = useState(true)
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
   const [oauthBusy, setOauthBusy] = useState('')
+  const [oauthChooserOpen, setOauthChooserOpen] = useState(false)
+  const [isOAuthAccount, setIsOAuthAccount] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -89,6 +91,7 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
 
   const resetAccountForm = () => {
     setAccountEditId(null)
+    setIsOAuthAccount(false)
     setAccountEmail('')
     setAccountName('')
     setAccountPassword('')
@@ -106,12 +109,15 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
 
   const openAddAccount = () => {
     resetAccountForm()
+    setOauthChooserOpen(false)
     setShowAddAccount(true)
     scrollToAccountForm()
   }
 
   const startEditAccount = (account: Account) => {
     setShowAddAccount(false)
+    setOauthChooserOpen(false)
+    setIsOAuthAccount(account.auth_type === 'oauth2')
     setAccountEditId(account.id)
     setAccountEmail(account.email)
     setAccountName(account.name ?? '')
@@ -280,10 +286,11 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
       data={{
         accountsEmpty: accounts.length === 0,
         oauthAvailable: oauthProviders.length > 0,
+        oauthChooserOpen,
         oauthHint: t('account.oauth_hint'),
         oauthProviders: oauthProviders.map((provider) => ({
           id: provider.id,
-          label: t('account.oauth_provider', { provider: provider.name })
+          label: provider.name
         })),
         accountColors: COLOR_PRESETS.map((preset) => ({
           value: preset.hex,
@@ -318,6 +325,8 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           }
         }),
         showAddAccount: accountFormOpen,
+        isOAuthAccount,
+        editAccountId: accountEditId,
         accountBusy,
         detectBusy,
         detectLabel: detectBusy ? t('account.detecting') : t('account.detect'),
@@ -392,6 +401,8 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           if (account) void deleteAccount(account)
         },
         addAccount: (event) => void addAccount(event as React.FormEvent),
+        toggleOAuthChooser: () => setOauthChooserOpen((open) => !open),
+        closeOAuthChooser: () => setOauthChooserOpen(false),
         oauthConnect: (_event, providerId) => void connectOAuth(String(providerId)),
         oauthReconnect: (_event, accountId) => {
           const account = accounts.find((item) => item.id === Number(accountId))
@@ -405,25 +416,41 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   ) : (
         <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
-          {oauthProviders.length > 0 ? (
-            <div className="oauth-connect">
-              <span className="settings-label">{t('account.oauth_connect')}</span>
-              <div className="oauth-buttons">
-                {oauthProviders.map((provider) => (
-                  <button
-                    key={provider.id}
-                    type="button"
-                    className="ghost-button oauth-provider"
-                    disabled={Boolean(oauthBusy)}
-                    onClick={() => void connectOAuth(provider.id)}
-                  >
-                    {t('account.oauth_provider', { provider: provider.name })}
-                  </button>
-                ))}
+          <div className="oauth-connect">
+            <button
+              type="button"
+              className="primary-button oauth-connect-button"
+              aria-expanded={oauthChooserOpen}
+              onClick={() => setOauthChooserOpen((open) => !open)}
+            >
+              {t('account.oauth_connect')}
+            </button>
+            {oauthChooserOpen ? (
+              <div className="oauth-chooser">
+                <div className="oauth-chooser-title">{t('account.oauth_choose')}</div>
+                {oauthProviders.length > 0 ? (
+                  <div className="oauth-buttons">
+                    {oauthProviders.map((provider) => (
+                      <button
+                        key={provider.id}
+                        type="button"
+                        className="ghost-button oauth-provider"
+                        disabled={Boolean(oauthBusy)}
+                        onClick={() => void connectOAuth(provider.id)}
+                      >
+                        {provider.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="dialog-hint">{t('account.oauth_not_configured')}</p>
+                )}
+                <button type="button" className="ghost-button" onClick={() => setOauthChooserOpen(false)}>
+                  {t('actions.cancel')}
+                </button>
               </div>
-              <p className="dialog-hint">{t('account.oauth_hint')}</p>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
           <ul className="label-settings-list">
             {accounts.map((account) => (
@@ -518,31 +545,56 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           {accountFormOpen ? (
             <form className="account-form" onSubmit={addAccount}>
               <h4 className="account-form-title">{accountEditId !== null ? t('account.edit_title') + ': ' + (accounts.find((item) => item.id === accountEditId)?.email ?? '') : t('account.new_title')}</h4>
-              <input placeholder={t('account.email')} value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} required />
-              <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
-              <input type="password" placeholder={accountEditId !== null ? t('account.password_keep') : t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} />
+              {!isOAuthAccount ? (
+                <>
+                  <input placeholder={t('account.email')} value={accountEmail} onChange={(event) => setAccountEmail(event.target.value)} required />
+                  <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
+                  <input type="password" placeholder={accountEditId !== null ? t('account.password_keep') : t('account.password')} value={accountPassword} onChange={(event) => setAccountPassword(event.target.value)} />
+                </>
+              ) : (
+                <input placeholder={t('account.name')} value={accountName} onChange={(event) => setAccountName(event.target.value)} />
+              )}
               <div className="account-form-row">
                 <span className="settings-label">{t('account.color')}</span>
                 <ColorPicker value={accountColor} onChange={setAccountColor} />
               </div>
-              <div className="account-form-row">
-                <span className="settings-label">{t('account.imap')}</span>
-                <input placeholder={t('account.host')} value={imapHost} onChange={(event) => setImapHost(event.target.value)} required />
-                <input placeholder={t('account.port')} value={imapPort} onChange={(event) => setImapPort(event.target.value)} />
-                <select value={imapSecurity} onChange={(event) => setImapSecurity(event.target.value)}>
-                  <option value="ssl">SSL</option>
-                  <option value="starttls">STARTTLS</option>
-                </select>
-              </div>
-              <div className="account-form-row">
-                <span className="settings-label">{t('account.smtp')}</span>
-                <input placeholder={t('account.host')} value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} required />
-                <input placeholder={t('account.port')} value={smtpPort} onChange={(event) => setSmtpPort(event.target.value)} />
-                <select value={smtpSecurity} onChange={(event) => setSmtpSecurity(event.target.value)}>
-                  <option value="ssl">SSL</option>
-                  <option value="starttls">STARTTLS</option>
-                </select>
-              </div>
+              {!isOAuthAccount ? (
+                <>
+                  <div className="account-form-row">
+                    <span className="settings-label">{t('account.imap')}</span>
+                    <input placeholder={t('account.host')} value={imapHost} onChange={(event) => setImapHost(event.target.value)} required />
+                    <input placeholder={t('account.port')} value={imapPort} onChange={(event) => setImapPort(event.target.value)} />
+                    <select value={imapSecurity} onChange={(event) => setImapSecurity(event.target.value)}>
+                      <option value="ssl">SSL</option>
+                      <option value="starttls">STARTTLS</option>
+                    </select>
+                  </div>
+                  <div className="account-form-row">
+                    <span className="settings-label">{t('account.smtp')}</span>
+                    <input placeholder={t('account.host')} value={smtpHost} onChange={(event) => setSmtpHost(event.target.value)} required />
+                    <input placeholder={t('account.port')} value={smtpPort} onChange={(event) => setSmtpPort(event.target.value)} />
+                    <select value={smtpSecurity} onChange={(event) => setSmtpSecurity(event.target.value)}>
+                      <option value="ssl">SSL</option>
+                      <option value="starttls">STARTTLS</option>
+                    </select>
+                  </div>
+                </>
+              ) : null}
+              {accountEditId !== null && isOAuthAccount ? (
+                <div className="rule-inline">
+                  <button
+                    type="button"
+                    className="ghost-button"
+                    disabled={Boolean(oauthBusy)}
+                    onClick={() => {
+                      const account = accounts.find((item) => item.id === accountEditId)
+                      if (account?.oauth_provider) void connectOAuth(account.oauth_provider, account.id)
+                    }}
+                  >
+                    {t('account.oauth_reconnect')}
+                  </button>
+                </div>
+              ) : null}
               {accountEditId !== null ? (
                 <>
                   <label className="check-row account-images-row">

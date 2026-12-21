@@ -528,6 +528,13 @@
   scrollbar-width: thin;
   position: relative;
 }
+.reading-thread-block .reading-thread-list::-webkit-scrollbar {
+  width: 6px;
+}
+.reading-thread-block .reading-thread-list::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--color-border-strong, rgba(0, 0, 0, .22));
+}
 .reading-thread-row {
   flex: none;
   display: flex;

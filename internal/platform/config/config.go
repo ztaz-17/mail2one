@@ -51,6 +51,9 @@ type Config struct {
 	// Sync-процесс: адрес управления и адрес, куда core шлёт ему trigger.
 	SyncAddr string
 	SyncURL  string
+	// PublicURL внешний адрес приложения (например, https://host/mail2one)
+	// для OAuth redirect_uri; если пуст, core собирает его из заголовков web.
+	PublicURL string
 }
 
 // Load читает окружение и подставляет значения по умолчанию.
@@ -67,6 +70,7 @@ func Load() (Config, error) {
 		CoreURL:       env("MAIL2ONE_CORE_URL", defaultCoreURL),
 		SyncAddr:      env("MAIL2ONE_SYNC_ADDR", defaultSyncAddr),
 		SyncURL:       env("MAIL2ONE_SYNC_URL", ""),
+		PublicURL:     strings.TrimRight(env("MAIL2ONE_PUBLIC_URL", ""), "/"),
 	}
 	every, err := time.ParseDuration(env("MAIL2ONE_SYNC_EVERY", defaultSync))
 	if err != nil {

@@ -48,7 +48,7 @@ export function SettingsDiagnosticsSection({ onMessage }: SettingsDiagnosticsSec
       data={{
         serverTime: t('diagnostics.server_time', { time: diag ? formatFullDate(diag.server_time, locale) : '…' }),
         syncState: t('diagnostics.sync_state', {
-          state: diag?.sync.running ? t('diagnostics.sync_running') : t('diagnostics.sync_idle')
+          state: diag?.sync?.running ? t('diagnostics.sync_running') : t('diagnostics.sync_idle')
         }),
         errorsState: diag ? t('diagnostics.errors_count', { count: diag.error_count }) : '…',
         refreshLabel: t('diagnostics.refresh'),

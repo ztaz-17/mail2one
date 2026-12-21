@@ -58,11 +58,8 @@ func Send(ctx context.Context, server contracts.ServerConfig, from string, to []
 			return fmt.Errorf("smtp: STARTTLS: %w", err)
 		}
 	}
-	if ok, _ := client.Extension("AUTH"); ok {
-		auth := smtp.PlainAuth("", server.User, server.Secret, server.Host)
-		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("smtp: вход: %w", err)
-		}
+	if err := authenticateSMTP(client, server); err != nil {
+		return err
 	}
 	if err := client.Mail(from); err != nil {
 		return fmt.Errorf("smtp: отправитель: %w", err)
@@ -97,6 +94,46 @@ func classifyDataCloseError(err error) error {
 		return fmt.Errorf("smtp: завершение письма: %w", err)
 	}
 	return &contracts.AmbiguousSendError{Err: fmt.Errorf("smtp: завершение письма: %w", err)}
+}
+
+func authenticateSMTP(client *smtp.Client, server contracts.ServerConfig) error {
+	hasAuth, _ := client.Extension("AUTH")
+	if !hasAuth {
+		if strings.EqualFold(server.Auth, "xoauth2") {
+			return errors.New("smtp: сервер не поддерживает AUTH, XOAUTH2 невозможен")
+		}
+		return nil
+	}
+	var auth smtp.Auth
+	if strings.EqualFold(server.Auth, "xoauth2") {
+		auth = &xoauth2Auth{username: server.User, token: server.Secret}
+	} else {
+		auth = smtp.PlainAuth("", server.User, server.Secret, server.Host)
+	}
+	if err := client.Auth(auth); err != nil {
+		return fmt.Errorf("smtp: вход: %w", err)
+	}
+	return nil
+}
+
+type xoauth2Auth struct {
+	username string
+	token    string
+}
+
+func (a *xoauth2Auth) Start(server *smtp.ServerInfo) (string, []byte, error) {
+	if !server.TLS {
+		return "", nil, errors.New("smtp: XOAUTH2 разрешён только по TLS")
+	}
+	return "XOAUTH2", []byte("user=" + a.username + "\x01auth=Bearer " + a.token + "\x01\x01"), nil
+}
+
+func (a *xoauth2Auth) Next(fromServer []byte, more bool) ([]byte, error) {
+	if !more {
+		return nil, nil
+	}
+	// Сервер прислал challenge с ошибкой XOAUTH2: пустой ответ завершает обмен.
+	return []byte{}, nil
 }
 
 // Check проверяет соединение и вход в SMTP без отправки письма.
@@ -135,11 +172,8 @@ func Check(ctx context.Context, server contracts.ServerConfig) error {
 			return fmt.Errorf("smtp: STARTTLS: %w", err)
 		}
 	}
-	if ok, _ := client.Extension("AUTH"); ok {
-		auth := smtp.PlainAuth("", server.User, server.Secret, server.Host)
-		if err := client.Auth(auth); err != nil {
-			return fmt.Errorf("smtp: вход: %w", err)
-		}
+	if err := authenticateSMTP(client, server); err != nil {
+		return err
 	}
 	if err := client.Quit(); err != nil {
 		return fmt.Errorf("smtp: завершение сессии: %w", err)

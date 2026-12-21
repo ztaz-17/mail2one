@@ -66,7 +66,10 @@ type ServerConfig struct {
 	Port     int
 	Security string // ssl или starttls
 	User     string
-	Secret   string // живёт только в памяти, на диск попадает в зашифрованном виде
+	Secret   string // пароль или OAuth access token; живёт только в памяти
+	// Auth: пусто/пароль или "xoauth2". Для OAuth-ящиков Secret содержит
+	// access token, а core обновляет его перед выдачей конфига.
+	Auth string
 }
 
 // AccountConfig ящик, готовый к подключению. Секреты расшифрованы ядром.

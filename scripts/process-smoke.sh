@@ -13,6 +13,7 @@ CORE_PORT="${SMOKE_CORE_PORT:-18092}"
 WEB_PORT="${SMOKE_WEB_PORT:-18090}"
 SYNC_PORT="${SMOKE_SYNC_PORT:-18093}"
 STATIC_PORT="${SMOKE_STATIC_PORT:-15174}"
+OAUTH_PORT="${SMOKE_OAUTH_PORT:-18094}"
 
 TMP="$(mktemp -d)"
 PIDS=()
@@ -43,6 +44,52 @@ if [ -z "$BIN" ]; then
 fi
 mkdir -p "$TMP/data" "$TMP/dist"
 echo '<!doctype html><title>smoke</title>' > "$TMP/dist/index.html"
+
+# Мини-провайдер OAuth для проверки всего пути: web -> core -> token -> userinfo.
+cat > "$TMP/oauth_mock.py" <<'PY'
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def send_json(self, data, status=200):
+        body = json.dumps(data).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        form = parse_qs(self.rfile.read(length).decode())
+        if self.path != "/token" or form.get("client_id") != ["smoke-cid"] or form.get("client_secret") != ["smoke-secret"]:
+            self.send_json({"error": "invalid_client"}, 401)
+            return
+        self.send_json({"access_token": "smoke-access", "refresh_token": "smoke-refresh", "expires_in": 3600})
+
+    def do_GET(self):
+        if self.path.startswith("/userinfo") and self.headers.get("Authorization") == "Bearer smoke-access":
+            self.send_json({"email": "oauth-smoke@example.org"})
+            return
+        self.send_json({"error": "unauthorized"}, 401)
+
+HTTPServer(("127.0.0.1", int(sys.argv[1])), Handler).serve_forever()
+PY
+python3 "$TMP/oauth_mock.py" "$OAUTH_PORT" >"$TMP/oauth_mock.log" 2>&1 &
+PIDS+=("$!")
+for _ in $(seq 1 50); do
+  if curl -sS --max-time 1 -o /dev/null "http://127.0.0.1:$OAUTH_PORT/userinfo" 2>/dev/null; then break; fi
+  sleep 0.1
+done
+cat > "$TMP/data/oauth.json" <<JSON
+{"providers":{"mock":{"name":"Mock","client_id":"smoke-cid","client_secret":"smoke-secret","auth_url":"http://127.0.0.1:$OAUTH_PORT/authorize","token_url":"http://127.0.0.1:$OAUTH_PORT/token","userinfo_url":"http://127.0.0.1:$OAUTH_PORT/userinfo","scopes":["mail"],"email_fields":["email"],"imap_host":"127.0.0.1","imap_port":1,"imap_security":"ssl","smtp_host":"127.0.0.1","smtp_port":1,"smtp_security":"ssl"}}}
+JSON
+chmod 600 "$TMP/data/oauth.json"
 
 cat > "$TMP/setup.json" <<JSON
 {
@@ -117,6 +164,28 @@ login() {
 }
 login
 curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/folders" >/dev/null
+
+# OAuth end-to-end: старт через web, mock-провайдер, callback через web.
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/oauth/providers" > "$TMP/oauth_providers.json"
+grep -q '"mock"' "$TMP/oauth_providers.json"
+curl -fsS --max-time 5 "${AUTH[@]}" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
+  -X POST -d '{"provider":"mock"}' "http://127.0.0.1:$WEB_PORT/api/v1/oauth/start" > "$TMP/oauth_start.json"
+AUTH_URL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["url"])' "$TMP/oauth_start.json")"
+STATE="$(python3 -c 'import sys,urllib.parse as u; print(u.parse_qs(u.urlparse(sys.argv[1]).query)["state"][0])' "$AUTH_URL")"
+curl -sS --max-time 5 -D "$TMP/oauth_cb.headers" -o /dev/null "${AUTH[@]}" \
+  "http://127.0.0.1:$WEB_PORT/api/v1/oauth/callback?code=smoke-code&state=$STATE"
+grep -qi '^location:.*oauth=ok' "$TMP/oauth_cb.headers"
+curl -fsS --max-time 5 "${AUTH[@]}" "http://127.0.0.1:$WEB_PORT/api/v1/accounts" > "$TMP/accounts.json"
+python3 - "$TMP/accounts.json" <<'PYACC'
+import json, sys
+accounts = json.load(open(sys.argv[1]))["accounts"]
+found = [a for a in accounts if a.get("email") == "oauth-smoke@example.org"]
+if not found:
+    raise SystemExit("OAuth-ящик не появился")
+if found[0].get("auth_type") != "oauth2" or found[0].get("oauth_provider") != "mock":
+    raise SystemExit(f"неверные поля OAuth-ящика: {found[0]}")
+print("ok: OAuth-ящик подключён через web/core и mock-провайдера")
+PYACC
 
 # Останавливаем core: web должен читать базу сам, запись - получать 502.
 kill "$CORE_PID" 2>/dev/null || true

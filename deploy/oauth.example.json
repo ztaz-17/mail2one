@@ -1,0 +1,12 @@
+{
+  "providers": {
+    "google": {
+      "client_id": "ВАШ_GOOGLE_CLIENT_ID",
+      "client_secret": "ВАШ_GOOGLE_CLIENT_SECRET"
+    },
+    "yandex": {
+      "client_id": "ВАШ_YANDEX_CLIENT_ID",
+      "client_secret": "ВАШ_YANDEX_CLIENT_SECRET"
+    }
+  }
+}

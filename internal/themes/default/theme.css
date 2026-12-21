@@ -4894,3 +4894,32 @@ html[data-layout='three-panes'] .reading-subject {
   flex: none;
   accent-color: var(--color-primary);
 }
+
+/* OAuth в настройках ящиков */
+.oauth-connect {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 14px;
+}
+.oauth-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-oauth-badge {
+  flex: none;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xs, 6px);
+  background: var(--color-surface-hover);
+  color: var(--color-text-muted);
+  font-size: 11px;
+  line-height: 1;
+  padding: 5px 7px;
+  cursor: pointer;
+  transition: color var(--transition-fast, .15s) ease, border-color var(--transition-fast, .15s) ease;
+}
+.account-oauth-badge:hover {
+  color: var(--color-text);
+  border-color: var(--color-border-strong, var(--color-border));
+}

@@ -2,6 +2,15 @@
   <h3 data-i18n="settings.account"></h3>
   <p class="dialog-hint" data-i18n="settings.accounts_hint"></p>
   <p class="dialog-hint" data-if="accountsEmpty" data-i18n="account.no_mailboxes"></p>
+  <div class="oauth-connect" data-if="oauthAvailable">
+    <span class="settings-label" data-i18n="account.oauth_connect"></span>
+    <div class="oauth-buttons">
+      <div data-repeat="oauthProviders">
+        <button type="button" class="ghost-button oauth-provider" data-action="oauthConnect" data-action-arg-field="id" data-field="label"></button>
+      </div>
+    </div>
+    <p class="dialog-hint" data-i18n="account.oauth_hint"></p>
+  </div>
   <ul class="label-settings-list">
     <div data-repeat="accounts">
       <li class="label-settings-row account-row" data-class-extra="is-disabled" data-class-if="disabled">
@@ -12,6 +21,7 @@
         <select data-value-field="color" data-change-action="changeColor" data-action-arg-field="id" aria-label="Цвет">
           <option data-repeat="colors" data-attr-value="optValue" data-field="label"></option>
         </select>
+        <button type="button" class="account-oauth-badge" data-if="oauth" data-action="oauthReconnect" data-action-arg-field="id" data-attr-title="oauthTitle" data-attr-aria-label="oauthTitle" data-i18n="account.oauth_badge"></button>
         <button type="button" class="icon-button" data-action="openFolders" data-action-arg-field="id" title="Папки">
           <span data-icon="folder" data-icon-size="15"></span>
         </button>

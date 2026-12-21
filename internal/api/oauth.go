@@ -1,0 +1,92 @@
+package api
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"mail2one/internal/core"
+)
+
+// publicBaseURL внешний адрес приложения для OAuth redirect_uri. Если
+// MAIL2ONE_PUBLIC_URL не задан, собираем из заголовков web/nginx.
+func (s *Server) publicBaseURL(r *http.Request) string {
+	if s.cfg.PublicURL != "" {
+		return strings.TrimRight(s.cfg.PublicURL, "/")
+	}
+	proto := r.Header.Get("X-Forwarded-Proto")
+	if proto == "" {
+		proto = "http"
+		if r.TLS != nil {
+			proto = "https"
+		}
+	}
+	host := r.Header.Get("X-Forwarded-Host")
+	if host == "" {
+		host = r.Host
+	}
+	return proto + "://" + host + s.cfg.BasePath
+}
+
+func (s *Server) handleOAuthProviders(w http.ResponseWriter, r *http.Request) error {
+	providers, err := s.core.OAuthProviders()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"providers": providers})
+	return nil
+}
+
+type oauthStartRequest struct {
+	Provider  string `json:"provider"`
+	AccountID int64  `json:"account_id,omitempty"`
+}
+
+func (s *Server) handleOAuthStart(w http.ResponseWriter, r *http.Request) error {
+	var req oauthStartRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	authURL, err := s.core.OAuthStart(r.Context(), req.Provider, req.AccountID, s.publicBaseURL(r))
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": authURL})
+	return nil
+}
+
+// handleOAuthCallback принимает redirect от провайдера и возвращает браузер
+// в настройки ящиков с результатом. Ошибки не отдаём как JSON: пользователь
+// в этот момент в браузере, поэтому короткая причина уходит в query.
+func (s *Server) handleOAuthCallback(w http.ResponseWriter, r *http.Request) error {
+	query := r.URL.Query()
+	result, err := s.core.OAuthCallback(r.Context(), query.Get("code"), query.Get("state"))
+	base := s.publicBaseURL(r) + "/?"
+	if err != nil {
+		s.logger.Warn("oauth callback", "error", err)
+		message := "не удалось подключить ящик"
+		switch {
+		case errors.Is(err, core.ErrOAuthProvider):
+			message = "OAuth-провайдер не настроен"
+		case errors.Is(err, core.ErrOAuthState):
+			message = "сессия входа устарела, попробуйте ещё раз"
+		case errors.Is(err, core.ErrOAuthEmailMismatch):
+			message = "провайдер вернул другой адрес ящика"
+		case errors.Is(err, core.ErrOAuthNoRefresh):
+			message = "провайдер не выдал доступ для продления входа"
+		default:
+			if msg := strings.TrimSpace(err.Error()); msg != "" && len(msg) <= 160 {
+				message = msg
+			}
+		}
+		http.Redirect(w, r, base+"settings=accounts&oauth_error="+url.QueryEscape(message), http.StatusFound)
+		return nil
+	}
+	values := url.Values{}
+	values.Set("settings", "accounts")
+	values.Set("oauth", "ok")
+	values.Set("provider", result.Provider)
+	http.Redirect(w, r, base+values.Encode(), http.StatusFound)
+	return nil
+}

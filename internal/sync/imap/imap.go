@@ -87,7 +87,12 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 	if err != nil {
 		return nil, fmt.Errorf("imap: соединение с %s: %w", addr, err)
 	}
-	if err := client.Login(account.IMAP.User, account.IMAP.Secret).Wait(); err != nil {
+	if strings.EqualFold(account.IMAP.Auth, "xoauth2") {
+		if err := client.Authenticate(&xoauth2{username: account.IMAP.User, token: account.IMAP.Secret}); err != nil {
+			_ = client.Close()
+			return nil, fmt.Errorf("imap: вход %s (XOAUTH2): %w", account.IMAP.User, err)
+		}
+	} else if err := client.Login(account.IMAP.User, account.IMAP.Secret).Wait(); err != nil {
 		_ = client.Close()
 		return nil, fmt.Errorf("imap: вход %s: %w", account.IMAP.User, err)
 	}
@@ -841,4 +846,20 @@ func hasAttr(attrs []libimap.MailboxAttr, want libimap.MailboxAttr) bool {
 		}
 	}
 	return false
+}
+
+// xoauth2 реализует SASL XOAUTH2 для go-imap: initial response
+// "user=<почта>\x01auth=Bearer <токен>\x01\x01". На challenge с ошибкой
+// отвечаем пустым ответом, чтобы сервер завершил AUTHENTICATE ошибкой.
+type xoauth2 struct {
+	username string
+	token    string
+}
+
+func (a *xoauth2) Start() (string, []byte, error) {
+	return "XOAUTH2", []byte("user=" + a.username + "\x01auth=Bearer " + a.token + "\x01\x01"), nil
+}
+
+func (a *xoauth2) Next([]byte) ([]byte, error) {
+	return []byte{}, nil
 }

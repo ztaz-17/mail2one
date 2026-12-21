@@ -88,6 +88,37 @@ systemctl --user enable --now mail2one.service mail2one-sync.service mail2one-we
 - `MAIL2ONE_SYNC_URL` — куда core шлёт команду «запусти проход» (в unit
   `http://127.0.0.1:8093`).
 
+## 3.1. OAuth для Google и Яндекс
+
+OAuth позволяет подключать ящики без пароля приложения. В интерфейсе кнопки
+появляются только для настроенных провайдеров. Встроены пресеты Google и
+Яндекс; другие провайдеры можно добавить в `data/oauth.json`.
+
+1. Зарегистрируйте OAuth-приложение у провайдера. Redirect URI:
+   `https://<ваш-домен>/mail2one/api/v1/oauth/callback`.
+   Для Google включите scope `https://mail.google.com/`, `openid`, `email`
+   (в тестовом режиме добавьте свой адрес в тестовых пользователей).
+   Для Яндекс ID включите права `mail:imap_full`, `mail:smtp`,
+   `login:email`, `login:info`.
+2. Скопируйте `deploy/oauth.example.json` в `data/oauth.json`, впишите
+   `client_id` и `client_secret`, выставьте права:
+   `chmod 600 data/oauth.json`. Файл в git не попадает.
+   Вместо файла можно задать окружение core:
+   `MAIL2ONE_OAUTH_GOOGLE_CLIENT_ID`, `MAIL2ONE_OAUTH_GOOGLE_CLIENT_SECRET`,
+   `MAIL2ONE_OAUTH_YANDEX_CLIENT_ID`, `MAIL2ONE_OAUTH_YANDEX_CLIENT_SECRET`.
+3. Если внешний адрес приложения отличается от хоста из nginx, задайте
+   `MAIL2ONE_PUBLIC_URL=https://<ваш-домен>/mail2one`. По умолчанию core
+   собирает адрес из `Host` и `X-Forwarded-Proto`, которые передаёт nginx.
+4. Откройте «Настройки → Ящики» и нажмите «Через Google» или «Через Яндекс».
+   После согласия провайдер вернёт в настройки; ящик появится в списке.
+   Для уже подключённого ящика нажмите кнопку `OAuth` в строке ящика, чтобы
+   переподключить доступ.
+
+Токены хранятся в SQLite зашифрованными мастер-паролем. Core сам обновляет
+access token по refresh token; sync получает только свежий токен и
+использует XOAUTH2 для IMAP/SMTP. Пароль ящика для OAuth не нужен. Ошибка
+обновления токена видна в диагностике ящика; переподключите OAuth.
+
 ## 4. nginx
 
 ```nginx

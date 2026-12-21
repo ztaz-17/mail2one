@@ -82,6 +82,8 @@ export interface Account {
   color: string
   enabled: boolean
   allow_external_images?: boolean
+  auth_type?: 'oauth2' | string
+  oauth_provider?: string
   imap_host?: string
   imap_port?: number
   imap_security?: string
@@ -90,6 +92,11 @@ export interface Account {
   smtp_port?: number
   smtp_security?: string
   smtp_user?: string
+}
+
+export interface OAuthProvider {
+  id: string
+  name: string
 }
 
 export interface Folder {
@@ -433,6 +440,12 @@ export const api = {
   saveSignatures: (signatures: Signature[]) =>
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
+  oauthProviders: () => request<{ providers: OAuthProvider[] }>('/oauth/providers'),
+  oauthStart: (provider: string, accountId?: number) =>
+    request<{ url: string }>('/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(accountId ? { provider, account_id: accountId } : { provider })
+    }),
   detectAccount: (email: string) =>
     request<DetectedAccount>('/accounts/detect', { method: 'POST', body: JSON.stringify({ email }) }),
   addAccount: (payload: Record<string, unknown>) =>

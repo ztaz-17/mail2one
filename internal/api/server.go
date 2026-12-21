@@ -61,8 +61,23 @@ func NewWeb(cfg config.Config, logger *slog.Logger, svc *core.Service, coreURL s
 		proxy.FlushInterval = -1 // SSE и большие ответы без буферизации
 		original := proxy.Director
 		proxy.Director = func(req *http.Request) {
+			publicHost := req.Host
+			if forwarded := req.Header.Get("X-Forwarded-Host"); forwarded != "" {
+				publicHost = forwarded
+			}
+			publicProto := req.Header.Get("X-Forwarded-Proto")
+			if publicProto == "" {
+				publicProto = "http"
+				if req.TLS != nil {
+					publicProto = "https"
+				}
+			}
 			original(req)
 			req.Host = target.Host
+			if req.Header.Get("X-Forwarded-Host") == "" {
+				req.Header.Set("X-Forwarded-Host", publicHost)
+			}
+			req.Header.Set("X-Forwarded-Proto", publicProto)
 		}
 		proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, perr error) {
 			logger.Warn("web: core недоступен", "error", perr)
@@ -94,6 +109,9 @@ func (s *Server) proxyRequest(r *http.Request) bool {
 	switch {
 	case strings.HasPrefix(path, "/api/v1/themes"):
 		// Темы - файлы в data/themes; их читает и меняет core.
+		return true
+	case strings.HasPrefix(path, "/api/v1/oauth/"):
+		// OAuth: старт, callback и список провайдеров живут в core.
 		return true
 	case path == "/api/v1/sync/status", path == "/api/v1/session":
 		// Состояние синка и создание сессии - зона core; SSE web читает

@@ -32,6 +32,7 @@ mail2one/
     platform/            инфраструктура без домена
       config/
       logging/
+      oauth/             OAuth 2.0 + PKCE: провайдеры, токены, XOAUTH2-конфиг
       secrets/
   tools/checkdeps/       линтер границ модулей
   tools/wmimport/        перенос ящика из прототипа (одноразовая утилита)

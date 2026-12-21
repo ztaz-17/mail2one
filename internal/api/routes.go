@@ -37,6 +37,11 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/auth", s.authRequired(s.wrap(s.handleLoginInfo)))
 	mux.HandleFunc("PUT /api/v1/auth", s.authRequired(s.wrap(s.handleSaveLogin)))
 	mux.HandleFunc("POST /api/v1/login", s.wrap(s.handleLogin))
+	// OAuth: список провайдеров и старт только для вошедшего пользователя,
+	// callback принимает редирект провайдера и проверяет state+PKCE.
+	mux.HandleFunc("GET /api/v1/oauth/providers", s.authRequired(s.wrap(s.handleOAuthProviders)))
+	mux.HandleFunc("POST /api/v1/oauth/start", s.authRequired(s.wrap(s.handleOAuthStart)))
+	mux.HandleFunc("GET /api/v1/oauth/callback", s.wrap(s.handleOAuthCallback))
 	mux.HandleFunc("POST /api/v1/logout", s.authRequired(s.wrap(s.handleLogout)))
 	mux.HandleFunc("POST /api/v1/password", s.authRequired(s.wrap(s.handleChangePassword)))
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"mail2one/internal/contracts"
+	"mail2one/internal/platform/oauth"
 	"mail2one/internal/store"
 )
 
@@ -19,6 +20,8 @@ type AccountView struct {
 	Color               string `json:"color"`
 	Enabled             bool   `json:"enabled"`
 	AllowExternalImages bool   `json:"allow_external_images"`
+	AuthType            string `json:"auth_type,omitempty"`
+	OAuthProvider       string `json:"oauth_provider,omitempty"`
 	IMAPHost            string `json:"imap_host"`
 	IMAPPort            int    `json:"imap_port"`
 	IMAPSecurity        string `json:"imap_security"`
@@ -232,7 +235,12 @@ func (s *Service) UpdateAccount(ctx context.Context, id int64, name, color strin
 	if err := s.st.UpdateAccount(ctx, id, strings.TrimSpace(name), color, enabledValue, allowImages); err != nil {
 		return AccountView{}, err
 	}
-	return AccountView{ID: id, Email: account.Email, Name: strings.TrimSpace(name), Color: color, Enabled: enabledValue, AllowExternalImages: allowImages}, nil
+	updated := account
+	updated.Name = strings.TrimSpace(name)
+	updated.Color = color
+	updated.Enabled = enabledValue
+	updated.AllowExternalImages = allowImages
+	return s.accountView(ctx, updated, 0), nil
 }
 
 // UpdateAccountSettings меняет настройки подключённого ящика: адрес, имя,
@@ -245,6 +253,33 @@ func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in Accoun
 			return AccountView{}, ErrNotFound
 		}
 		return AccountView{}, err
+	}
+	if _, oerr := s.st.GetAccountOAuth(ctx, id); oerr == nil {
+		// OAuth-ящик: серверы, логины и пароль задаёт провайдер; здесь можно
+		// сменить только имя, цвет и политику картинок.
+		name := strings.TrimSpace(in.Name)
+		if name == "" {
+			name = old.Name
+		}
+		color := in.Color
+		if !validAccountColor(color) {
+			color = old.Color
+		}
+		if color == "" {
+			color = accountPalette[0]
+		}
+		allowImages := old.AllowExternalImages
+		if in.AllowExternalImages != nil {
+			allowImages = *in.AllowExternalImages
+		}
+		if err := s.st.UpdateAccount(ctx, id, name, color, old.Enabled, allowImages); err != nil {
+			return AccountView{}, err
+		}
+		updated := old
+		updated.Name, updated.Color, updated.AllowExternalImages = name, color, allowImages
+		return s.accountView(ctx, updated, 0), nil
+	} else if !errors.Is(oerr, store.ErrNotFound) {
+		return AccountView{}, oerr
 	}
 	email := strings.TrimSpace(in.Email)
 	if email == "" {
@@ -400,7 +435,7 @@ func (s *Service) UpdateAccountSettings(ctx context.Context, id int64, in Accoun
 	if imapChanged || smtpChanged {
 		s.TriggerSync()
 	}
-	return accountViewFrom(updated, 0), nil
+	return s.accountView(ctx, updated, 0), nil
 }
 
 // TestAccount проверяет вход в ящик по сохранённым данным.
@@ -557,16 +592,56 @@ func (s *Service) Accounts(ctx context.Context) ([]AccountView, error) {
 	}
 	out := make([]AccountView, 0, len(list))
 	for index, a := range list {
-		out = append(out, accountViewFrom(a, index))
+		out = append(out, s.accountView(ctx, a, index))
 	}
 	return out, nil
 }
 
-// accountConfig расшифровывает секреты одного ящика.
+// accountView дополняет описание ящика признаком OAuth.
+func (s *Service) accountView(ctx context.Context, a store.Account, index int) AccountView {
+	view := accountViewFrom(a, index)
+	if row, err := s.st.GetAccountOAuth(ctx, a.ID); err == nil {
+		view.AuthType = "oauth2"
+		view.OAuthProvider = row.Provider
+		view.IMAPHost, view.IMAPPort, view.IMAPSecurity = a.IMAPHost, a.IMAPPort, a.IMAPSecurity
+		view.SMTPHost, view.SMTPPort, view.SMTPSecurity = a.SMTPHost, a.SMTPPort, a.SMTPSecurity
+	}
+	return view
+}
+
+// accountConfig расшифровывает секреты одного ящика. Для OAuth-ящика
+// возвращает свежий access token и серверы провайдера; пароли не читаются.
 func (s *Service) accountConfig(ctx context.Context, a store.Account) (contracts.AccountConfig, error) {
 	box, err := s.Box()
 	if err != nil {
 		return contracts.AccountConfig{}, err
+	}
+	if row, oerr := s.st.GetAccountOAuth(ctx, a.ID); oerr == nil {
+		providers, err := oauth.Load(s.cfg.DataDir)
+		if err != nil {
+			return contracts.AccountConfig{}, err
+		}
+		provider, ok := oauth.Find(providers, row.Provider)
+		if !ok {
+			return contracts.AccountConfig{}, fmt.Errorf("core: OAuth-провайдер %q не настроен", row.Provider)
+		}
+		access, err := s.oauthAccessToken(ctx, box, a, row, provider)
+		if err != nil {
+			return contracts.AccountConfig{}, err
+		}
+		return contracts.AccountConfig{
+			ID: a.ID, Email: a.Email, Name: a.Name,
+			IMAP: contracts.ServerConfig{
+				Host: provider.IMAPHost, Port: provider.IMAPPort, Security: provider.IMAPSecurity,
+				User: a.Email, Secret: access, Auth: "xoauth2",
+			},
+			SMTP: contracts.ServerConfig{
+				Host: provider.SMTPHost, Port: provider.SMTPPort, Security: provider.SMTPSecurity,
+				User: a.Email, Secret: access, Auth: "xoauth2",
+			},
+		}, nil
+	} else if !errors.Is(oerr, store.ErrNotFound) {
+		return contracts.AccountConfig{}, oerr
 	}
 	imapSecret, err := box.Decrypt(a.IMAPSecret)
 	if err != nil {

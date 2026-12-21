@@ -62,6 +62,9 @@ func TestWebReadsLocalAndProxiesWrites(t *testing.T) {
 	if srv.proxyRequest(httptest.NewRequest(http.MethodGet, "/api/v1/events", nil)) {
 		t.Fatal("SSE не должен проксироваться в core")
 	}
+	if !srv.proxyRequest(httptest.NewRequest(http.MethodGet, "/api/v1/oauth/callback?code=x&state=y", nil)) {
+		t.Fatal("OAuth callback должен проксироваться в core")
+	}
 
 	do := func(method, path string, withCookie bool) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
@@ -82,13 +85,14 @@ func TestWebReadsLocalAndProxiesWrites(t *testing.T) {
 	// Сессия, темы и мутация проксируются в core.
 	do(http.MethodGet, "/api/v1/session", false)
 	do(http.MethodGet, "/api/v1/themes", false)
+	do(http.MethodGet, "/api/v1/oauth/providers", false)
 	do(http.MethodPost, "/api/v1/messages/bulk", true)
 	do(http.MethodPut, "/api/v1/preferences", true)
 
 	mu.Lock()
 	got := strings.Join(proxied, "; ")
 	mu.Unlock()
-	for _, want := range []string{"GET /api/v1/session", "GET /api/v1/themes", "POST /api/v1/messages/bulk", "PUT /api/v1/preferences"} {
+	for _, want := range []string{"GET /api/v1/session", "GET /api/v1/themes", "GET /api/v1/oauth/providers", "POST /api/v1/messages/bulk", "PUT /api/v1/preferences"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("запрос %q не ушёл в core: %s", want, got)
 		}

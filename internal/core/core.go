@@ -102,6 +102,10 @@ type Service struct {
 	// actionWake будит sync-воркер, когда в action_queue появилось задание.
 	actionWake chan struct{}
 
+	// oauthMu сериализует обновление OAuth-токенов, чтобы параллельные
+	// запросы не меняли refresh_token одновременно.
+	oauthMu sync.Mutex
+
 	// readOnly - сервис web-процесса: читает базу, но не пишет и не ходит в сеть.
 	readOnly bool
 

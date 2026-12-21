@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Icon } from '../../components/icons'
 import { ColorPicker } from '../../components/ColorPicker'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
-import { ApiError, api, type Account, type Folder } from '../../lib/api'
+import { ApiError, api, type Account, type Folder, type OAuthProvider } from '../../lib/api'
 import { COLOR_PRESETS, colorHex, isPresetColor } from '../../lib/colors'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -37,6 +37,28 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const [smtpPort, setSmtpPort] = useState('465')
   const [smtpSecurity, setSmtpSecurity] = useState('ssl')
   const [allowExternalImages, setAllowExternalImages] = useState(true)
+  const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
+  const [oauthBusy, setOauthBusy] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    api.oauthProviders()
+      .then((result) => { if (alive) setOauthProviders(result.providers) })
+      .catch(() => undefined)
+    return () => { alive = false }
+  }, [])
+
+  const connectOAuth = async (providerId: string, accountId?: number) => {
+    if (!providerId || oauthBusy) return
+    setOauthBusy(providerId)
+    try {
+      const result = await api.oauthStart(providerId, accountId)
+      window.location.assign(result.url)
+    } catch (err) {
+      setOauthBusy('')
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    }
+  }
 
   const detectAccount = async () => {
     if (!accountEmail.trim() || detectBusy) return
@@ -257,6 +279,12 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
       t={t}
       data={{
         accountsEmpty: accounts.length === 0,
+        oauthAvailable: oauthProviders.length > 0,
+        oauthHint: t('account.oauth_hint'),
+        oauthProviders: oauthProviders.map((provider) => ({
+          id: provider.id,
+          label: t('account.oauth_provider', { provider: provider.name })
+        })),
         accountColors: COLOR_PRESETS.map((preset) => ({
           value: preset.hex,
           hex: preset.hex,
@@ -277,6 +305,9 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
             disabled: !account.enabled,
             isCustom: !isPresetColor(raw),
             editTitle: t('account.edit'),
+            oauth: account.auth_type === 'oauth2',
+            oauthBadge: t('account.oauth_badge'),
+            oauthTitle: t('account.oauth_reconnect'),
             colorOptions: COLOR_PRESETS.map((preset) => ({
               accountId: account.id,
               value: preset.hex,
@@ -361,6 +392,11 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           if (account) void deleteAccount(account)
         },
         addAccount: (event) => void addAccount(event as React.FormEvent),
+        oauthConnect: (_event, providerId) => void connectOAuth(String(providerId)),
+        oauthReconnect: (_event, accountId) => {
+          const account = accounts.find((item) => item.id === Number(accountId))
+          if (account?.oauth_provider) void connectOAuth(account.oauth_provider, account.id)
+        },
         detectAccount: () => void detectAccount(),
         cancelAdd: () => closeAccountForm(),
         showAdd: () => openAddAccount()
@@ -369,6 +405,25 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   ) : (
         <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
+          {oauthProviders.length > 0 ? (
+            <div className="oauth-connect">
+              <span className="settings-label">{t('account.oauth_connect')}</span>
+              <div className="oauth-buttons">
+                {oauthProviders.map((provider) => (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    className="ghost-button oauth-provider"
+                    disabled={Boolean(oauthBusy)}
+                    onClick={() => void connectOAuth(provider.id)}
+                  >
+                    {t('account.oauth_provider', { provider: provider.name })}
+                  </button>
+                ))}
+              </div>
+              <p className="dialog-hint">{t('account.oauth_hint')}</p>
+            </div>
+          ) : null}
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
           <ul className="label-settings-list">
             {accounts.map((account) => (
@@ -398,6 +453,18 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                   value={account.color || COLOR_PRESETS[0].hex}
                   onChange={(color) => void changeAccountColor(account, color)}
                 />
+                {account.auth_type === 'oauth2' ? (
+                  <button
+                    type="button"
+                    className="account-oauth-badge"
+                    title={t('account.oauth_reconnect')}
+                    aria-label={t('account.oauth_reconnect')}
+                    disabled={Boolean(oauthBusy)}
+                    onClick={() => { if (account.oauth_provider) void connectOAuth(account.oauth_provider, account.id) }}
+                  >
+                    {t('account.oauth_badge')}
+                  </button>
+                ) : null}
                 <div className="account-actions">
                   <button
                     type="button"

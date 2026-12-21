@@ -162,6 +162,9 @@ DELETE FROM messages_fts WHERE CAST(message_id AS INTEGER) IN (SELECT id FROM me
 		if _, err := tx.ExecContext(ctx, "UPDATE rules SET account_id = 0 WHERE account_id = ?", id); err != nil {
 			return fmt.Errorf("store: правила ящика: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, "DELETE FROM account_oauth WHERE account_id = ?", id); err != nil {
+			return fmt.Errorf("store: oauth ящика: %w", err)
+		}
 		res, err := tx.ExecContext(ctx, "DELETE FROM accounts WHERE id = ?", id)
 		if err != nil {
 			return fmt.Errorf("store: удаление ящика: %w", err)

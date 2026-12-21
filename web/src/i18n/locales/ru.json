@@ -564,5 +564,12 @@
   "external.url": "Ссылка",
   "external.allow": "Разрешить",
   "external.cancel": "Отмена",
-  "help.select": "Выделить письмо в списке"
+  "help.select": "Выделить письмо в списке",
+  "account.oauth_connect": "Подключить через OAuth",
+  "account.oauth_provider": "Через {{provider}}",
+  "account.oauth_hint": "Вход через Google или Яндекс без пароля приложения. Провайдер должен быть настроен на сервере; после входа ящик появится в списке.",
+  "account.oauth_badge": "OAuth",
+  "account.oauth_reconnect": "Переподключить OAuth",
+  "oauth.connected": "Ящик подключён через OAuth",
+  "oauth.error": "OAuth: {{error}}"
 }

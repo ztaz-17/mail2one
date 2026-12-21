@@ -201,6 +201,18 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       await json({ accounts: [{ id: 1, email: 'test@example.org', name: 'Test', color: 'blue', enabled: true, imap_host: 'imap.test', imap_port: 993, imap_security: 'ssl', imap_user: 'test@example.org', smtp_host: 'smtp.test', smtp_port: 465, smtp_security: 'ssl', smtp_user: 'test@example.org' }] })
       return
     }
+    if (method === 'GET' && p === '/diagnostics') {
+      await json({ server_time: '2026-01-01T12:00:00Z', sync: { running: false, last_at: '', last_error: '', progress: '' }, error_count: 0, accounts: [] })
+      return
+    }
+    if (method === 'GET' && p === '/oauth/providers') {
+      await json({ providers: [{ id: 'google', name: 'Google' }, { id: 'yandex', name: 'Яндекс' }] })
+      return
+    }
+    if (method === 'POST' && p === '/oauth/start') {
+      await json({ url: '/mail2one/?settings=accounts&oauth=ok&provider=google' })
+      return
+    }
     if (method === 'GET' && p === '/folders') {
       const folders = FOLDERS.map((folder) => {
         const rows = state.messages.filter((message) => message.folder_id === folder.id)
@@ -626,4 +638,15 @@ test('название ящика в списке окрашено в цвет �
   await expect(account).toHaveText('test@example.org')
   const color = await account.evaluate((el) => getComputedStyle(el).color)
   expect(color).toBe('rgb(0, 0, 255)')
+})
+
+test('OAuth: кнопка провайдера запускает подключение и показывает результат', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?settings=accounts' })
+  await expect(page.locator('.oauth-provider')).toHaveCount(2)
+  await page.locator('.oauth-provider').first().click()
+  await page.waitForURL(/oauth=ok/)
+  await expect(page.locator('.toast')).toContainText('OAuth')
+  const start = state.requests.find((r) => r.method === 'POST' && r.path === '/oauth/start')
+  expect(start?.body).toContain('"provider":"google"')
+  await expect(page.locator('.oauth-connect')).toBeVisible()
 })

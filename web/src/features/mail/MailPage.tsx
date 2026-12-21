@@ -98,6 +98,22 @@ export function MailPage() {
   const [toast, setToast] = useState('')
   const showToast = useCallback((message: string) => setToast(message), [])
   const showError = useCallback(() => showToast(t('common.error')), [showToast, t])
+
+  // Результат OAuth-редиректа: показываем короткое сообщение и убираем
+  // служебные параметры из адреса, оставляя открытые настройки ящиков.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const status = params.get('oauth')
+    const error = params.get('oauth_error')
+    if (!status && !error) return
+    if (status === 'ok') showToast(t('oauth.connected'))
+    if (error) showToast(t('oauth.error', { error }))
+    params.delete('oauth')
+    params.delete('oauth_error')
+    params.delete('provider')
+    const next = params.toString()
+    navigate(next ? '/?' + next : '/', { replace: true })
+  }, [navigate, showToast, t])
   const { externalLink, closeExternalLink } = useEmailExternalLink()
 
   // Единый слой списка: строки, поиск, выделение, пагинация и автоподгрузка.

@@ -564,5 +564,12 @@
   "external.url": "Link",
   "external.allow": "Allow",
   "external.cancel": "Cancel",
-  "help.select": "Select the message in the list"
+  "help.select": "Select the message in the list",
+  "account.oauth_connect": "Connect with OAuth",
+  "account.oauth_provider": "With {{provider}}",
+  "account.oauth_hint": "Sign in with Google or Yandex without an app password. The provider must be configured on the server; the mailbox will appear in the list after sign-in.",
+  "account.oauth_badge": "OAuth",
+  "account.oauth_reconnect": "Reconnect OAuth",
+  "oauth.connected": "Mailbox connected via OAuth",
+  "oauth.error": "OAuth: {{error}}"
 }

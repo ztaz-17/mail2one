@@ -59,7 +59,7 @@ func (s *Store) reader(ctx context.Context) readQueryer {
 	return s.read
 }
 
-const schemaVersion = "15"
+const schemaVersion = "16"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -157,6 +157,24 @@ CREATE TABLE IF NOT EXISTS sessions (
 	csrf TEXT NOT NULL,
 	created_at INTEGER NOT NULL,
 	expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_oauth (
+	account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+	provider TEXT NOT NULL,
+	refresh_token TEXT NOT NULL DEFAULT '',
+	access_token TEXT NOT NULL DEFAULT '',
+	expires_at INTEGER NOT NULL DEFAULT 0,
+	updated_at INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+	state TEXT PRIMARY KEY,
+	provider TEXT NOT NULL,
+	verifier TEXT NOT NULL,
+	redirect_uri TEXT NOT NULL,
+	account_id INTEGER NOT NULL DEFAULT 0,
+	created_at INTEGER NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS labels (

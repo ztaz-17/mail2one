@@ -217,6 +217,8 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "common.not_found", "не найдено")
 	case errors.Is(err, core.ErrInvalidBulkAction):
 		writeError(w, http.StatusBadRequest, "bulk.invalid", err.Error())
+	case errors.Is(err, core.ErrOAuthConfig):
+		writeError(w, http.StatusBadRequest, "oauth.invalid", err.Error())
 	case errors.Is(err, errFilesDisabled):
 		writeError(w, http.StatusForbidden, "files.disabled", "плагин «Облако» выключен")
 	case errors.Is(err, files.ErrNotFound):

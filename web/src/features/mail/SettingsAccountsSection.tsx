@@ -3,7 +3,7 @@ import { Icon } from '../../components/icons'
 import { ColorPicker } from '../../components/ColorPicker'
 import { FoldersDialog } from './FoldersDialog'
 import { useI18n } from '../../i18n'
-import { ApiError, api, type Account, type Folder, type OAuthProvider } from '../../lib/api'
+import { ApiError, api, type Account, type Folder, type OAuthCatalogProvider, type OAuthProvider } from '../../lib/api'
 import { COLOR_PRESETS, colorHex, isPresetColor } from '../../lib/colors'
 import { useTheme } from '../../theme'
 import { ThemeTemplate } from '../../theme/Template'
@@ -38,14 +38,33 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   const [smtpSecurity, setSmtpSecurity] = useState('ssl')
   const [allowExternalImages, setAllowExternalImages] = useState(true)
   const [oauthProviders, setOauthProviders] = useState<OAuthProvider[]>([])
+  const [oauthCatalog, setOauthCatalog] = useState<OAuthCatalogProvider[]>([])
+  const [oauthRedirectURI, setOauthRedirectURI] = useState('')
   const [oauthBusy, setOauthBusy] = useState('')
-  const [oauthChooserOpen, setOauthChooserOpen] = useState(false)
+  const [oauthFormOpen, setOauthFormOpen] = useState(false)
+  const [oauthAddOpen, setOauthAddOpen] = useState(false)
+  const [oauthProviderId, setOauthProviderId] = useState('google')
+  const [oauthClientId, setOauthClientId] = useState('')
+  const [oauthClientSecret, setOauthClientSecret] = useState('')
+  const [oauthSaveBusy, setOauthSaveBusy] = useState(false)
   const [isOAuthAccount, setIsOAuthAccount] = useState(false)
+
+  const refreshOAuth = async () => {
+    const [providersResult, catalogResult] = await Promise.all([api.oauthProviders(), api.oauthCatalog()])
+    setOauthProviders(providersResult.providers)
+    setOauthCatalog(catalogResult.providers)
+    setOauthRedirectURI(catalogResult.redirect_uri)
+  }
 
   useEffect(() => {
     let alive = true
-    api.oauthProviders()
-      .then((result) => { if (alive) setOauthProviders(result.providers) })
+    Promise.all([api.oauthProviders(), api.oauthCatalog()])
+      .then(([providersResult, catalogResult]) => {
+        if (!alive) return
+        setOauthProviders(providersResult.providers)
+        setOauthCatalog(catalogResult.providers)
+        setOauthRedirectURI(catalogResult.redirect_uri)
+      })
       .catch(() => undefined)
     return () => { alive = false }
   }, [])
@@ -109,14 +128,80 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
 
   const openAddAccount = () => {
     resetAccountForm()
-    setOauthChooserOpen(false)
+    setOauthFormOpen(false)
+    setOauthAddOpen(false)
     setShowAddAccount(true)
     scrollToAccountForm()
   }
 
+  const scrollToOAuthForm = () => {
+    requestAnimationFrame(() => {
+      document.querySelector('.oauth-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+
+  const openOAuthForm = () => {
+    resetAccountForm()
+    setShowAddAccount(false)
+    setOauthAddOpen(false)
+    setOauthFormOpen(true)
+    void refreshOAuth().catch(() => undefined)
+    scrollToOAuthForm()
+  }
+
+  const closeOAuthForm = () => {
+    setOauthFormOpen(false)
+    setOauthAddOpen(false)
+    setOauthClientId('')
+    setOauthClientSecret('')
+  }
+
+  const openOAuthAdd = () => {
+    const firstFree = oauthCatalog.find((provider) => !provider.configured) ?? oauthCatalog[0]
+    setOauthProviderId(firstFree?.id ?? 'google')
+    setOauthClientId('')
+    setOauthClientSecret('')
+    setOauthAddOpen(true)
+    requestAnimationFrame(() => {
+      document.querySelector('.oauth-add-form')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    })
+  }
+
+  const cancelOAuthAdd = () => {
+    setOauthAddOpen(false)
+    setOauthClientId('')
+    setOauthClientSecret('')
+  }
+
+  const saveOAuthProvider = async (event: React.FormEvent) => {
+    event.preventDefault()
+    if (oauthSaveBusy) return
+    const providerId = oauthProviderId.trim()
+    const clientId = oauthClientId.trim()
+    const clientSecret = oauthClientSecret.trim()
+    if (!providerId || !clientId || !clientSecret) {
+      onMessage(t('account.oauth_fields_required'))
+      return
+    }
+    setOauthSaveBusy(true)
+    try {
+      await api.oauthSaveProvider(providerId, clientId, clientSecret)
+      await refreshOAuth()
+      setOauthAddOpen(false)
+      setOauthClientId('')
+      setOauthClientSecret('')
+      onMessage(t('account.oauth_provider_saved'))
+    } catch (err) {
+      onMessage(err instanceof ApiError && err.message ? err.message : t('common.error'))
+    } finally {
+      setOauthSaveBusy(false)
+    }
+  }
+
   const startEditAccount = (account: Account) => {
     setShowAddAccount(false)
-    setOauthChooserOpen(false)
+    setOauthFormOpen(false)
+    setOauthAddOpen(false)
     setIsOAuthAccount(account.auth_type === 'oauth2')
     setAccountEditId(account.id)
     setAccountEmail(account.email)
@@ -286,12 +371,28 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
       data={{
         accountsEmpty: accounts.length === 0,
         oauthAvailable: oauthProviders.length > 0,
-        oauthChooserOpen,
-        oauthHint: t('account.oauth_hint'),
+        oauthFormOpen,
+        oauthAddOpen,
+        oauthCatalog,
+        oauthProviderId,
+        oauthClientId,
+        oauthClientSecret,
+        oauthSaveBusy,
+        oauthBusy: Boolean(oauthBusy),
+        oauthFormTitle: t('account.oauth_form_title'),
+        oauthClientIdLabel: t('account.oauth_client_id'),
+        oauthClientSecretLabel: t('account.oauth_client_secret'),
+        oauthProviderLabel: t('account.oauth_provider'),
+        oauthRedirectHint: oauthRedirectURI ? t('account.oauth_redirect_hint', { uri: oauthRedirectURI }) : '',
+        oauthAddHint: t('account.oauth_add_hint'),
+        oauthSaveLabel: oauthSaveBusy ? t('common.loading') : t('account.oauth_save_provider'),
         oauthProviders: oauthProviders.map((provider) => ({
           id: provider.id,
+          name: provider.name,
           label: provider.name
         })),
+        accountFormOpen,
+        accountAddRowVisible: !accountFormOpen && !oauthFormOpen,
         accountColors: COLOR_PRESETS.map((preset) => ({
           value: preset.hex,
           hex: preset.hex,
@@ -359,7 +460,10 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
         imapSecurity: { value: imapSecurity, onChange: setImapSecurity },
         smtpHost: { value: smtpHost, onChange: setSmtpHost },
         smtpPort: { value: smtpPort, onChange: setSmtpPort },
-        smtpSecurity: { value: smtpSecurity, onChange: setSmtpSecurity }
+        smtpSecurity: { value: smtpSecurity, onChange: setSmtpSecurity },
+        oauthProviderId: { value: oauthProviderId, onChange: setOauthProviderId },
+        oauthClientId: { value: oauthClientId, onChange: setOauthClientId },
+        oauthClientSecret: { value: oauthClientSecret, onChange: setOauthClientSecret }
       }}
       actions={{
         toggleEnabled: (event, id) => {
@@ -401,8 +505,11 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
           if (account) void deleteAccount(account)
         },
         addAccount: (event) => void addAccount(event as React.FormEvent),
-        toggleOAuthChooser: () => setOauthChooserOpen((open) => !open),
-        closeOAuthChooser: () => setOauthChooserOpen(false),
+        openOAuthForm: () => openOAuthForm(),
+        closeOAuthForm: () => closeOAuthForm(),
+        openOAuthAdd: () => openOAuthAdd(),
+        cancelOAuthAdd: () => cancelOAuthAdd(),
+        saveOAuthProvider: (event) => void saveOAuthProvider(event as React.FormEvent),
         oauthConnect: (_event, providerId) => void connectOAuth(String(providerId)),
         oauthReconnect: (_event, accountId) => {
           const account = accounts.find((item) => item.id === Number(accountId))
@@ -416,41 +523,6 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
   ) : (
         <section className="dialog-section" data-section="accounts">
           <h3>{t('settings.account')}</h3>
-          <div className="oauth-connect">
-            <button
-              type="button"
-              className="primary-button oauth-connect-button"
-              aria-expanded={oauthChooserOpen}
-              onClick={() => setOauthChooserOpen((open) => !open)}
-            >
-              {t('account.oauth_connect')}
-            </button>
-            {oauthChooserOpen ? (
-              <div className="oauth-chooser">
-                <div className="oauth-chooser-title">{t('account.oauth_choose')}</div>
-                {oauthProviders.length > 0 ? (
-                  <div className="oauth-buttons">
-                    {oauthProviders.map((provider) => (
-                      <button
-                        key={provider.id}
-                        type="button"
-                        className="ghost-button oauth-provider"
-                        disabled={Boolean(oauthBusy)}
-                        onClick={() => void connectOAuth(provider.id)}
-                      >
-                        {provider.name}
-                      </button>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="dialog-hint">{t('account.oauth_not_configured')}</p>
-                )}
-                <button type="button" className="ghost-button" onClick={() => setOauthChooserOpen(false)}>
-                  {t('actions.cancel')}
-                </button>
-              </div>
-            ) : null}
-          </div>
           {accounts.length === 0 ? <p className="dialog-hint">{t('account.no_mailboxes')}</p> : null}
           <ul className="label-settings-list">
             {accounts.map((account) => (
@@ -617,11 +689,94 @@ export function SettingsAccountsSection({ accounts, folders, onAccountsChanged, 
                 </button>
               </div>
             </form>
-          ) : (
-            <button type="button" className="primary-button account-add" onClick={openAddAccount}>
-              {t('account.add')}
-            </button>
-          )}
+          ) : null}
+          {!accountFormOpen && !oauthFormOpen ? (
+            <div className="account-add-row">
+              <button type="button" className="primary-button account-add" onClick={openAddAccount}>
+                {t('account.add')}
+              </button>
+              <button type="button" className="primary-button account-add account-add-oauth" onClick={openOAuthForm}>
+                {t('account.oauth_connect')}
+              </button>
+            </div>
+          ) : null}
+          {oauthFormOpen ? (
+            <div className="account-form oauth-form">
+              <h4 className="account-form-title">{t('account.oauth_form_title')}</h4>
+              {oauthProviders.length > 0 ? (
+                <div className="oauth-provider-list">
+                  {oauthProviders.map((provider) => (
+                    <div className="oauth-provider-row" key={provider.id}>
+                      <span className="oauth-provider-name">{provider.name}</span>
+                      <button
+                        type="button"
+                        className="primary-button oauth-provider-connect"
+                        disabled={Boolean(oauthBusy)}
+                        onClick={() => void connectOAuth(provider.id)}
+                      >
+                        {t('account.oauth_connect_provider')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="dialog-hint">{t('account.oauth_no_providers')}</p>
+              )}
+              {oauthAddOpen ? (
+                <form className="oauth-add-form" onSubmit={(event) => void saveOAuthProvider(event)}>
+                  <div className="account-form-row oauth-add-row">
+                    <span className="settings-label">{t('account.oauth_provider')}</span>
+                    <select
+                      value={oauthProviderId}
+                      aria-label={t('account.oauth_provider')}
+                      onChange={(event) => setOauthProviderId(event.target.value)}
+                    >
+                      {oauthCatalog.map((provider) => (
+                        <option key={provider.id} value={provider.id}>{provider.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <input
+                    value={oauthClientId}
+                    placeholder={t('account.oauth_client_id')}
+                    aria-label={t('account.oauth_client_id')}
+                    autoComplete="off"
+                    onChange={(event) => setOauthClientId(event.target.value)}
+                  />
+                  <input
+                    type="password"
+                    value={oauthClientSecret}
+                    placeholder={t('account.oauth_client_secret')}
+                    aria-label={t('account.oauth_client_secret')}
+                    autoComplete="new-password"
+                    onChange={(event) => setOauthClientSecret(event.target.value)}
+                  />
+                  {oauthRedirectURI ? (
+                    <p className="dialog-hint">{t('account.oauth_redirect_hint', { uri: oauthRedirectURI })}</p>
+                  ) : null}
+                  <p className="dialog-hint">{t('account.oauth_add_hint')}</p>
+                  <div className="rule-inline">
+                    <button type="button" className="ghost-button" onClick={cancelOAuthAdd}>
+                      {t('actions.cancel')}
+                    </button>
+                    <button type="submit" className="primary-button" disabled={oauthSaveBusy}>
+                      {oauthSaveBusy ? t('common.loading') : t('account.oauth_save_provider')}
+                    </button>
+                  </div>
+                </form>
+              ) : null}
+              {!oauthAddOpen ? (
+                <div className="rule-inline">
+                  <button type="button" className="ghost-button" onClick={openOAuthAdd}>
+                    {t('account.oauth_add_provider')}
+                  </button>
+                  <button type="button" className="ghost-button" onClick={closeOAuthForm}>
+                    {t('actions.cancel')}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </section>
   )
 

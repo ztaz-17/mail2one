@@ -47,6 +47,7 @@ interface State {
   failSecondPage: boolean
   threadNodes: Record<number, unknown[]>
   filesEnabled: boolean
+  oauthConfigured: string[]
   files: { id: number; folder_id: number; name: string; size: number; mime: string; created_at: string }[]
   fileFolders: { id: number; parent_id: number; name: string; created_at: string }[]
   holdBulk: boolean
@@ -129,6 +130,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     failSecondPage: options.failSecondPage ?? false,
     threadNodes: options.threadNodes ?? {},
     filesEnabled: options.filesEnabled ?? false,
+    oauthConfigured: ['google'],
     files: [],
     fileFolders: [],
     holdBulk: options.holdBulk ?? false,
@@ -249,7 +251,27 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       return
     }
     if (method === 'GET' && p === '/oauth/providers') {
-      await json({ providers: [{ id: 'google', name: 'Google' }, { id: 'yandex', name: 'Яндекс' }] })
+      const names: Record<string, string> = { google: 'Google', yandex: 'Яндекс' }
+      await json({ providers: state.oauthConfigured.map((id) => ({ id, name: names[id] ?? id })) })
+      return
+    }
+    if (method === 'GET' && p === '/oauth/catalog') {
+      const names: Record<string, string> = { google: 'Google', yandex: 'Яндекс' }
+      await json({
+        providers: Object.entries(names).map(([id, name]) => ({ id, name, configured: state.oauthConfigured.includes(id) })),
+        redirect_uri: 'https://mail.unr.ru/api/v1/oauth/callback'
+      })
+      return
+    }
+    if (method === 'PUT' && p.startsWith('/oauth/providers/')) {
+      const id = p.slice('/oauth/providers/'.length)
+      const payload = JSON.parse(body || '{}') as { client_id?: string; client_secret?: string }
+      if (!payload.client_id || !payload.client_secret) {
+        await json({ error: 'oauth.invalid', detail: 'нужны client_id и client_secret' }, 400)
+        return
+      }
+      if (!state.oauthConfigured.includes(id)) state.oauthConfigured.push(id)
+      await json({ ok: true })
       return
     }
     if (method === 'POST' && p === '/oauth/start') {
@@ -714,16 +736,41 @@ test('название ящика в списке окрашено в цвет �
   expect(color).toBe('rgb(0, 0, 255)')
 })
 
-test('OAuth: кнопка провайдера запускает подключение и показывает результат', async ({ page }) => {
+test('OAuth: две кнопки рядом, форма поставщиков, добавление ключей и подключение', async ({ page }) => {
   const state = await openApp(page, [{ id: 1 }], { route: '?settings=accounts' })
-  await page.locator('.oauth-connect-button').click()
-  await expect(page.locator('.oauth-provider')).toHaveCount(2)
-  await page.locator('.oauth-provider').first().click()
+  const buttons = page.locator('.account-add-row button')
+  await expect(buttons).toHaveCount(2)
+  const layout = await buttons.evaluateAll((els) => els.map((el) => {
+    const rect = el.getBoundingClientRect()
+    return { text: el.textContent?.trim(), top: Math.round(rect.top), left: Math.round(rect.left) }
+  }))
+  expect(layout.map((item) => item.text)).toEqual(['Подключить ящик', 'Подключить ящик OAuth'])
+  expect(layout[0].top).toBe(layout[1].top)
+  expect(layout[0].left).toBeLessThan(layout[1].left)
+  await page.locator('.account-add-oauth').click()
+  await expect(page.locator('.oauth-form')).toBeVisible()
+  await expect(page.locator('.account-add-row')).toHaveCount(0)
+  await expect(page.locator('.oauth-provider-row')).toHaveCount(1)
+  await page.locator('.oauth-form button').filter({ hasText: 'Добавить поставщика' }).click()
+  await expect(page.locator('.oauth-add-form')).toBeVisible()
+  await page.locator('.oauth-add-form select').selectOption('yandex')
+  await expect(page.locator('.oauth-add-form')).toContainText('https://mail.unr.ru/api/v1/oauth/callback')
+  await page.locator('.oauth-add-form input').first().fill('yandex-client-id')
+  await page.locator('.oauth-add-form input[type="password"]').fill('yandex-secret')
+  await page.locator('.oauth-add-form button[type="submit"]').click()
+  await expect.poll(() => {
+    const save = state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/yandex')
+    return save?.body ?? ''
+  }).toContain('"client_id":"yandex-client-id"')
+  expect(state.requests.find((r) => r.method === 'PUT' && r.path === '/oauth/providers/yandex')?.body).toContain('"client_secret":"yandex-secret"')
+  await expect(page.locator('.oauth-provider-row')).toHaveCount(2)
+  await expect(page.locator('.oauth-add-form')).toHaveCount(0)
+  await page.locator('.oauth-provider-row').filter({ hasText: 'Яндекс' }).locator('button').click()
   await page.waitForURL(/oauth=ok/)
   await expect(page.locator('.toast')).toContainText('OAuth')
   const start = state.requests.find((r) => r.method === 'POST' && r.path === '/oauth/start')
-  expect(start?.body).toContain('"provider":"google"')
-  await expect(page.locator('.oauth-connect')).toBeVisible()
+  expect(start?.body).toContain('"provider":"yandex"')
+  await expect(page.locator('.oauth-form')).toHaveCount(0)
 })
 
 test('общая папка: настройка картинок сохраняется', async ({ page }) => {

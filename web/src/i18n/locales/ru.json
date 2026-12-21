@@ -566,7 +566,7 @@
   "external.cancel": "Отмена",
   "help.select": "Выделить письмо в списке",
   "account.oauth_connect": "Подключить ящик OAuth",
-  "account.oauth_provider": "Через {provider}",
+  "account.oauth_provider": "Поставщик",
   "account.oauth_hint": "Вход через Google или Яндекс без пароля приложения. Провайдер должен быть настроен на сервере; после входа ящик появится в списке.",
   "account.oauth_badge": "OAuth",
   "account.oauth_reconnect": "Переподключить OAuth",
@@ -612,5 +612,17 @@
   "files.delete_folder_confirm": "Удалить папку «{name}»? Она должна быть пустой.",
   "virtual.images.load": "Загружать внешние картинки",
   "account.oauth_choose": "Выберите провайдера",
-  "account.oauth_not_configured": "OAuth пока не настроен на сервере. Один раз укажите client_id и client_secret Google или Яндекса в data/oauth.json (образец deploy/oauth.example.json) или в переменных окружения; после этого здесь появятся кнопки провайдеров."
+  "account.oauth_not_configured": "OAuth пока не настроен на сервере. Один раз укажите client_id и client_secret Google или Яндекса в data/oauth.json (образец deploy/oauth.example.json) или в переменных окружения; после этого здесь появятся кнопки провайдеров.",
+  "account.oauth_form_title": "Подключить ящик OAuth",
+  "account.oauth_form_hint": "Выберите провайдера, чтобы войти в ящик, или добавьте поставщика с Client ID и Client secret.",
+  "account.oauth_no_providers": "Поставщики ещё не добавлены. Нажмите «Добавить поставщика».",
+  "account.oauth_connect_provider": "Подключить",
+  "account.oauth_add_provider": "Добавить поставщика",
+  "account.oauth_client_id": "Client ID",
+  "account.oauth_client_secret": "Client secret",
+  "account.oauth_save_provider": "Сохранить",
+  "account.oauth_provider_saved": "Поставщик сохранён",
+  "account.oauth_fields_required": "Заполните поставщика, Client ID и Client secret",
+  "account.oauth_redirect_hint": "Redirect URI для регистрации приложения: {uri}",
+  "account.oauth_add_hint": "Client ID и Client secret выдаются при регистрации OAuth-приложения у выбранного провайдера. Ключи сохраняются на сервере в data/oauth.json."
 }

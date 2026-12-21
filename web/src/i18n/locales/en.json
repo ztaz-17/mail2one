@@ -566,7 +566,7 @@
   "external.cancel": "Cancel",
   "help.select": "Select the message in the list",
   "account.oauth_connect": "Connect mailbox with OAuth",
-  "account.oauth_provider": "With {provider}",
+  "account.oauth_provider": "Provider",
   "account.oauth_hint": "Sign in with Google or Yandex without an app password. The provider must be configured on the server; the mailbox will appear in the list after sign-in.",
   "account.oauth_badge": "OAuth",
   "account.oauth_reconnect": "Reconnect OAuth",
@@ -612,5 +612,17 @@
   "files.delete_folder_confirm": "Delete folder “{name}”? It must be empty.",
   "virtual.images.load": "Load external images",
   "account.oauth_choose": "Choose a provider",
-  "account.oauth_not_configured": "OAuth is not configured on the server yet. Add Google or Yandex client_id and client_secret once to data/oauth.json (see deploy/oauth.example.json) or environment variables; provider buttons will appear here."
+  "account.oauth_not_configured": "OAuth is not configured on the server yet. Add Google or Yandex client_id and client_secret once to data/oauth.json (see deploy/oauth.example.json) or environment variables; provider buttons will appear here.",
+  "account.oauth_form_title": "Connect mailbox with OAuth",
+  "account.oauth_form_hint": "Pick a provider to sign in to the mailbox, or add a provider with Client ID and Client secret.",
+  "account.oauth_no_providers": "No providers yet. Click “Add provider”.",
+  "account.oauth_connect_provider": "Connect",
+  "account.oauth_add_provider": "Add provider",
+  "account.oauth_client_id": "Client ID",
+  "account.oauth_client_secret": "Client secret",
+  "account.oauth_save_provider": "Save",
+  "account.oauth_provider_saved": "Provider saved",
+  "account.oauth_fields_required": "Fill in provider, Client ID and Client secret",
+  "account.oauth_redirect_hint": "Redirect URI for the OAuth app: {uri}",
+  "account.oauth_add_hint": "Client ID and Client secret are issued when you register the OAuth app with the selected provider. Keys are stored on the server in data/oauth.json."
 }

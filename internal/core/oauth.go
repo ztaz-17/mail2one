@@ -19,6 +19,14 @@ type OAuthProviderView struct {
 	Name string `json:"name"`
 }
 
+// OAuthCatalogView провайдер в каталоге для формы добавления: встроенные
+// пресеты и записи файла, в том числе ещё не настроенные.
+type OAuthCatalogView struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Configured bool   `json:"configured"`
+}
+
 // OAuthCallbackResult итог успешного входа через OAuth.
 type OAuthCallbackResult struct {
 	AccountID int64  `json:"account_id"`
@@ -32,6 +40,7 @@ var (
 	ErrOAuthState         = errors.New("core: OAuth-сессия устарела, начните вход заново")
 	ErrOAuthEmailMismatch = errors.New("core: OAuth вернул другой адрес ящика")
 	ErrOAuthNoRefresh     = errors.New("core: провайдер не выдал refresh_token")
+	ErrOAuthConfig        = errors.New("core: не удалось сохранить OAuth-провайдера")
 )
 
 // OAuthProviders отдаёт настроенных OAuth-провайдеров.
@@ -45,6 +54,30 @@ func (s *Service) OAuthProviders() ([]OAuthProviderView, error) {
 		out = append(out, OAuthProviderView{ID: p.ID, Name: p.Name})
 	}
 	return out, nil
+}
+
+// OAuthCatalog отдаёт всех известных провайдеров с признаком настройки.
+func (s *Service) OAuthCatalog() ([]OAuthCatalogView, error) {
+	all, err := oauth.All(s.cfg.DataDir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]OAuthCatalogView, 0, len(all))
+	for _, p := range all {
+		out = append(out, OAuthCatalogView{ID: p.ID, Name: p.Name, Configured: p.Configured()})
+	}
+	return out, nil
+}
+
+// SaveOAuthProvider сохраняет client_id/client_secret в data/oauth.json.
+func (s *Service) SaveOAuthProvider(ctx context.Context, id, clientID, clientSecret string) error {
+	if s.readOnly {
+		return errors.New("core: OAuth недоступен в read-only процессе")
+	}
+	if err := oauth.SaveProvider(s.cfg.DataDir, id, clientID, clientSecret); err != nil {
+		return fmt.Errorf("%w: %v", ErrOAuthConfig, err)
+	}
+	return nil
 }
 
 // OAuthStart создаёт state+PKCE и возвращает ссылку на согласие провайдера.

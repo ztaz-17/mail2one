@@ -3,6 +3,7 @@ package oauth
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -142,5 +143,68 @@ func TestUserEmailRejectsBadToken(t *testing.T) {
 	p := Provider{UserInfoURL: srv.URL, EmailFields: []string{"email"}}
 	if _, err := p.UserEmail(context.Background(), srv.Client(), "bad"); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("ожидалась ошибка 401: %v", err)
+	}
+}
+
+func TestSaveProviderWritesFileAndPreservesOthers(t *testing.T) {
+	dir := t.TempDir()
+	// Заранее есть кастомный провайдер и заготовка google без секрета.
+	initial := map[string]any{"providers": map[string]any{
+		"google": map[string]any{"name": "Google Custom"},
+		"custom": map[string]any{
+			"name": "Custom", "client_id": "cid", "client_secret": "sec",
+			"auth_url": "https://auth.example/a", "token_url": "https://auth.example/t", "userinfo_url": "https://auth.example/u",
+			"imap_host": "imap.example", "imap_port": 993, "smtp_host": "smtp.example", "smtp_port": 465,
+			"email_fields": []string{"mail"},
+		},
+	}}
+	raw, _ := json.Marshal(initial)
+	if err := os.WriteFile(filepath.Join(dir, "oauth.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SaveProvider(dir, "Google", " new-id ", " new-secret "); err != nil {
+		t.Fatalf("SaveProvider: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(dir, "oauth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("права oauth.json: %o", info.Mode().Perm())
+	}
+	all, err := All(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	google, ok := Find(all, "google")
+	if !ok || google.ClientID != "new-id" || google.ClientSecret != "new-secret" || google.Name != "Google Custom" {
+		t.Fatalf("google не сохранён/не смержен: %+v", google)
+	}
+	if google.IMAPHost != "imap.gmail.com" || google.AuthURL == "" {
+		t.Fatalf("пресет google потерян: %+v", google)
+	}
+	custom, ok := Find(all, "custom")
+	if !ok || custom.ClientID != "cid" || custom.ClientSecret != "sec" {
+		t.Fatalf("кастомный провайдер потерян: %+v", custom)
+	}
+
+	// Яндекс ещё не настроен, но его можно добавить.
+	if err := SaveProvider(dir, "yandex", "yid", "ysecret"); err != nil {
+		t.Fatalf("SaveProvider yandex: %v", err)
+	}
+	providers, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(providers) != 3 {
+		t.Fatalf("ожидались google, yandex, custom: %+v", providers)
+	}
+
+	if err := SaveProvider(dir, "nope", "id", "secret"); !errors.Is(err, ErrUnknownProvider) {
+		t.Fatalf("неизвестный провайдер: %v", err)
+	}
+	if err := SaveProvider(dir, "google", "", "secret"); err == nil {
+		t.Fatal("пустой client_id должен отклоняться")
 	}
 }

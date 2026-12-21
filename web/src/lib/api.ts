@@ -99,6 +99,12 @@ export interface OAuthProvider {
   name: string
 }
 
+export interface OAuthCatalogProvider {
+  id: string
+  name: string
+  configured: boolean
+}
+
 export interface Folder {
   id: number
   account_id: number
@@ -483,6 +489,12 @@ export const api = {
     request<{ signatures: Signature[] }>('/signatures', { method: 'PUT', body: JSON.stringify({ signatures }) }),
   accounts: () => request<{ accounts: Account[] }>('/accounts'),
   oauthProviders: () => request<{ providers: OAuthProvider[] }>('/oauth/providers'),
+  oauthCatalog: () => request<{ providers: OAuthCatalogProvider[]; redirect_uri: string }>('/oauth/catalog'),
+  oauthSaveProvider: (id: string, clientId: string, clientSecret: string) =>
+    request<{ ok: boolean }>(`/oauth/providers/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret })
+    }),
   plugins: () => request<{ plugins: PluginInfo[] }>('/plugins'),
   setPlugin: (id: string, enabled: boolean) =>
     request<{ ok: boolean }>(`/plugins/${encodeURIComponent(id)}`, {

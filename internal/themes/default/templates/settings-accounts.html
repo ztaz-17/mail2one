@@ -2,32 +2,6 @@
   <h3 data-i18n="settings.account"></h3>
   <p class="dialog-hint" data-i18n="settings.accounts_hint"></p>
   <p class="dialog-hint" data-if="accountsEmpty" data-i18n="account.no_mailboxes"></p>
-  <div class="oauth-connect">
-    <button
-      type="button"
-      class="primary-button oauth-connect-button"
-      data-action="toggleOAuthChooser"
-      data-i18n="account.oauth_connect"
-    ></button>
-    <div class="oauth-chooser" data-if="oauthChooserOpen">
-      <p class="oauth-chooser-title" data-i18n="account.oauth_choose"></p>
-      <div class="oauth-buttons" data-if="oauthAvailable">
-        <div data-repeat="oauthProviders">
-          <button
-            type="button"
-            class="ghost-button oauth-provider"
-            data-action="oauthConnect"
-            data-action-arg-field="id"
-            data-field="label"
-          ></button>
-        </div>
-      </div>
-      <p class="dialog-hint" data-if="!oauthAvailable" data-i18n="account.oauth_not_configured"></p>
-      <div class="rule-inline">
-        <button type="button" class="ghost-button" data-action="closeOAuthChooser" data-i18n="actions.cancel"></button>
-      </div>
-    </div>
-  </div>
   <ul class="label-settings-list">
     <div data-repeat="accounts">
       <li class="label-settings-row account-row" data-class-extra="is-disabled" data-class-if="disabled">
@@ -99,5 +73,48 @@
       <button type="submit" class="primary-button" data-disabled-if="accountBusy" data-field="addLabel"></button>
     </div>
   </form>
-  <button type="button" class="primary-button account-add" data-if="!showAddAccount" data-action="showAdd" data-i18n="account.add"></button>
+  <div class="account-add-row" data-if="accountAddRowVisible">
+    <button type="button" class="primary-button account-add" data-action="showAdd" data-i18n="account.add"></button>
+    <button type="button" class="primary-button account-add account-add-oauth" data-action="openOAuthForm" data-i18n="account.oauth_connect"></button>
+  </div>
+  <div class="account-form oauth-form" data-if="oauthFormOpen">
+    <h4 class="settings-group-title account-form-title" data-i18n="account.oauth_form_title"></h4>
+    <p class="dialog-hint" data-i18n="account.oauth_form_hint"></p>
+    <div class="oauth-provider-list" data-if="oauthAvailable">
+      <div data-repeat="oauthProviders">
+        <div class="oauth-provider-row">
+          <span class="oauth-provider-name" data-field="name"></span>
+          <button
+            type="button"
+            class="primary-button oauth-provider-connect"
+            data-action="oauthConnect"
+            data-action-arg-field="id"
+            data-disabled-if="oauthBusy"
+            data-i18n="account.oauth_connect_provider"
+          ></button>
+        </div>
+      </div>
+    </div>
+    <p class="dialog-hint" data-if="!oauthAvailable" data-i18n="account.oauth_no_providers"></p>
+    <form class="oauth-add-form" data-if="oauthAddOpen" data-action="saveOAuthProvider">
+      <div class="account-form-row oauth-add-row">
+        <span class="settings-label" data-i18n="account.oauth_provider"></span>
+        <select data-model="oauthProviderId" data-attr-aria-label="oauthProviderLabel">
+          <option data-repeat="oauthCatalog" data-attr-value="id" data-field="name"></option>
+        </select>
+      </div>
+      <input data-model="oauthClientId" data-attr-placeholder="oauthClientIdLabel" data-attr-aria-label="oauthClientIdLabel" autocomplete="off" />
+      <input type="password" data-model="oauthClientSecret" data-attr-placeholder="oauthClientSecretLabel" data-attr-aria-label="oauthClientSecretLabel" autocomplete="new-password" />
+      <p class="dialog-hint" data-if="oauthRedirectHint" data-field="oauthRedirectHint"></p>
+      <p class="dialog-hint" data-i18n="account.oauth_add_hint"></p>
+      <div class="rule-inline">
+        <button type="button" class="ghost-button" data-action="cancelOAuthAdd" data-i18n="actions.cancel"></button>
+        <button type="submit" class="primary-button" data-disabled-if="oauthSaveBusy" data-field="oauthSaveLabel"></button>
+      </div>
+    </form>
+    <div class="rule-inline" data-if="!oauthAddOpen">
+      <button type="button" class="ghost-button" data-action="openOAuthAdd" data-i18n="account.oauth_add_provider"></button>
+      <button type="button" class="ghost-button" data-action="closeOAuthForm" data-i18n="actions.cancel"></button>
+    </div>
+  </div>
 </section>

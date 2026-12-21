@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -93,10 +94,30 @@ type fileConfig struct {
 	Providers map[string]Provider `json:"providers"`
 }
 
-// Load собирает провайдеров: встроенные пресеты + data/oauth.json (если есть)
-// + переменные окружения MAIL2ONE_OAUTH_<ID>_CLIENT_ID/SECRET. Возвращаются
-// только настроенные провайдеры (есть client_id и адреса).
+// ErrUnknownProvider неизвестный id провайдера при сохранении настроек.
+var ErrUnknownProvider = errors.New("oauth: неизвестный провайдер")
+
+// Load собирает настроенных провайдеров: встроенные пресеты + data/oauth.json
+// (если есть) + переменные окружения MAIL2ONE_OAUTH_<ID>_CLIENT_ID/SECRET.
+// Возвращаются только настроенные провайдеры (есть client_id и адреса).
 func Load(dataDir string) ([]Provider, error) {
+	all, err := All(dataDir)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Provider, 0, len(all))
+	for _, p := range all {
+		if p.Configured() {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// All возвращает все известные провайдеры: встроенные пресеты, записи из
+// data/oauth.json и переменные окружения, включая ещё не настроенные. Нужен
+// форме добавления поставщика, чтобы показать список доступных.
+func All(dataDir string) ([]Provider, error) {
 	all := defaults()
 	path := filepath.Join(dataDir, "oauth.json")
 	if raw, err := os.ReadFile(path); err == nil {
@@ -135,9 +156,6 @@ func Load(dataDir string) ([]Provider, error) {
 		}
 		if v := strings.TrimSpace(os.Getenv(prefix + "CLIENT_SECRET")); v != "" {
 			p.ClientSecret = v
-		}
-		if !p.Configured() {
-			continue
 		}
 		out = append(out, p)
 	}
@@ -201,6 +219,81 @@ func mergeProvider(base, over Provider) Provider {
 	}
 	base.ID = over.ID
 	return base
+}
+
+var saveProviderMu sync.Mutex
+
+// SaveProvider сохраняет client_id/client_secret провайдера в data/oauth.json,
+// не трогая остальные записи. Файл пишется атомарно с правами 0600; Load
+// читает его на каждый запрос, поэтому перезапуск не нужен. Неизвестный id
+// (не пресет и не существующая запись) отклоняется.
+func SaveProvider(dataDir, id, clientID, clientSecret string) error {
+	id = strings.ToLower(strings.TrimSpace(id))
+	clientID = strings.TrimSpace(clientID)
+	clientSecret = strings.TrimSpace(clientSecret)
+	if id == "" {
+		return errors.New("oauth: пустой id провайдера")
+	}
+	if clientID == "" || clientSecret == "" {
+		return errors.New("oauth: нужны client_id и client_secret")
+	}
+	saveProviderMu.Lock()
+	defer saveProviderMu.Unlock()
+
+	path := filepath.Join(dataDir, "oauth.json")
+	file := fileConfig{Providers: map[string]Provider{}}
+	if raw, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(raw, &file); err != nil {
+			return fmt.Errorf("oauth: разбор %s: %w", path, err)
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("oauth: чтение %s: %w", path, err)
+	}
+	if file.Providers == nil {
+		file.Providers = map[string]Provider{}
+	}
+	if _, known := defaults()[id]; !known {
+		if _, exists := file.Providers[id]; !exists {
+			return fmt.Errorf("%w: %s", ErrUnknownProvider, id)
+		}
+	}
+	entry := file.Providers[id]
+	entry.ClientID = clientID
+	entry.ClientSecret = clientSecret
+	file.Providers[id] = entry
+
+	raw, err := json.MarshalIndent(file, "", "  ")
+	if err != nil {
+		return fmt.Errorf("oauth: сериализация: %w", err)
+	}
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return fmt.Errorf("oauth: каталог данных: %w", err)
+	}
+	tmp, err := os.CreateTemp(dataDir, ".oauth-*.json")
+	if err != nil {
+		return fmt.Errorf("oauth: временный файл: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer os.Remove(tmpName)
+	if err := tmp.Chmod(0o600); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("oauth: права файла: %w", err)
+	}
+	if _, err := tmp.Write(append(raw, '\n')); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("oauth: запись: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("oauth: синхронизация: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("oauth: закрытие: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("oauth: сохранение %s: %w", path, err)
+	}
+	return nil
 }
 
 // Configured проверяет, что провайдер готов к использованию.

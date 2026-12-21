@@ -615,3 +615,95 @@
     max-width: 38%;
   }
 }
+
+/* Две кнопки подключения ящика рядом: обычный и OAuth. */
+.settings-page .account-add-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.settings-page .account-add-row .account-add {
+  margin-top: 0;
+}
+
+/* Форма «Подключить ящик OAuth»: список поставщиков и добавление своих ключей. */
+.settings-page .account-form.oauth-form {
+  gap: 10px;
+}
+.settings-page .oauth-form .account-form-title {
+  margin: 0;
+}
+.settings-page .oauth-form .dialog-hint {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.settings-page .oauth-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-page .oauth-provider-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 8px 6px 12px;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, .12));
+  border-radius: var(--radius-md, 12px);
+  background: var(--color-surface, transparent);
+}
+.settings-page .oauth-provider-name {
+  min-width: 0;
+  color: var(--color-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-page .oauth-provider-connect {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+}
+.settings-page .oauth-add-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--color-border, rgba(0, 0, 0, .12));
+  border-radius: var(--radius-md, 12px);
+  background: var(--color-surface, transparent);
+}
+.settings-page .oauth-add-form .account-form-row {
+  grid-template-columns: 86px minmax(0, 1fr);
+}
+.settings-page .oauth-add-form input,
+.settings-page .oauth-add-form select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--color-border-strong, rgba(0, 0, 0, .2));
+  border-radius: var(--radius-field, 8px);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  font-size: 12.5px;
+}
+.settings-page .oauth-add-form .rule-inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 720px) {
+  .settings-page .account-add-row {
+    align-items: stretch;
+  }
+  .settings-page .account-add-row .account-add {
+    flex: 1 1 auto;
+  }
+}

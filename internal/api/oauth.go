@@ -38,6 +38,39 @@ func (s *Server) handleOAuthProviders(w http.ResponseWriter, r *http.Request) er
 	return nil
 }
 
+type oauthSaveRequest struct {
+	ClientID     string `json:"client_id"`
+	ClientSecret string `json:"client_secret"`
+}
+
+// handleOAuthCatalog отдаёт всех известных провайдеров (включая ещё не
+// настроенные) и точный redirect_uri для формы добавления поставщика.
+func (s *Server) handleOAuthCatalog(w http.ResponseWriter, r *http.Request) error {
+	providers, err := s.core.OAuthCatalog()
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"providers":    providers,
+		"redirect_uri": s.publicBaseURL(r) + "/api/v1/oauth/callback",
+	})
+	return nil
+}
+
+// handleOAuthSaveProvider сохраняет client_id/client_secret в data/oauth.json.
+// Секрет обратно не возвращается; форма после сохранения перечитывает список.
+func (s *Server) handleOAuthSaveProvider(w http.ResponseWriter, r *http.Request) error {
+	var req oauthSaveRequest
+	if err := decodeJSON(r, &req); err != nil {
+		return err
+	}
+	if err := s.core.SaveOAuthProvider(r.Context(), r.PathValue("id"), req.ClientID, req.ClientSecret); err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+	return nil
+}
+
 type oauthStartRequest struct {
 	Provider  string `json:"provider"`
 	AccountID int64  `json:"account_id,omitempty"`

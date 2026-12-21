@@ -19,7 +19,7 @@ func TestValidLabelKeyword(t *testing.T) {
 }
 
 func TestKeywordIsLabel(t *testing.T) {
-	for _, flag := range []string{"\\Seen", "\\Flagged", "$Junk", "$Label1", ""} {
+	for _, flag := range []string{"\\Seen", "\\Flagged", "$Junk", "$Label1", "", "encrypted", "Encrypted", "system_hamon", "system_ham", "SYSTEM_SPAM"} {
 		if keywordIsLabel(flag) {
 			t.Errorf("%q не должен считаться меткой", flag)
 		}

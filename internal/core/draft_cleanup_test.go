@@ -481,17 +481,37 @@ func TestDraftMoveFromListClearsDraftState(t *testing.T) {
 		t.Fatalf("метки остались: %+v", labels)
 	}
 	jobs := queuedJobs(t, svc)
-	foundMove := false
+	foundMove, foundKeywords := false, false
+	var moveID, keywordsID int64
 	for _, job := range jobs {
 		if job.Kind == contracts.ActionDraftDelete && job.MessageID == view.MessageID {
 			t.Fatalf("перенос черновика не должен ставить draft_delete: %+v", job)
 		}
+		if job.Kind == contracts.ActionDraftKeywords && job.MessageID == view.MessageID && job.Folder == "Drafts" {
+			hasPending, hasError := false, false
+			for _, key := range job.Remove {
+				if key == pendingKeyword {
+					hasPending = true
+				}
+				if key == errorKeyword {
+					hasError = true
+				}
+			}
+			if hasPending && hasError {
+				foundKeywords = true
+				keywordsID = job.ID
+			}
+		}
 		if job.Kind == contracts.ActionMove && job.MessageID == view.MessageID && job.Target == "INBOX" {
 			foundMove = true
+			moveID = job.ID
 		}
 	}
 	if !foundMove {
 		t.Fatalf("ожидался ActionMove в INBOX: %+v", jobs)
+	}
+	if !foundKeywords || keywordsID > moveID {
+		t.Fatalf("снятие pending/error должно идти до переноса: %+v", jobs)
 	}
 }
 

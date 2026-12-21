@@ -59,16 +59,16 @@ func (s *Service) moveMessage(ctx context.Context, messageID, targetFolderID int
 	// Локальная запись, очередь и хук коммитятся одной транзакцией:
 	// HTTP-ответ не ждёт IMAP, а падение не оставит полуприменённое состояние.
 	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if source.Role == "drafts" {
+			if derr := s.dropDraftStateTx(tx, message, source.Name); derr != nil {
+				return derr
+			}
+		}
 		if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
 			Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
 			Target: target.Name, MessageID: message.MessageID,
 		}); err != nil {
 			return err
-		}
-		if source.Role == "drafts" {
-			if derr := s.dropDraftStateTx(tx, message); derr != nil {
-				return derr
-			}
 		}
 		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 			return err
@@ -150,7 +150,9 @@ func (s *Service) moveMessageAcrossAccounts(ctx context.Context, message store.M
 		return err
 	}
 	if source.Role == "drafts" {
-		if derr := s.dropDraftState(ctx, message); derr != nil {
+		// Серверную копию уже перенесли через APPEND: ключевые слова не
+		// переносятся, поэтому чистим только локальное состояние.
+		if derr := s.dropDraftState(ctx, message, ""); derr != nil {
 			return derr
 		}
 	}
@@ -177,15 +179,15 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 	}
 	if source.Role == "trash" {
 		return s.st.WithTx(ctx, func(tx context.Context) error {
+			if source.Role == "trash" {
+				if derr := s.dropDraftStateTx(tx, message, ""); derr != nil {
+					return derr
+				}
+			}
 			if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
 				Kind: contracts.ActionDelete, Folder: source.Name, UID: message.UID,
 			}); err != nil {
 				return err
-			}
-			if source.Role == "trash" {
-				if derr := s.dropDraftStateTx(tx, message); derr != nil {
-					return derr
-				}
 			}
 			if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 				return err
@@ -206,16 +208,16 @@ func (s *Service) deleteMessage(ctx context.Context, messageID int64, triggerSyn
 		return err
 	}
 	return s.st.WithTx(ctx, func(tx context.Context) error {
+		if source.Role == "drafts" {
+			if derr := s.dropDraftStateTx(tx, message, source.Name); derr != nil {
+				return derr
+			}
+		}
 		if err := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
 			Kind: contracts.ActionMove, Folder: source.Name, UID: message.UID,
 			Target: trash.Name, MessageID: message.MessageID,
 		}); err != nil {
 			return err
-		}
-		if source.Role == "drafts" {
-			if derr := s.dropDraftStateTx(tx, message); derr != nil {
-				return derr
-			}
 		}
 		if err := s.st.DeleteMessage(tx, message.ID); err != nil {
 			return err

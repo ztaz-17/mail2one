@@ -596,7 +596,7 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 // массовым действием, из другого клиента). Само письмо при этом двигает или
 // удаляет ActionMove/ActionDelete, поэтому draft_delete здесь НЕ ставим.
 // Outbox снимается: перенесённый или удалённый черновик отправлять нельзя.
-func (s *Service) dropDraftStateTx(tx context.Context, message store.Message) error {
+func (s *Service) dropDraftStateTx(tx context.Context, message store.Message, sourceFolder string) error {
 	if message.MessageID == "" {
 		return nil
 	}
@@ -610,21 +610,35 @@ func (s *Service) dropDraftStateTx(tx context.Context, message store.Message) er
 	if draft.AccountID != message.AccountID {
 		return nil
 	}
+	hadOutbox := false
 	if item, oerr := s.st.GetOutbox(tx, message.MessageID); oerr == nil && item.AccountID == message.AccountID {
 		if derr := s.st.DeleteOutbox(tx, message.MessageID); derr != nil {
 			return derr
 		}
+		hadOutbox = true
 	}
-	if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, message.AccountID, message.MessageID); lerr != nil {
+	removedLabels, lerr := s.st.RemoveSystemLabelsForMessage(tx, message.AccountID, message.MessageID)
+	if lerr != nil {
 		return lerr
+	}
+	// Если на серверной копии могли остаться pending/error, снимаем их до
+	// переноса/удаления письма. Действие ставится раньше ActionMove, чтобы
+	// метка не уехала вместе с черновиком в другую папку.
+	if sourceFolder != "" && (hadOutbox || removedLabels > 0) {
+		if qerr := s.enqueueAction(tx, message.AccountID, contracts.ActionJob{
+			Kind: contracts.ActionDraftKeywords, Folder: sourceFolder, MessageID: message.MessageID,
+			Remove: []string{pendingKeyword, errorKeyword},
+		}); qerr != nil {
+			return qerr
+		}
 	}
 	return s.st.DeleteDraft(tx, message.MessageID)
 }
 
 // dropDraftState применяет dropDraftStateTx вне уже открытой транзакции.
-func (s *Service) dropDraftState(ctx context.Context, message store.Message) error {
+func (s *Service) dropDraftState(ctx context.Context, message store.Message, sourceFolder string) error {
 	return s.st.WithTx(ctx, func(tx context.Context) error {
-		if err := s.dropDraftStateTx(tx, message); err != nil {
+		if err := s.dropDraftStateTx(tx, message, sourceFolder); err != nil {
 			return err
 		}
 		s.BroadcastEventCtx(tx, "mail")

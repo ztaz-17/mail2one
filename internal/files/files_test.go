@@ -196,3 +196,43 @@ func TestFilesCleanTemp(t *testing.T) {
 		t.Fatal("посторонний файл не должен удаляться")
 	}
 }
+
+func TestFilesTrashRestorePurge(t *testing.T) {
+	ctx := context.Background()
+	svc, _, dir := newTestFiles(t, Limits{Quota: 10000, MaxFile: 1000})
+	file, err := svc.Upload(ctx, 0, "отчёт.txt", "text/plain", strings.NewReader("данные"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	trashed, err := svc.TrashFile(ctx, file.ID)
+	if err != nil || trashed.DeletedAt == "" || trashed.DeleteAfter == "" {
+		t.Fatalf("корзина: %+v, %v", trashed, err)
+	}
+	if list, _ := svc.List(ctx, 0); len(list.Files) != 0 {
+		t.Fatalf("файл не должен быть виден в папке: %+v", list.Files)
+	}
+	trash, err := svc.ListTrash(ctx)
+	if err != nil || len(trash) != 1 || trash[0].ID != file.ID {
+		t.Fatalf("содержимое корзины: %+v, %v", trash, err)
+	}
+	restored, err := svc.RestoreFile(ctx, file.ID)
+	if err != nil || restored.DeletedAt != "" || restored.Name != "отчёт.txt" {
+		t.Fatalf("восстановление: %+v, %v", restored, err)
+	}
+	if list, _ := svc.List(ctx, 0); len(list.Files) != 1 {
+		t.Fatalf("файл не вернулся в папку: %+v", list.Files)
+	}
+	if _, err := svc.TrashFile(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	movedToTrash, err := svc.DeleteFileOrTrash(ctx, file.ID)
+	if err != nil || movedToTrash {
+		t.Fatalf("удаление из корзины должно быть окончательным: moved=%v err=%v", movedToTrash, err)
+	}
+	if trash, _ := svc.ListTrash(ctx); len(trash) != 0 {
+		t.Fatalf("корзина должна опустеть: %+v", trash)
+	}
+	if entries, _ := os.ReadDir(dir + "/files/blobs"); len(entries) != 0 {
+		t.Fatalf("blob не удалён: %v", entries)
+	}
+}

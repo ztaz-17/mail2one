@@ -53,6 +53,8 @@ func (s *Server) routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/v1/files", s.authRequired(s.wrap(s.handleFilesList)))
 	mux.HandleFunc("GET /api/v1/files/settings", s.authRequired(s.wrap(s.handleFilesSettings)))
 	mux.HandleFunc("PUT /api/v1/files/settings", s.authRequired(s.wrap(s.handleSaveFilesSettings)))
+	mux.HandleFunc("GET /api/v1/files/trash", s.authRequired(s.wrap(s.handleFilesTrash)))
+	mux.HandleFunc("POST /api/v1/files/{id}/restore", s.authRequired(s.wrap(s.handleFileRestore)))
 	mux.HandleFunc("POST /api/v1/files/upload", s.authRequired(s.wrap(s.handleFileUpload)))
 	mux.HandleFunc("POST /api/v1/files/attachments", s.authRequired(s.wrap(s.handleFileAttachmentUpload)))
 	mux.HandleFunc("POST /api/v1/files/{id}/link", s.authRequired(s.wrap(s.handleFileCreateLink)))

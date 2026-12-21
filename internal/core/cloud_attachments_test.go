@@ -174,14 +174,46 @@ func TestCloudLinkRetentionAndDownload(t *testing.T) {
 		t.Fatalf("недопустимый срок файла: %v", err)
 	}
 	// «Не удалять» глобально: у новой ссылки нет срока.
-	if _, err := svc.SetFilesRetentionDays(ctx, 0); err != nil {
+	// Корзина облака: ссылка умирает сразу, восстановление возвращает файл,
+	// но старая ссылка уже не работает.
+	if _, err := svc.Files().TrashFile(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, f, err := svc.PublicFile(ctx, link.Token); err == nil {
+		_ = f.Close()
+		t.Fatal("ссылка на файл в корзине не должна работать")
+	}
+	if _, err := svc.ResolveCloudAttachments(ctx, []CloudAttachmentRef{{FileID: file.ID, Token: link.Token}}, "https://mail.unr.ru"); !errors.Is(err, ErrCloudAttachment) {
+		t.Fatalf("вложение из корзины должно отклоняться: %v", err)
+	}
+	if _, err := svc.Files().RestoreFile(ctx, file.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, f, err := svc.PublicFile(ctx, link.Token); err == nil {
+		_ = f.Close()
+		t.Fatal("старая ссылка не должна оживать после восстановления")
+	}
+	if _, err := svc.Files().UpdateFile(ctx, file.ID, "договор.pdf", intPtr(0)); err != nil {
+		t.Fatal(err)
+	}
+	restoredLink, err := svc.CreateFileLink(ctx, file.ID, "https://mail.unr.ru")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, f, err := svc.PublicFile(ctx, restoredLink.Token); err != nil {
+		t.Fatalf("новая ссылка после восстановления: %v", err)
+	} else {
+		_ = f.Close()
+	}
+
+	if _, _, err := svc.SetFilesRetentionDays(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
 	foreverGlobal, err := svc.CreateFileLink(ctx, file.ID, "https://mail.unr.ru")
 	if err != nil || foreverGlobal.ExpiresAt != "" {
 		t.Fatalf("бессрочная ссылка: %+v, %v", foreverGlobal, err)
 	}
-	if _, err := svc.SetFilesRetentionDays(ctx, 45); err == nil {
+	if _, _, err := svc.SetFilesRetentionDays(ctx, 45); err == nil {
 		t.Fatal("недопустимый срок должен отклоняться")
 	}
 }

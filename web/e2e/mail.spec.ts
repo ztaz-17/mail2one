@@ -52,6 +52,7 @@ interface State {
   oauthConfigured: string[]
   oauthProviderNames: Record<string, string>
   files: { id: number; folder_id: number; name: string; size: number; mime: string; retention_days?: number; created_at: string }[]
+  trash: { id: number; folder_id: number; name: string; size: number; mime: string; retention_days?: number; created_at: string; deleted_at: string; delete_after: string }[]
   fileFolders: { id: number; parent_id: number; name: string; created_at: string }[]
   holdBulk: boolean
   bulkStarted: Promise<void>
@@ -179,6 +180,7 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
     oauthConfigured: ['google'],
     oauthProviderNames: { google: 'Google' },
     files: [],
+    trash: [],
     fileFolders: [],
     holdBulk: options.holdBulk ?? false,
     bulkStarted,
@@ -334,10 +336,35 @@ async function openApp(page: Page, messages: SeedMessage[], options: { route?: s
       await json(file)
       return
     }
+    if (method === 'GET' && p === '/files/trash') {
+      if (!state.filesEnabled) { await json({ error: 'files.disabled' }, 403); return }
+      await json({ files: state.trash, quarantine_days: 30 })
+      return
+    }
+    if (method === 'POST' && p.startsWith('/files/') && p.endsWith('/restore')) {
+      const id = Number(p.split('/')[2])
+      const item = state.trash.find((f) => f.id === id)
+      if (!item) { await json({ error: 'files.not_found' }, 404); return }
+      state.trash = state.trash.filter((f) => f.id !== id)
+      const { deleted_at: _deleted, delete_after: _after, ...file } = item
+      state.files.push(file)
+      await json(file)
+      return
+    }
     if (method === 'DELETE' && p.startsWith('/files/')) {
       const id = Number(p.split('/').pop())
-      state.files = state.files.filter((f) => f.id !== id)
-      await json({ ok: true })
+      const inTrash = state.trash.find((f) => f.id === id)
+      if (inTrash) {
+        state.trash = state.trash.filter((f) => f.id !== id)
+        await json({ ok: true, trashed: false })
+        return
+      }
+      const file = state.files.find((f) => f.id === id)
+      if (file) {
+        state.files = state.files.filter((f) => f.id !== id)
+        state.trash.push({ ...file, deleted_at: '2026-01-02T12:00:00Z', delete_after: '2026-02-01T12:00:00Z' })
+      }
+      await json({ ok: true, trashed: true })
       return
     }
     if (method === 'GET' && p === '/oauth/providers') {
@@ -661,17 +688,23 @@ test('ошибка автоподгрузки показывает кнопку 
   expect(state.requests.some((r) => r.path === '/messages' && r.query.includes('before_id=0'))).toBe(true)
 })
 
-test('черновик с вложением открывается в композере с файлом', async ({ page }) => {
+test('черновик с вложением сразу открывается в композере с файлом', async ({ page }) => {
   const state = await openApp(page, [
     { id: 10, folder_id: 3, message_id: 'draft-1@test', subject: 'Черновик с файлом' }
   ], { route: '?folder=3&message=10' })
-  await expect(page.locator('.reading-pane')).toBeVisible()
-  await page.locator('.reading-draft button').filter({ hasText: 'Редактировать' }).click()
   const composer = page.locator('.compose-pane')
   await expect(composer).toBeVisible()
+  await expect(page.locator('.reading-draft')).toHaveCount(0)
   await expect(composer.locator('.compose-file-name')).toHaveText('отчёт.txt')
   await expect(composer.locator('.compose-file-size')).not.toHaveText('')
   expect(state.requests.some((r) => r.method === 'GET' && r.path === '/drafts/draft-1@test/attachments/0')).toBe(true)
+})
+
+test('черновик из списка открывается сразу в редакторе', async ({ page }) => {
+  await openApp(page, [{ id: 10, folder_id: 3, message_id: 'draft-1@test', subject: 'Черновик с файлом' }], { route: '?folder=3' })
+  await page.locator('.mail-row').first().click()
+  await expect(page.locator('.compose-pane')).toBeVisible()
+  await expect(page.locator('.reading-draft')).toHaveCount(0)
 })
 
 test('HTML-композер: форматирование и HTML в черновике', async ({ page }) => {
@@ -1099,6 +1132,49 @@ test('Письмо: автосохранения нет, кнопка Сохра
   await expect.poll(() => state.requests.some((r) => r.method === 'POST' && r.path === '/drafts/save')).toBe(true)
   const saved = state.requests.find((r) => r.method === 'POST' && r.path === '/drafts/save')
   expect(saved?.body).toContain('Текст для сохранения')
+  // «Сохранить» сохраняет и закрывает форму.
+  await expect(composer).toHaveCount(0)
+})
+
+test('Письмо: меню «Отправить позже» закрывается по клику вне и по Esc', async ({ page }) => {
+  await openApp(page, [{ id: 1, subject: 'Письмо' }])
+  await page.locator('.app-sidebar .compose-button').click()
+  const composer = page.locator('.compose-pane')
+  await expect(composer).toBeVisible()
+  const details = composer.locator('details.send-later')
+  await details.locator('summary').click()
+  expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(true)
+  await composer.locator('label.field').filter({ hasText: 'Тема' }).locator('input').click()
+  expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false)
+  await details.locator('summary').click()
+  await page.keyboard.press('Escape')
+  expect(await details.evaluate((el) => (el as HTMLDetailsElement).open)).toBe(false)
+})
+
+test('Облако: удаление в корзину, восстановление и удаление навсегда', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?files=1', filesEnabled: true })
+  page.on('dialog', (dialog) => void dialog.accept())
+  state.files.push({ id: 60, folder_id: 0, name: 'в-корзину.txt', size: 100, mime: 'text/plain', retention_days: -1, created_at: '2026-01-01T12:00:00Z' })
+  await page.reload()
+  const row = page.locator('.files-file-row').filter({ hasText: 'в-корзину.txt' })
+  await row.locator('.files-row-actions button').nth(1).click()
+  await expect.poll(() => state.trash.length).toBe(1)
+  await page.locator('.files-actions button').filter({ hasText: 'Корзина' }).click()
+  const trashRow = page.locator('.files-trash-row').filter({ hasText: 'в-корзину.txt' })
+  await expect(trashRow).toBeVisible()
+  await expect(trashRow).toContainText('1 февр')
+  await trashRow.locator('.files-restore').click()
+  await expect(page.locator('.files-state')).toContainText('Корзина пуста')
+  await page.locator('.files-actions button').filter({ hasText: 'К файлам' }).click()
+  await expect(page.locator('.files-file-row').filter({ hasText: 'в-корзину.txt' })).toBeVisible()
+  // Ещё раз в корзину и удаляем навсегда.
+  await page.locator('.files-file-row').filter({ hasText: 'в-корзину.txt' }).locator('.files-row-actions button').nth(1).click()
+  await expect.poll(() => state.trash.length).toBe(1)
+  await page.locator('.files-actions button').filter({ hasText: 'Корзина' }).click()
+  await page.locator('.files-trash-row').filter({ hasText: 'в-корзину.txt' }).locator('.files-purge').click()
+  await expect(page.locator('.files-state')).toContainText('Корзина пуста')
+  expect(state.files.some((file) => file.id === 60)).toBe(false)
+  expect(state.trash.some((file) => file.id === 60)).toBe(false)
 })
 
 test('Облако: при выключенном плагине страница предлагает его включить', async ({ page }) => {

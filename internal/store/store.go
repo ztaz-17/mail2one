@@ -196,6 +196,7 @@ CREATE TABLE IF NOT EXISTS files (
 	blob TEXT NOT NULL UNIQUE,
 	sha256 TEXT NOT NULL DEFAULT '',
 	retention_days INTEGER NOT NULL DEFAULT -1,
+	deleted_at INTEGER NOT NULL DEFAULT 0,
 	created_at INTEGER NOT NULL,
 	updated_at INTEGER NOT NULL,
 	UNIQUE(folder_id, name)
@@ -433,6 +434,9 @@ func (s *Store) migrate() error {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "files", "retention_days", "INTEGER NOT NULL DEFAULT -1"); err != nil {
+		return err
+	}
+	if err := s.ensureColumn(ctx, "files", "deleted_at", "INTEGER NOT NULL DEFAULT 0"); err != nil {
 		return err
 	}
 	if err := s.ensureColumn(ctx, "rules", "position", "INTEGER NOT NULL DEFAULT 0"); err != nil {

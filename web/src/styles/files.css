@@ -1059,3 +1059,30 @@
   .files-file-row .files-size { width: 54px; }
   .files-file-row .files-delete-at { width: 92px; white-space: normal; }
 }
+
+/* Корзина облака: карантин 30 дней. */
+.files-trash-hint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--color-text-muted);
+}
+.files-trash-head .files-th-actions,
+.files-trash-row .files-row-actions {
+  width: 148px;
+}
+.files-trash-row .files-restore {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.files-trash-row .files-purge {
+  color: var(--color-danger, #b3261e);
+}
+@media (max-width: 720px) {
+  .files-trash-head .files-th-actions,
+  .files-trash-row .files-row-actions {
+    width: auto;
+  }
+  .files-trash-row .files-restore {
+    display: none;
+  }
+}

@@ -30,6 +30,9 @@ import (
 // PluginID идентификатор плагина.
 const PluginID = "files"
 
+// TrashQuarantineDays срок хранения удалённых файлов в корзине облака.
+const TrashQuarantineDays = 30
+
 // Manifest описание плагина «Облако».
 func Manifest() plugins.Manifest {
 	return plugins.Manifest{
@@ -71,6 +74,8 @@ type FileView struct {
 	Size          int64  `json:"size"`
 	MIME          string `json:"mime"`
 	RetentionDays int    `json:"retention_days"` // -1: как в облаке, 0: не удалять, иначе дни
+	DeletedAt     string `json:"deleted_at,omitempty"`
+	DeleteAfter   string `json:"delete_after,omitempty"`
 	CreatedAt     string `json:"created_at"`
 	UpdatedAt     string `json:"updated_at,omitempty"`
 }
@@ -580,7 +585,112 @@ func (s *Service) CleanupExpired(ctx context.Context, globalRetentionDays int) (
 		if file.CreatedAt.Add(time.Duration(days) * 24 * time.Hour).After(now) {
 			continue
 		}
-		if err := s.DeleteFile(ctx, file.ID); err != nil {
+		if _, err := s.TrashFile(ctx, file.ID); err != nil {
+			if errors.Is(err, ErrNotFound) {
+				continue
+			}
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// TrashFile переносит файл в корзину облака: ссылки сразу перестают работать,
+// blob и запись живут до конца карантина.
+func (s *Service) TrashFile(ctx context.Context, id int64) (FileView, error) {
+	if _, err := s.st.TrashFile(ctx, id, time.Now()); err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	if err := s.st.DeleteFileLinks(ctx, id); err != nil {
+		return FileView{}, err
+	}
+	entry, err := s.st.GetFile(ctx, id)
+	if err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	return fileView(entry), nil
+}
+
+// RestoreFile возвращает файл из корзины в исходную папку (или в корень, если
+// папку уже удалили). Имя при конфликте получает суффикс, срок начинается заново.
+func (s *Service) RestoreFile(ctx context.Context, id int64) (FileView, error) {
+	entry, err := s.st.GetFile(ctx, id)
+	if err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	if entry.DeletedAt.IsZero() {
+		return FileView{}, ErrNotFound
+	}
+	folderID := entry.FolderID
+	if folderID != 0 {
+		if _, ferr := s.st.GetFileFolder(ctx, folderID); ferr != nil {
+			folderID = 0
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	name, err := s.UniqueName(ctx, folderID, entry.Name)
+	if err != nil {
+		return FileView{}, err
+	}
+	updated, err := s.st.RestoreFile(ctx, id, folderID, name, time.Now())
+	if err != nil {
+		return FileView{}, mapStoreError(err)
+	}
+	return fileView(updated), nil
+}
+
+// DeleteFileOrTrash: активный файл уходит в корзину, файл из корзины стирается
+// навсегда. Возвращает true, если файл только что перемещён в корзину.
+func (s *Service) DeleteFileOrTrash(ctx context.Context, id int64) (bool, error) {
+	entry, err := s.st.GetFile(ctx, id)
+	if err != nil {
+		return false, mapStoreError(err)
+	}
+	if entry.DeletedAt.IsZero() {
+		if _, err := s.TrashFile(ctx, id); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	if err := s.DeleteFile(ctx, id); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+// ListTrash отдаёт содержимое корзины с датами удаления и окончательного
+// удаления.
+func (s *Service) ListTrash(ctx context.Context) ([]FileView, error) {
+	entries, err := s.st.ListTrashFiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]FileView, 0, len(entries))
+	for _, entry := range entries {
+		out = append(out, fileView(entry))
+	}
+	return out, nil
+}
+
+// PurgeExpiredTrash удаляет навсегда файлы, пролежавшие в корзине дольше
+// quarantineDays. Возвращает число удалённых.
+func (s *Service) PurgeExpiredTrash(ctx context.Context, quarantineDays int) (int, error) {
+	if quarantineDays <= 0 {
+		return 0, nil
+	}
+	entries, err := s.st.ListTrashFiles(ctx)
+	if err != nil {
+		return 0, err
+	}
+	cutoff := time.Now().Add(-time.Duration(quarantineDays) * 24 * time.Hour)
+	removed := 0
+	for _, entry := range entries {
+		if entry.DeletedAt.After(cutoff) {
+			continue
+		}
+		if err := s.DeleteFile(ctx, entry.ID); err != nil {
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
@@ -636,11 +746,16 @@ func folderView(f store.FileFolder) FolderView {
 }
 
 func fileView(f store.FileEntry) FileView {
-	return FileView{
+	view := FileView{
 		ID: f.ID, FolderID: f.FolderID, Name: f.Name, Size: f.Size, MIME: f.MIME,
 		RetentionDays: f.RetentionDays,
 		CreatedAt:     f.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: f.UpdatedAt.UTC().Format(time.RFC3339),
 	}
+	if !f.DeletedAt.IsZero() {
+		view.DeletedAt = f.DeletedAt.UTC().Format(time.RFC3339)
+		view.DeleteAfter = f.DeletedAt.Add(TrashQuarantineDays * 24 * time.Hour).UTC().Format(time.RFC3339)
+	}
+	return view
 }
 
 func cleanName(raw string, folder bool) (string, error) {

@@ -226,10 +226,43 @@ func (s *Server) handleFileDelete(w http.ResponseWriter, r *http.Request) error 
 	if err != nil {
 		return badRequest("неверный id файла")
 	}
-	if err := s.core.Files().DeleteFile(r.Context(), id); err != nil {
+	trashed, err := s.core.Files().DeleteFileOrTrash(r.Context(), id)
+	if err != nil {
 		return err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "trashed": trashed})
+	return nil
+}
+
+// handleFileRestore возвращает файл из корзины облака.
+func (s *Server) handleFileRestore(w http.ResponseWriter, r *http.Request) error {
+	if err := s.requireFiles(r); err != nil {
+		return err
+	}
+	id, err := parseInt64(r.PathValue("id"))
+	if err != nil {
+		return badRequest("неверный id файла")
+	}
+	view, err := s.core.Files().RestoreFile(r.Context(), id)
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, view)
+	return nil
+}
+
+// handleFilesTrash отдаёт корзину облака и срок карантина.
+func (s *Server) handleFilesTrash(w http.ResponseWriter, r *http.Request) error {
+	if err := s.requireFiles(r); err != nil {
+		return err
+	}
+	filesList, err := s.core.Files().ListTrash(r.Context())
+	if err != nil {
+		return err
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"files": filesList, "quarantine_days": files.TrashQuarantineDays,
+	})
 	return nil
 }
 
@@ -359,12 +392,13 @@ func (s *Server) handleSaveFilesSettings(w http.ResponseWriter, r *http.Request)
 	if err := decodeJSON(r, &req); err != nil {
 		return err
 	}
-	removed, err := s.core.SetFilesRetentionDays(r.Context(), req.RetentionDays)
+	moved, purged, err := s.core.SetFilesRetentionDays(r.Context(), req.RetentionDays)
 	if err != nil {
 		return err
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"retention_days": req.RetentionDays, "removed": removed, "max_attachment_bytes": core.MaxAttachmentBytes,
+		"retention_days": req.RetentionDays, "removed": moved, "purged": purged,
+		"quarantine_days": files.TrashQuarantineDays, "max_attachment_bytes": core.MaxAttachmentBytes,
 	})
 	return nil
 }

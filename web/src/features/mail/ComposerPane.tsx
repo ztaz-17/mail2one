@@ -396,6 +396,39 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
     onClose()
   }
 
+  // «Сохранить» сохраняет черновик и закрывает форму.
+  const saveAndClose = async () => {
+    if (busy || saving || inheritedLoading || cloudBusy || !hasContent) return
+    try {
+      await saveNow()
+      onClose()
+    } catch {
+      // ошибка уже показана в форме, оставляем её открытой
+    }
+  }
+
+  // Меню «Отправить позже» закрывается по клику вне его и по Esc.
+  useEffect(() => {
+    const closeMenus = (event: Event) => {
+      const target = event.target instanceof Element ? event.target : null
+      document.querySelectorAll<HTMLDetailsElement>('.compose-pane details.send-later[open]').forEach((details) => {
+        if (!target || !details.contains(target)) details.open = false
+      })
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return
+      document.querySelectorAll<HTMLDetailsElement>('.compose-pane details.send-later[open]').forEach((details) => {
+        details.open = false
+      })
+    }
+    document.addEventListener('pointerdown', closeMenus, true)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('pointerdown', closeMenus, true)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [])
+
   const schedule = async (at: Date) => {
     if (busy) return
     if (!to.trim()) {
@@ -566,7 +599,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
             input.value = ''
           },
           pickCloudFiles: () => setCloudPickerOpen(true),
-          saveDraft: () => { void saveNow().catch(() => undefined) },
+          saveDraft: () => { void saveAndClose() },
           removeCloudFile: (_event, index) => {
             setCloudFiles((current) => current.filter((_, i) => i !== Number(index)))
             markDirty()
@@ -772,7 +805,7 @@ export function ComposerPane({ accounts, initial, cloudEnabled, onClose, onSched
             {t('actions.cancel')}
           </button>
           <div className="send-actions">
-            <button type="button" className="ghost-button" disabled={saving || busy || inheritedLoading || cloudBusy || !hasContent} onClick={() => { void saveNow().catch(() => undefined) }}>
+            <button type="button" className="ghost-button" disabled={saving || busy || inheritedLoading || cloudBusy || !hasContent} onClick={() => { void saveAndClose() }}>
               {saving ? t('compose.saving') : t('compose.save')}
             </button>
             <details className="send-later">

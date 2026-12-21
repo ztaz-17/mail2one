@@ -6,6 +6,7 @@ import { Sidebar } from '../../components/layout/Sidebar'
 import { useAuth } from '../../app/AuthProvider'
 import { useI18n } from '../../i18n'
 import { api } from '../../lib/api'
+import { messageIsJunk } from './mailSpam'
 import type {
   Account,
   Draft,
@@ -693,7 +694,7 @@ export function MailPage() {
   // «В спам» из письма: в Спам (junk) или обратно во Входящие, если письмо
   // уже в Спаме. Перенос идёт тем же путём, что и из меню «В папку».
   const spamMessage = (message: MessageFull) => {
-    const role = message.folder_role === 'junk' ? 'inbox' : 'junk'
+    const role = messageIsJunk(message, folders) ? 'inbox' : 'junk'
     const target = folders.find((folder) => folder.account_id === message.account_id && folder.role === role)
     if (!target) {
       showToast(t('common.error'))
@@ -1184,6 +1185,27 @@ export function MailPage() {
     }
   }
 
+  // Клик по черновику сразу открывает редактор, без панели просмотра.
+  const openMessageOrDraft = (id: number) => {
+    const item = displayedMessages.find((message) => message.id === id)
+    const draft = item ? drafts.find((candidate) => candidate.message_id === item.message_id) : undefined
+    if (draft) {
+      void openDraft(draft)
+      return
+    }
+    openMessage(id)
+  }
+
+  // Черновик, открытый по прямой ссылке (?folder=...&message=...), тоже сразу
+  // уходит в редактор.
+  const draftForFull = full ? drafts.find((item) => item.message_id === full.message_id) : undefined
+  useEffect(() => {
+    if (!full || !draftForFull || composeOpen) return
+    const draft = draftForFull
+    selectMessage(null, { replace: true })
+    void openDraft(draft)
+  }, [full?.id, draftForFull?.message_id, composeOpen])
+
   const cancelDraftSend = async (draft: Draft) => {
     try {
       await api.cancelDraft(draft.message_id)
@@ -1411,7 +1433,7 @@ export function MailPage() {
           onRefresh={() => void startSync()}
           folderBulk={selection?.kind === 'folder'}
           onMarkAllRead={() => void markAllRead()}
-          onSelect={(id) => openMessage(id)}
+          onSelect={(id) => openMessageOrDraft(id)}
           onToggleStar={(message) => void quickToggleStar(message)}
           onToggleSeen={(message) => void quickToggleSeen(message)}
           onDelete={(message) => void quickDelete(message)}

@@ -57,6 +57,10 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   const [dragActive, setDragActive] = useState(false)
   const [retention, setRetention] = useState(30)
   const [retentionSaving, setRetentionSaving] = useState(false)
+  const [trashView, setTrashView] = useState(false)
+  const [trashFiles, setTrashFiles] = useState<FilesFile[]>([])
+  const [trashQuarantine, setTrashQuarantine] = useState(30)
+  const [trashLoading, setTrashLoading] = useState(false)
   const dragDepth = useRef(0)
   const uploadAbort = useRef<AbortController | null>(null)
   const uploadRef = useRef<HTMLInputElement>(null)
@@ -83,6 +87,26 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     }
   }, [t])
 
+  const loadTrash = useCallback(async () => {
+    setTrashLoading(true)
+    setError('')
+    setDisabled(false)
+    try {
+      const result = await api.filesTrash()
+      setTrashFiles(result.files)
+      setTrashQuarantine(result.quarantine_days)
+      setTrashView(true)
+    } catch (err) {
+      if (err instanceof ApiError && err.code === 'files.disabled') {
+        setDisabled(true)
+      } else {
+        setError(errorText(err, t('common.error')))
+      }
+    } finally {
+      setTrashLoading(false)
+    }
+  }, [t])
+
   useEffect(() => {
     void load(0)
     api.filesSettings().then((result) => setRetention(result.retention_days)).catch(() => undefined)
@@ -91,9 +115,12 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   // Вернулись в облако из другой вкладки приложения: обновляем список, но
   // не сбрасываем состояние загрузки (FilesPage всё это время остаётся смонтирован).
   useEffect(() => {
-    if (active && !wasActive.current) void load(folderId)
+    if (active && !wasActive.current) {
+      if (trashView) void loadTrash()
+      else void load(folderId)
+    }
     wasActive.current = active
-  }, [active, folderId, load])
+  }, [active, folderId, load, trashView, loadTrash])
 
   // Если вкладку браузера всё-таки перезагрузили/выгрузили посреди загрузки,
   // говорим об этом прямо, а не оставляем пользователя с пустым экраном.
@@ -127,7 +154,15 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     if (uploading) return
     setRename(null)
     setNewFolderOpen(false)
+    setTrashView(false)
     void load(id)
+  }
+
+  const openTrash = () => {
+    if (uploading) return
+    setRename(null)
+    setNewFolderOpen(false)
+    void loadTrash()
   }
 
   const saveRetention = async (days: number) => {
@@ -138,6 +173,8 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
       const result = await api.saveFilesSettings(days)
       setRetention(result.retention_days)
       if (result.removed > 0) onMessage(t('files.retention_removed', { count: result.removed }))
+      const purged = result.purged ?? 0
+      if (purged > 0) onMessage(t('files.retention_purged', { count: purged }))
       await reload()
     } catch (err) {
       setError(errorText(err, t('common.error')))
@@ -147,7 +184,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   }
 
   const uploadFiles = async (files: FileList | File[] | null) => {
-    if (!files || files.length === 0 || uploading) return
+    if (!files || files.length === 0 || uploading || trashView) return
     const list = Array.from(files)
     const totalBytes = list.reduce((sum, file) => sum + file.size, 0)
     setUploading(true)
@@ -216,14 +253,14 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   }
 
   const handleDragEnter = (event: React.DragEvent) => {
-    if (!hasDraggedFiles(event) || uploading) return
+    if (!hasDraggedFiles(event) || uploading || trashView) return
     event.preventDefault()
     dragDepth.current += 1
     setDragActive(true)
   }
 
   const handleDragOver = (event: React.DragEvent) => {
-    if (!hasDraggedFiles(event) || uploading) return
+    if (!hasDraggedFiles(event) || uploading || trashView) return
     event.preventDefault()
     event.dataTransfer.dropEffect = 'copy'
   }
@@ -240,7 +277,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
     event.preventDefault()
     dragDepth.current = 0
     setDragActive(false)
-    if (uploading) return
+    if (uploading || trashView) return
     const dropped = event.dataTransfer.files
     if (dropped && dropped.length > 0) void uploadFiles(dropped)
   }
@@ -284,10 +321,32 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
   }
 
   const deleteFile = async (file: FilesFile) => {
-    if (!window.confirm(t('files.delete_file_confirm', { name: file.name }))) return
+    if (!window.confirm(t('files.trash_file_confirm', { name: file.name }))) return
+    try {
+      const result = await api.filesDelete(file.id)
+      await reload()
+      onMessage(result.trashed === false ? t('files.purged') : t('files.moved_to_trash'))
+    } catch (err) {
+      setError(errorText(err, t('common.error')))
+    }
+  }
+
+  const restoreFile = async (file: FilesFile) => {
+    try {
+      await api.filesRestore(file.id)
+      await loadTrash()
+      onMessage(t('files.restored'))
+    } catch (err) {
+      setError(errorText(err, t('common.error')))
+    }
+  }
+
+  const purgeFile = async (file: FilesFile) => {
+    if (!window.confirm(t('files.purge_file_confirm', { name: file.name }))) return
     try {
       await api.filesDelete(file.id)
-      await reload()
+      await loadTrash()
+      onMessage(t('files.purged'))
     } catch (err) {
       setError(errorText(err, t('common.error')))
     }
@@ -358,10 +417,15 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
         <>
           <div className="files-toolbar">
             <nav className="files-breadcrumbs" aria-label={t('files.path')}>
-              <button type="button" className={folderId === 0 ? 'is-current' : ''} onClick={() => openFolder(0)}>
+              <button type="button" className={!trashView && folderId === 0 ? 'is-current' : ''} onClick={() => openFolder(0)}>
                 {t('files.root')}
               </button>
-              {(data?.path ?? []).map((folder) => (
+              {trashView ? (
+                <span className="files-crumb">
+                  <span aria-hidden="true">/</span>
+                  <button type="button" className="is-current">{t('files.trash')}</button>
+                </span>
+              ) : (data?.path ?? []).map((folder) => (
                 <span key={folder.id} className="files-crumb">
                   <span aria-hidden="true">/</span>
                   <button type="button" className={folder.id === folderId ? 'is-current' : ''} onClick={() => openFolder(folder.id)}>
@@ -371,26 +435,39 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
               ))}
             </nav>
             <div className="files-actions">
-              <input
-                ref={uploadRef}
-                className="files-upload-input"
-                type="file"
-                multiple
-                aria-label={t('files.upload')}
-                onChange={(event) => void uploadFiles(event.target.files)}
-              />
-              <button type="button" className="primary-button files-upload-button" disabled={uploading} onClick={() => uploadRef.current?.click()}>
-                <Icon name="download" size={15} />
-                {uploading ? t('files.uploading') : t('files.upload')}
-              </button>
-              <button type="button" className="ghost-button" onClick={() => { setNewFolderOpen(true); setNewFolderName(''); requestAnimationFrame(() => folderInputRef.current?.focus()) }}>
-                <Icon name="folder" size={15} />
-                {t('files.new_folder')}
-              </button>
+              {trashView ? (
+                <button type="button" className="ghost-button" onClick={() => openFolder(0)}>
+                  <Icon name="folder" size={15} />
+                  {t('files.back_to_files')}
+                </button>
+              ) : (
+                <>
+                  <input
+                    ref={uploadRef}
+                    className="files-upload-input"
+                    type="file"
+                    multiple
+                    aria-label={t('files.upload')}
+                    onChange={(event) => void uploadFiles(event.target.files)}
+                  />
+                  <button type="button" className="primary-button files-upload-button" disabled={uploading} onClick={() => uploadRef.current?.click()}>
+                    <Icon name="download" size={15} />
+                    {uploading ? t('files.uploading') : t('files.upload')}
+                  </button>
+                  <button type="button" className="ghost-button" onClick={() => { setNewFolderOpen(true); setNewFolderName(''); requestAnimationFrame(() => folderInputRef.current?.focus()) }}>
+                    <Icon name="folder" size={15} />
+                    {t('files.new_folder')}
+                  </button>
+                  <button type="button" className="ghost-button" onClick={openTrash}>
+                    <Icon name="trash" size={15} />
+                    {t('files.trash')}
+                  </button>
+                </>
+              )}
             </div>
           </div>
 
-          {usage ? (
+          {!trashView && usage ? (
             <div className="files-usage">
               <div className="files-usage-text">
                 <span>{t('files.usage', { used: formatBytes(usage.used), quota: formatBytes(usage.quota) })}</span>
@@ -400,6 +477,7 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
             </div>
           ) : null}
 
+          {!trashView ? (
           <div className="files-retention">
             <label className="files-retention-label" htmlFor="files-retention-select">{t('files.retention_label')}</label>
             <select
@@ -414,9 +492,14 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
               <option value={0}>{t('files.retention_never')}</option>
             </select>
           </div>
-          <p className="files-retention-hint">{t('files.retention_hint')}</p>
+          ) : null}
+          {!trashView ? <p className="files-retention-hint">{t('files.retention_hint')}</p> : null}
 
-          <p className="files-drop-hint">{t('files.upload_drop_hint')}</p>
+          {trashView ? (
+            <p className="files-trash-hint">{t('files.trash_hint', { days: trashQuarantine })}</p>
+          ) : (
+            <p className="files-drop-hint">{t('files.upload_drop_hint')}</p>
+          )}
 
           {uploadTask ? (
             <div className="files-upload-progress" role="status" aria-live="polite">
@@ -467,7 +550,49 @@ export function FilesPage({ active, onClose, onOpenPlugins, onMessage }: FilesPa
             </div>
           ) : null}
 
-          {loading && !data ? (
+          {trashView ? (
+            <div className="files-body">
+              {trashLoading ? (
+                <div className="files-state"><p>{t('common.loading')}</p></div>
+              ) : trashFiles.length === 0 ? (
+                <div className="files-state">
+                  <Icon name="trash" size={28} />
+                  <p>{t('files.trash_empty')}</p>
+                </div>
+              ) : (
+                <>
+                  <div className="files-table-head files-trash-head" aria-hidden="true">
+                    <span className="files-th-name">{t('files.column_name')}</span>
+                    <span className="files-th-size">{t('files.column_size')}</span>
+                    <span className="files-th-date">{t('files.column_deleted')}</span>
+                    <span className="files-th-delete">{t('files.column_delete_after')}</span>
+                    <span className="files-th-actions" />
+                  </div>
+                  <ul className="files-list">
+                    {trashFiles.map((file) => (
+                      <li className="files-row files-file-row files-trash-row" key={'t' + file.id}>
+                        <span className="files-open is-file">
+                          <span className="files-icon"><Icon name="file" size={18} /></span>
+                          <span className="files-name" title={file.name}>{file.name}</span>
+                        </span>
+                        <span className="files-meta files-size">{formatBytes(file.size)}</span>
+                        <span className="files-meta files-date">{dateText(file.deleted_at ?? '')}</span>
+                        <span className="files-meta files-delete-at">{dateText(file.delete_after ?? '')}</span>
+                        <span className="files-row-actions">
+                          <button type="button" className="ghost-button files-restore" onClick={() => void restoreFile(file)}>
+                            {t('files.restore')}
+                          </button>
+                          <button type="button" className="icon-button files-purge" title={t('files.delete_forever')} aria-label={t('files.delete_forever')} onClick={() => void purgeFile(file)}>
+                            <Icon name="trash" size={15} />
+                          </button>
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              )}
+            </div>
+          ) : loading && !data ? (
             <div className="files-state"><p>{t('common.loading')}</p></div>
           ) : data ? (
             <div className="files-body">

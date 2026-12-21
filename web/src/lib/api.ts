@@ -533,6 +533,8 @@ export interface FilesFile {
   size: number
   mime: string
   retention_days?: number
+  deleted_at?: string
+  delete_after?: string
   created_at: string
   updated_at?: string
 }
@@ -644,7 +646,7 @@ export const api = {
   filesCreateLink: (id: number) => request<CloudAttachment>(`/files/${id}/link`, { method: 'POST' }),
   filesSettings: () => request<FilesSettings>('/files/settings'),
   saveFilesSettings: (retentionDays: number) =>
-    request<{ retention_days: number; removed: number; max_attachment_bytes: number }>('/files/settings', {
+    request<{ retention_days: number; removed: number; purged?: number; quarantine_days?: number; max_attachment_bytes: number }>('/files/settings', {
       method: 'PUT',
       body: JSON.stringify({ retention_days: retentionDays })
     }),
@@ -653,7 +655,9 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(retentionDays === undefined ? { name } : { name, retention_days: retentionDays })
     }),
-  filesDelete: (id: number) => request<{ ok: boolean }>(`/files/${id}`, { method: 'DELETE' }),
+  filesDelete: (id: number) => request<{ ok: boolean; trashed?: boolean }>(`/files/${id}`, { method: 'DELETE' }),
+  filesTrash: () => request<{ files: FilesFile[]; quarantine_days: number }>('/files/trash'),
+  filesRestore: (id: number) => request<FilesFile>(`/files/${id}/restore`, { method: 'POST' }),
   filesDownloadURL: (id: number) => `${import.meta.env.BASE_URL}api/v1/files/${id}/download`,
   oauthStart: (provider: string, accountId?: number) =>
     request<{ url: string }>('/oauth/start', {

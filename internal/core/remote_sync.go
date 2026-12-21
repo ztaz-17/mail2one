@@ -151,12 +151,15 @@ func (s *Service) syncMailOp(ctx context.Context, op contracts.MailOpRequest) (c
 
 // runCloudCleanup удаляет файлы вложений, у которых вышел срок хранения.
 func (s *Service) runCloudCleanup(ctx context.Context) {
-	removed, err := s.CleanupExpiredAttachments(ctx)
+	moved, purged, err := s.CleanupExpiredAttachments(ctx)
 	if err != nil {
-		s.log.Warn("облако: автоудаление вложений", "error", err)
+		s.log.Warn("облако: автоудаление файлов", "error", err)
 		return
 	}
-	if removed > 0 {
-		s.log.Info("облако: удалены просроченные вложения", "count", removed)
+	if moved > 0 {
+		s.log.Info("облако: файлы перемещены в корзину", "count", moved)
+	}
+	if purged > 0 {
+		s.log.Info("облако: удалены файлы из корзины", "count", purged)
 	}
 }

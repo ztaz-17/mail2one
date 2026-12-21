@@ -71,24 +71,32 @@ func (s *Service) FilesRetentionDays(ctx context.Context) (int, error) {
 	return days, nil
 }
 
-// SetFilesRetentionDays сохраняет срок и сразу подчищает то, что уже старше.
-func (s *Service) SetFilesRetentionDays(ctx context.Context, days int) (int, error) {
+// SetFilesRetentionDays сохраняет срок и сразу переносит просроченные файлы в
+// корзину, а также чистит старую корзину.
+func (s *Service) SetFilesRetentionDays(ctx context.Context, days int) (int, int, error) {
 	if !allowedRetentionDays[days] {
-		return 0, ErrInvalidFilesRetention
+		return 0, 0, ErrInvalidFilesRetention
 	}
 	if err := s.st.SetMeta(ctx, metaFilesRetentionDays, strconv.Itoa(days)); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	return s.CleanupExpiredAttachments(ctx)
 }
 
-// CleanupExpiredAttachments удаляет файлы вложений старше текущего срока.
-func (s *Service) CleanupExpiredAttachments(ctx context.Context) (int, error) {
+// CleanupExpiredAttachments переносит просроченные файлы в корзину и удаляет
+// то, что пролежало в корзине дольше карантина. Возвращает (в корзину, из
+// корзины).
+func (s *Service) CleanupExpiredAttachments(ctx context.Context) (int, int, error) {
 	days, err := s.FilesRetentionDays(ctx)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return s.files.CleanupExpired(ctx, days)
+	moved, err := s.files.CleanupExpired(ctx, days)
+	if err != nil {
+		return moved, 0, err
+	}
+	purged, err := s.files.PurgeExpiredTrash(ctx, files.TrashQuarantineDays)
+	return moved, purged, err
 }
 
 // EnsureAttachmentsFolder находит или создаёт папку вложений по языку.
@@ -108,6 +116,9 @@ func (s *Service) CreateFileLink(ctx context.Context, fileID int64, publicBase s
 			return CloudAttachmentView{}, ErrNotFound
 		}
 		return CloudAttachmentView{}, err
+	}
+	if !file.DeletedAt.IsZero() {
+		return CloudAttachmentView{}, ErrNotFound
 	}
 	raw := make([]byte, 24)
 	if _, err := rand.Read(raw); err != nil {
@@ -161,11 +172,11 @@ func (s *Service) ResolveCloudAttachments(ctx context.Context, refs []CloudAttac
 			return nil, fmt.Errorf("%w: ссылка от другого файла", ErrCloudAttachment)
 		}
 		file, err := s.st.GetFile(ctx, ref.FileID)
-		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
-				return nil, fmt.Errorf("%w: файл удалён", ErrCloudAttachment)
+		if err != nil || !file.DeletedAt.IsZero() {
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return nil, err
 			}
-			return nil, err
+			return nil, fmt.Errorf("%w: файл удалён", ErrCloudAttachment)
 		}
 		days, derr := s.fileRetentionDays(ctx, file)
 		if derr != nil {
@@ -196,6 +207,9 @@ func (s *Service) PublicFile(ctx context.Context, token string) (files.FileView,
 			return files.FileView{}, nil, ErrNotFound
 		}
 		return files.FileView{}, nil, err
+	}
+	if !file.DeletedAt.IsZero() {
+		return files.FileView{}, nil, ErrNotFound
 	}
 	days, err := s.fileRetentionDays(ctx, file)
 	if err != nil {

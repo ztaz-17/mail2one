@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/icons'
+import { messageIsJunk } from './mailSpam'
 import type { IconName } from '../../components/icons'
 import { useI18n } from '../../i18n'
 import { labelDisplayName, userLabels } from '../../lib/labels'
@@ -137,7 +138,7 @@ export function ReadingPane({
   const [templateBusy, setTemplateBusy] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
   const deleteLabel = t('actions.delete')
-  const spamLabel = t(message?.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam')
+  const spamLabel = t(message && messageIsJunk(message, folders) ? 'actions.not_spam' : 'actions.spam')
 
   // Выпадающие списки в письме (метки, папка, отложить) закрываются по клику
   // вне, Escape и при смене письма. Нативный <details> сам по себе этого не
@@ -246,7 +247,11 @@ export function ReadingPane({
   // В письме в списке меток только пользовательские: служебные
   // «В ожидании»/«Ошибка» — состояние черновика, а не ручная метка.
   const pickerLabels = userLabels(labels)
-  const replySplit = (
+  const replySplit = draft ? (
+    <button type="button" className="primary-button" onClick={() => onSendDraft(draft)}>
+      {t('actions.send')}
+    </button>
+  ) : (
     <SplitButton
       label={t('read.reply')}
       menuTitle={t('read.reply_more')}
@@ -367,7 +372,7 @@ export function ReadingPane({
       seenIcon: message.seen ? 'mail' : 'mail-open',
       seenTitle: t(message.seen ? 'actions.mark_unread' : 'actions.mark_read'),
       deleteLabel: t('actions.delete'),
-      spamLabel: t(message.folder_role === 'junk' ? 'actions.not_spam' : 'actions.spam'),
+      spamLabel: t(messageIsJunk(message, folders) ? 'actions.not_spam' : 'actions.spam'),
       labels: message.labels.map((label) => {
         const color = labelColorProps(label.color)
         return { id: label.id, name: labelDisplayName(label, t), colorClass: color.className, colorStyle: color.style }
@@ -528,15 +533,17 @@ export function ReadingPane({
               }}>{t('read.snooze.week')}</button>
             </div>
           </details>
-          <button
-            type="button"
-            className="ghost-button reading-spam"
-            title={spamLabel}
-            aria-label={spamLabel}
-            onClick={() => onSpam(message)}
-          >
-            {spamLabel}
-          </button>
+          {!draft ? (
+            <button
+              type="button"
+              className="ghost-button reading-spam"
+              title={spamLabel}
+              aria-label={spamLabel}
+              onClick={() => onSpam(message)}
+            >
+              {spamLabel}
+            </button>
+          ) : null}
           <button
             type="button"
             className="ghost-button reading-delete"

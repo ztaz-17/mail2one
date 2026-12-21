@@ -18,14 +18,15 @@ type FileFolder struct {
 
 // FileEntry файл в файловом сервере; blob - имя файла в хранилище.
 type FileEntry struct {
-	ID         int64
-	FolderID   int64
-	Name       string
-	Size       int64
-	MIME       string
+	ID            int64
+	FolderID      int64
+	Name          string
+	Size          int64
+	MIME          string
 	Blob          string
 	SHA256        string
 	RetentionDays int
+	DeletedAt     time.Time
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -171,7 +172,7 @@ func (s *Store) DeleteFileFolder(ctx context.Context, id int64) error {
 			return err
 		}
 		var file int64
-		err = tx.QueryRowContext(ctx, "SELECT id FROM files WHERE folder_id = ? LIMIT 1", id).Scan(&file)
+		err = tx.QueryRowContext(ctx, "SELECT id FROM files WHERE folder_id = ? AND deleted_at = 0 LIMIT 1", id).Scan(&file)
 		if err == nil {
 			return ErrFileFolderNotEmpty
 		}
@@ -188,8 +189,8 @@ func (s *Store) DeleteFileFolder(ctx context.Context, id int64) error {
 // ListFiles отдаёт файлы папки.
 func (s *Store) ListFiles(ctx context.Context, folderID int64) ([]FileEntry, error) {
 	rows, err := s.reader(ctx).QueryContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at
-FROM files WHERE folder_id = ? ORDER BY name COLLATE NOCASE, id`, folderID)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at
+FROM files WHERE folder_id = ? AND deleted_at = 0 ORDER BY name COLLATE NOCASE, id`, folderID)
 	if err != nil {
 		return nil, fmt.Errorf("store: файлы: %w", err)
 	}
@@ -208,7 +209,7 @@ FROM files WHERE folder_id = ? ORDER BY name COLLATE NOCASE, id`, folderID)
 // GetFile отдаёт файл по id.
 func (s *Store) GetFile(ctx context.Context, id int64) (FileEntry, error) {
 	row := s.reader(ctx).QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
 	f, err := scanFile(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return FileEntry{}, ErrNotFound
@@ -225,12 +226,15 @@ type rowScanner interface {
 
 func scanFile(row rowScanner) (FileEntry, error) {
 	var f FileEntry
-	var created, updated int64
-	if err := row.Scan(&f.ID, &f.FolderID, &f.Name, &f.Size, &f.MIME, &f.Blob, &f.SHA256, &f.RetentionDays, &created, &updated); err != nil {
+	var created, updated, deleted int64
+	if err := row.Scan(&f.ID, &f.FolderID, &f.Name, &f.Size, &f.MIME, &f.Blob, &f.SHA256, &f.RetentionDays, &deleted, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return FileEntry{}, err
 		}
 		return FileEntry{}, fmt.Errorf("store: чтение файла: %w", err)
+	}
+	if deleted != 0 {
+		f.DeletedAt = time.Unix(deleted, 0)
 	}
 	f.CreatedAt = time.Unix(created, 0)
 	f.UpdatedAt = time.Unix(updated, 0)
@@ -286,7 +290,7 @@ func (s *Store) RenameFile(ctx context.Context, id int64, name string) (FileEntr
 	var out FileEntry
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
 		f, err := scanFile(row)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -323,7 +327,7 @@ func (s *Store) DeleteFile(ctx context.Context, id int64) (FileEntry, error) {
 	var out FileEntry
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
 		f, err := scanFile(row)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -356,8 +360,8 @@ func (s *Store) FileStorageUsed(ctx context.Context) (int64, error) {
 // который может быть переопределён у конкретного файла.
 func (s *Store) ListAllFiles(ctx context.Context) ([]FileEntry, error) {
 	rows, err := s.reader(ctx).QueryContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at
-FROM files ORDER BY id`)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at
+FROM files WHERE deleted_at = 0 ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("store: все файлы: %w", err)
 	}
@@ -379,7 +383,7 @@ func (s *Store) UpdateFile(ctx context.Context, id int64, name string, retention
 	var out FileEntry
 	err := s.withWrite(ctx, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `
-SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at, updated_at FROM files WHERE id = ?`, id)
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
 		f, err := scanFile(row)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
@@ -411,4 +415,95 @@ SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, created_at
 		return FileEntry{}, err
 	}
 	return out, nil
+}
+
+// TrashFile помечает файл удалённым: он уходит в корзину и не виден в папках.
+func (s *Store) TrashFile(ctx context.Context, id int64, at time.Time) (FileEntry, error) {
+	var out FileEntry
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		row := tx.QueryRowContext(ctx, `
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
+		f, err := scanFile(row)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			"UPDATE files SET deleted_at = ?, updated_at = ? WHERE id = ?", at.Unix(), at.Unix(), id); err != nil {
+			return fmt.Errorf("store: перенос файла в корзину: %w", err)
+		}
+		f.DeletedAt = at
+		f.UpdatedAt = at
+		out = f
+		return nil
+	})
+	if err != nil {
+		return FileEntry{}, err
+	}
+	return out, nil
+}
+
+// RestoreFile возвращает файл из корзины в папку с новым именем и свежим
+// сроком хранения (created_at = now).
+func (s *Store) RestoreFile(ctx context.Context, id, folderID int64, name string, now time.Time) (FileEntry, error) {
+	var out FileEntry
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		row := tx.QueryRowContext(ctx, `
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at FROM files WHERE id = ?`, id)
+		f, err := scanFile(row)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+UPDATE files SET folder_id = ?, name = ?, deleted_at = 0, created_at = ?, updated_at = ? WHERE id = ?`,
+			folderID, name, now.Unix(), now.Unix(), id); err != nil {
+			return fmt.Errorf("store: восстановление файла: %w", err)
+		}
+		f.FolderID = folderID
+		f.Name = name
+		f.DeletedAt = time.Time{}
+		f.CreatedAt = now
+		f.UpdatedAt = now
+		out = f
+		return nil
+	})
+	if err != nil {
+		return FileEntry{}, err
+	}
+	return out, nil
+}
+
+// ListTrashFiles отдаёт содержимое корзины: сначала недавно удалённые.
+func (s *Store) ListTrashFiles(ctx context.Context) ([]FileEntry, error) {
+	rows, err := s.reader(ctx).QueryContext(ctx, `
+SELECT id, folder_id, name, size, mime, blob, sha256, retention_days, deleted_at, created_at, updated_at
+FROM files WHERE deleted_at > 0 ORDER BY deleted_at DESC, id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("store: корзина файлов: %w", err)
+	}
+	defer rows.Close()
+	out := []FileEntry{}
+	for rows.Next() {
+		f, err := scanFile(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+// DeleteFileLinks убирает публичные ссылки файла (при переносе в корзину).
+func (s *Store) DeleteFileLinks(ctx context.Context, fileID int64) error {
+	return s.withWrite(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM file_links WHERE file_id = ?", fileID); err != nil {
+			return fmt.Errorf("store: удаление ссылок файла: %w", err)
+		}
+		return nil
+	})
 }

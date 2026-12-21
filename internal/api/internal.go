@@ -58,7 +58,7 @@ func (s *Server) handleInternalSyncFolder(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleInternalSyncBodies(w http.ResponseWriter, r *http.Request) error {
 	var req contracts.SyncBodiesRequest
-	if err := decodeJSONLimit(r, &req, 64<<20); err != nil {
+	if err := decodeJSONLimit(r, &req, 128<<20); err != nil {
 		return err
 	}
 	resp, err := s.core.ApplySyncBodies(r.Context(), req)

@@ -181,19 +181,67 @@ func (r *Runner) applyFolder(ctx context.Context, account contracts.SyncPlanAcco
 	return r.fetchBodies(ctx, account.ID, session, fi.Name, resp.FolderID, resp.MissingBodies)
 }
 
+// Тела писем синхронизация забирает пачками: один большой FETCH всех
+// пропущенных писем (например, при первом проходе по Яндекс.Почте) давал
+// JSON в core больше лимита, core обрезал его и получал "unexpected EOF".
+// Теперь за один раз скачиваем не больше bodyFetchCount писем, а отправляем
+// в core кусками по bodyPayloadBytes сырых байт (base64 и JSON-обвязка
+// укладываются в лимит внутреннего API с запасом).
+const (
+	bodyFetchCount    = 20
+	bodyPayloadBytes  = 32 << 20
+	bodyFetchAttempts = 10000
+)
+
+// splitRawMessages режет письма на запросы к core по числу и объёму сырых
+// байт. Одно очень большое письмо остаётся отдельным запросом.
+func splitRawMessages(raws []contracts.RawMessage, maxCount, maxRawBytes int) [][]contracts.RawMessage {
+	if len(raws) == 0 {
+		return nil
+	}
+	if maxCount <= 0 {
+		maxCount = 1
+	}
+	out := make([][]contracts.RawMessage, 0, (len(raws)+maxCount-1)/maxCount)
+	current := make([]contracts.RawMessage, 0, maxCount)
+	total := 0
+	for _, raw := range raws {
+		size := len(raw.Raw)
+		if len(current) > 0 && (len(current) >= maxCount || total+size > maxRawBytes) {
+			out = append(out, current)
+			current = make([]contracts.RawMessage, 0, maxCount)
+			total = 0
+		}
+		current = append(current, raw)
+		total += size
+	}
+	if len(current) > 0 {
+		out = append(out, current)
+	}
+	return out
+}
+
 // fetchBodies догружает тела пачками, пока core не скажет, что всё на месте.
 func (r *Runner) fetchBodies(ctx context.Context, accountID int64, session syncSession, folderName string, folderID int64, missing []uint32) error {
-	for attempt := 0; attempt < 100 && len(missing) > 0; attempt++ {
-		raws, err := session.FetchRaw(ctx, folderName, missing)
+	for attempt := 0; attempt < bodyFetchAttempts && len(missing) > 0; attempt++ {
+		count := bodyFetchCount
+		if len(missing) < count {
+			count = len(missing)
+		}
+		batch := missing[:count]
+		raws, err := session.FetchRaw(ctx, folderName, batch)
 		if err != nil {
 			return err
 		}
 		if len(raws) == 0 {
 			return fmt.Errorf("sync: сервер не отдал тела писем (%d осталось)", len(missing))
 		}
-		resp, err := r.client.ApplyBodies(ctx, contracts.SyncBodiesRequest{AccountID: accountID, FolderID: folderID, Raws: raws})
-		if err != nil {
-			return err
+		var resp contracts.SyncBodiesResponse
+		for _, chunk := range splitRawMessages(raws, bodyFetchCount, bodyPayloadBytes) {
+			resp, err = r.client.ApplyBodies(ctx, contracts.SyncBodiesRequest{AccountID: accountID, FolderID: folderID, Raws: chunk})
+			if err != nil {
+				return err
+			}
 		}
 		if len(resp.MissingBodies) >= len(missing) {
 			return fmt.Errorf("sync: тела не применились, осталось %d", len(resp.MissingBodies))

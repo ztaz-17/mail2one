@@ -193,7 +193,10 @@ func (s *Service) ApplySyncBodies(ctx context.Context, req contracts.SyncBodiesR
 }
 
 func (s *Service) missingBodyUIDs(ctx context.Context, folderID int64) ([]uint32, error) {
-	list, err := s.st.ListMissingBodies(ctx, folderID, 500)
+	// -1 в SQLite LIMIT: без ограничения. Список UID нужен sync целиком,
+	// чтобы он сам резал тела на пачки; при обрезке до 500 пачка тел
+	// выглядела как «не применилась», если в папке больше 500 писем без тела.
+	list, err := s.st.ListMissingBodies(ctx, folderID, -1)
 	if err != nil {
 		return nil, err
 	}

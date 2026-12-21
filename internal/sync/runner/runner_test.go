@@ -385,3 +385,26 @@ func TestRunnerMailOpsDispatch(t *testing.T) {
 		t.Fatalf("папки: %v", session.foldersCreated)
 	}
 }
+
+func TestSplitRawMessages(t *testing.T) {
+	raws := []contracts.RawMessage{
+		{UID: 1, Raw: make([]byte, 5)},
+		{UID: 2, Raw: make([]byte, 5)},
+		{UID: 3, Raw: make([]byte, 20)},
+		{UID: 4, Raw: make([]byte, 5)},
+	}
+	chunks := splitRawMessages(raws, 2, 10)
+	if len(chunks) != 3 {
+		t.Fatalf("ожидались 3 пачки: %d", len(chunks))
+	}
+	if len(chunks[0]) != 2 || chunks[0][0].UID != 1 || chunks[0][1].UID != 2 {
+		t.Fatalf("первая пачка: %+v", chunks[0])
+	}
+	// Большое письмо не смешивается с соседним, даже если оно одно больше лимита.
+	if len(chunks[1]) != 1 || chunks[1][0].UID != 3 {
+		t.Fatalf("вторая пачка: %+v", chunks[1])
+	}
+	if len(chunks[2]) != 1 || chunks[2][0].UID != 4 {
+		t.Fatalf("третья пачка: %+v", chunks[2])
+	}
+}

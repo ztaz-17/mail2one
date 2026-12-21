@@ -90,7 +90,11 @@ func Open(ctx context.Context, account contracts.AccountConfig) (*Session, error
 	if strings.EqualFold(account.IMAP.Auth, "xoauth2") {
 		if err := client.Authenticate(&xoauth2{username: account.IMAP.User, token: account.IMAP.Secret}); err != nil {
 			_ = client.Close()
-			return nil, fmt.Errorf("imap: вход %s (XOAUTH2): %w", account.IMAP.User, err)
+			authErr := fmt.Errorf("imap: вход %s (XOAUTH2): %w", account.IMAP.User, err)
+			if hint := xoauth2AuthHint(account.IMAP.Host, err); hint != "" {
+				return nil, fmt.Errorf("%w; %s", authErr, hint)
+			}
+			return nil, authErr
 		}
 	} else if err := client.Login(account.IMAP.User, account.IMAP.Secret).Wait(); err != nil {
 		_ = client.Close()
@@ -846,6 +850,21 @@ func hasAttr(attrs []libimap.MailboxAttr, want libimap.MailboxAttr) bool {
 		}
 	}
 	return false
+}
+
+// xoauth2AuthHint подсказывает, что проверить, если XOAUTH2 отклонён. Чаще
+// всего это выключенный IMAP/OAuth в настройках почты или не выданное
+// приложению право на почту; сам токен при этом может быть исправен.
+func xoauth2AuthHint(host string, err error) string {
+	text := strings.ToLower(err.Error())
+	if !strings.Contains(text, "authenticationfailed") && !strings.Contains(text, "invalid credentials") && !strings.Contains(text, "auth") {
+		return ""
+	}
+	host = strings.ToLower(host)
+	if strings.Contains(host, "yandex") || strings.Contains(host, "ya.ru") {
+		return "проверьте, что в Яндекс Почте включены IMAP и «Пароли приложений и OAuth-токены», а в приложении Яндекс ID выбраны права mail:imap_full и mail:smtp; после изменения прав переподключите OAuth"
+	}
+	return "проверьте, что у провайдера включён IMAP и OAuth-токены, а приложению выданы права на почту"
 }
 
 // xoauth2 реализует SASL XOAUTH2 для go-imap: initial response

@@ -1,6 +1,10 @@
 package imap
 
-import "testing"
+import (
+	"errors"
+	"strings"
+	"testing"
+)
 
 func TestXOAuth2Start(t *testing.T) {
 	auth := &xoauth2{username: "user@example.org", token: "token-1"}
@@ -14,5 +18,17 @@ func TestXOAuth2Start(t *testing.T) {
 	resp, err := auth.Next([]byte("error"))
 	if err != nil || len(resp) != 0 {
 		t.Fatalf("Next: %q %v", resp, err)
+	}
+}
+
+func TestXOAUTH2AuthHint(t *testing.T) {
+	if got := xoauth2AuthHint("imap.yandex.ru", errors.New("NO [AUTHENTICATIONFAILED] invalid credentials or IMAP is disabled")); !strings.Contains(got, "Яндекс Почте") || !strings.Contains(got, "mail:imap_full") {
+		t.Fatalf("подсказка Яндекса: %q", got)
+	}
+	if got := xoauth2AuthHint("imap.gmail.com", errors.New("invalid credentials")); got == "" || strings.Contains(got, "Яндекс") {
+		t.Fatalf("общая подсказка: %q", got)
+	}
+	if got := xoauth2AuthHint("imap.yandex.ru", errors.New("dial tcp: i/o timeout")); got != "" {
+		t.Fatalf("подсказка не нужна при сетевой ошибке: %q", got)
 	}
 }

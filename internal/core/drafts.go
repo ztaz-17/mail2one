@@ -302,6 +302,10 @@ func (s *Service) CancelDraftSend(ctx context.Context, messageID string) error {
 				return qerr
 			}
 		}
+		// Снимаем «В ожидании»/«Ошибка» сразу локально, не дожидаясь синка.
+		if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, draft.AccountID, messageID); lerr != nil {
+			return lerr
+		}
 		if err := s.addJournal(tx, journalSendKind, draft.AccountID, "Отложенная отправка отменена", draft.Subject); err != nil {
 			return err
 		}
@@ -331,6 +335,14 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 				return qerr
 			}
 		}
+		if folderErr == nil {
+			if _, derr := s.st.DeleteDraftCopies(tx, folder.ID, messageID); derr != nil {
+				return derr
+			}
+		}
+		if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, draft.AccountID, messageID); lerr != nil {
+			return lerr
+		}
 		if err := s.st.DeleteDraft(tx, messageID); err != nil {
 			return err
 		}
@@ -343,6 +355,7 @@ func (s *Service) DeleteDraft(ctx context.Context, messageID string) error {
 func (s *Service) StartOutboxWorker(ctx context.Context) {
 	go func() {
 		s.restoreSnoozed(ctx)
+		s.reconcileSentDrafts(ctx)
 		timer := time.NewTicker(15 * time.Second)
 		defer timer.Stop()
 		for {
@@ -351,6 +364,7 @@ func (s *Service) StartOutboxWorker(ctx context.Context) {
 				return
 			case <-timer.C:
 				s.processOutbox(ctx)
+				s.reconcileSentDrafts(ctx)
 				s.restoreSnoozed(ctx)
 			}
 		}
@@ -412,9 +426,11 @@ func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
 		s.handleDraftSendError(ctx, item, draft, err)
 		return
 	}
-	// Успех: удаляем черновик, кладём копию в Sent.
+	// Успех: письмо ушло. Сначала фиксируем результат (outbox/черновик), чтобы
+	// повторный проход не отправил письмо ещё раз, затем убираем локальную
+	// копию из «Черновиков» и метку «В ожидании», не дожидаясь синка.
 	s.deleteDraftCopy(ctx, draft)
-	_ = s.st.WithTx(ctx, func(tx context.Context) error {
+	if err := s.st.WithTx(ctx, func(tx context.Context) error {
 		if err := s.st.DeleteOutbox(tx, item.MessageID); err != nil {
 			return err
 		}
@@ -428,8 +444,79 @@ func (s *Service) processOutboxItem(ctx context.Context, item store.Outbox) {
 		}
 		s.BroadcastEventCtx(tx, "mail")
 		return nil
-	})
+	}); err != nil {
+		// Письмо уже ушло: что бы ни случилось с локальной записью, повторять
+		// отправку нельзя. Убираем outbox/черновик отдельно и логируем.
+		s.log.Error("отправка: фиксация результата", "message_id", item.MessageID, "error", err)
+		_ = s.st.DeleteOutbox(ctx, item.MessageID)
+		_ = s.st.DeleteDraft(ctx, item.MessageID)
+	}
+	s.cleanupSentDraft(ctx, item.AccountID, item.MessageID)
 	s.appendSentCopy(ctx, item.AccountID, draft.Raw)
+}
+
+// cleanupSentDraft сразу убирает локальную копию отправленного черновика из
+// «Черновиков» и метку состояния. Серверную копию удаляет действие
+// ActionDraftDelete (если прямая попытка не удалась).
+func (s *Service) cleanupSentDraft(ctx context.Context, accountID int64, messageID string) {
+	folder, folderErr := s.folderByRole(ctx, accountID, "drafts")
+	err := s.st.WithTx(ctx, func(tx context.Context) error {
+		if folderErr == nil {
+			if _, derr := s.st.DeleteDraftCopies(tx, folder.ID, messageID); derr != nil {
+				return derr
+			}
+			if qerr := s.enqueueAction(tx, accountID, contracts.ActionJob{
+				Kind: contracts.ActionDraftDelete, Folder: folder.Name, MessageID: messageID,
+			}); qerr != nil {
+				return qerr
+			}
+		}
+		if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, accountID, messageID); lerr != nil {
+			return lerr
+		}
+		s.BroadcastEventCtx(tx, "mail")
+		return nil
+	})
+	if err != nil {
+		s.log.Warn("отправка: уборка черновика", "message_id", messageID, "error", err)
+	}
+}
+
+// reconcileSentDrafts подчищает копии, оставшиеся в «Черновиках» с меткой
+// «В ожидании» после отправки или снятия: у них уже нет ни черновика, ни
+// очереди. Вызывается при старте и по таймеру, лечит старые зависшие случаи.
+func (s *Service) reconcileSentDrafts(ctx context.Context) {
+	items, err := s.st.ListPendingDraftCopies(ctx)
+	if err != nil {
+		s.log.Warn("отправка: поиск оставшихся черновиков", "error", err)
+		return
+	}
+	for _, item := range items {
+		folder, ferr := s.st.GetFolder(ctx, item.FolderID)
+		if ferr != nil {
+			continue
+		}
+		err := s.st.WithTx(ctx, func(tx context.Context) error {
+			if _, derr := s.st.DeleteDraftCopies(tx, item.FolderID, item.MessageID); derr != nil {
+				return derr
+			}
+			if _, lerr := s.st.RemoveSystemLabelsForMessage(tx, item.AccountID, item.MessageID); lerr != nil {
+				return lerr
+			}
+			if qerr := s.enqueueAction(tx, item.AccountID, contracts.ActionJob{
+				Kind: contracts.ActionDraftDelete, Folder: folder.Name, MessageID: item.MessageID,
+			}); qerr != nil {
+				return qerr
+			}
+			s.BroadcastEventCtx(tx, "mail")
+			return nil
+		})
+		if err != nil {
+			s.log.Warn("отправка: уборка оставшегося черновика", "message_id", item.MessageID, "error", err)
+			continue
+		}
+		s.log.Info("отправка: убран оставшийся черновик", "message_id", item.MessageID)
+	}
 }
 
 func (s *Service) handleDraftSendError(ctx context.Context, item store.Outbox, draft store.Draft, sendErr error) {
@@ -482,12 +569,19 @@ func permanentSendError(err error) bool {
 }
 
 func (s *Service) deleteDraftCopy(ctx context.Context, draft store.Draft) {
-	if folder, err := s.folderByRole(ctx, draft.AccountID, "drafts"); err == nil {
-		session, serr := s.openAccountSession(ctx, draft.AccountID)
-		if serr == nil {
-			_ = session.DeleteByMessageID(ctx, folder.Name, draft.MessageID)
-			_ = session.Close()
-		}
+	folder, err := s.folderByRole(ctx, draft.AccountID, "drafts")
+	if err != nil {
+		return
+	}
+	session, serr := s.openAccountSession(ctx, draft.AccountID)
+	if serr != nil {
+		s.log.Warn("отправка: сессия для удаления черновика", "message_id", draft.MessageID, "error", serr)
+		return
+	}
+	defer session.Close()
+	if derr := session.DeleteByMessageID(ctx, folder.Name, draft.MessageID); derr != nil {
+		s.log.Warn("отправка: серверная копия черновика не удалена, повторит очередь действий",
+			"message_id", draft.MessageID, "error", derr)
 	}
 }
 

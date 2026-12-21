@@ -598,3 +598,92 @@ func (s *Store) UpdateMessageEnvelope(ctx context.Context, id int64, subject, fr
 		return nil
 	})
 }
+
+// DeleteDraftCopies убирает локальные копии черновика из папки черновиков.
+// Нужно после успешной отправки: письмо уже ушло, а строка в «Черновиках»
+// не должна ждать следующего синка.
+func (s *Store) DeleteDraftCopies(ctx context.Context, folderID int64, messageID string) (int64, error) {
+	var removed int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		rows, err := tx.QueryContext(ctx,
+			"SELECT id FROM messages WHERE folder_id = ? AND message_id = ?", folderID, messageID)
+		if err != nil {
+			return fmt.Errorf("store: копии черновика: %w", err)
+		}
+		var ids []int64
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return err
+			}
+			ids = append(ids, id)
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return err
+		}
+		rows.Close()
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM messages_fts WHERE message_id = ?", id); err != nil {
+				return fmt.Errorf("store: удаление черновика из индекса: %w", err)
+			}
+			if _, err := tx.ExecContext(ctx, "DELETE FROM messages WHERE id = ?", id); err != nil {
+				return fmt.Errorf("store: удаление копии черновика: %w", err)
+			}
+			removed++
+		}
+		if removed > 0 {
+			if _, err := tx.ExecContext(ctx, `
+UPDATE folders SET
+	total_cnt = (SELECT COUNT(*) FROM messages WHERE folder_id = ?),
+	unread_cnt = (SELECT COUNT(*) FROM messages WHERE folder_id = ? AND seen = 0)
+WHERE id = ?`, folderID, folderID, folderID); err != nil {
+				return fmt.Errorf("store: счётчики папки после отправки: %w", err)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}
+
+// PendingDraftCopy осиротевшая локальная копия черновика с меткой «В ожидании».
+type PendingDraftCopy struct {
+	ID        int64
+	AccountID int64
+	FolderID  int64
+	MessageID string
+}
+
+// ListPendingDraftCopies ищет копии в «Черновиках» с меткой pending, у которых
+// уже нет ни черновика, ни очереди отправки: письмо ушло или отправка снята,
+// а локальная строка осталась (старая версия, сбой после отправки).
+func (s *Store) ListPendingDraftCopies(ctx context.Context) ([]PendingDraftCopy, error) {
+	rows, err := s.reader(ctx).QueryContext(ctx, `
+SELECT m.id, m.account_id, m.folder_id, m.message_id
+FROM messages m
+JOIN folders f ON f.id = m.folder_id
+JOIN message_labels ml ON ml.message_id = m.id
+JOIN labels l ON l.id = ml.label_id
+WHERE f.role = 'drafts' AND l.system_key = 'pending'
+	AND NOT EXISTS (SELECT 1 FROM drafts d WHERE d.message_id = m.message_id)
+	AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.message_id = m.message_id)
+GROUP BY m.id
+ORDER BY m.id`)
+	if err != nil {
+		return nil, fmt.Errorf("store: осиротевшие черновики: %w", err)
+	}
+	defer rows.Close()
+	out := []PendingDraftCopy{}
+	for rows.Next() {
+		var item PendingDraftCopy
+		if err := rows.Scan(&item.ID, &item.AccountID, &item.FolderID, &item.MessageID); err != nil {
+			return nil, err
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

@@ -268,3 +268,25 @@ func (s *Store) UpdateMessageFlags(ctx context.Context, id int64, seen, flagged 
 		return nil
 	})
 }
+
+// RemoveSystemLabelsForMessage снимает локальные метки состояния черновика
+// (pending/error) со всех копий письма с данным Message-ID. Нужно сразу после
+// отправки или отмены, не дожидаясь синка.
+func (s *Store) RemoveSystemLabelsForMessage(ctx context.Context, accountID int64, messageID string) (int64, error) {
+	var removed int64
+	err := s.withWrite(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `
+DELETE FROM message_labels
+WHERE message_id IN (SELECT id FROM messages WHERE account_id = ? AND message_id = ?)
+	AND label_id IN (SELECT id FROM labels WHERE system_key IN ('pending', 'error'))`, accountID, messageID)
+		if err != nil {
+			return fmt.Errorf("store: снятие меток состояния: %w", err)
+		}
+		removed, err = res.RowsAffected()
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return removed, nil
+}

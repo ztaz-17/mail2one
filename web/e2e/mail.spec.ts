@@ -786,15 +786,26 @@ test('Письмо: компактная форма, отправитель из
   await expect(composer.locator('.compose-row-label').filter({ hasText: 'От кого' })).toBeVisible()
   await expect(composer.locator('.compose-attach-row')).toContainText('Прикрепить файл')
   await expect(composer.locator('.compose-attach-row')).toContainText('Из облака')
-  // Композер занимает весь экран, а не обрубок в колонке.
-  const fullScreen = await page.evaluate(() => {
-    const box = document.querySelector('.compose-pane')?.getBoundingClientRect()
-    return { x: box?.x ?? -1, y: box?.y ?? -1, w: box?.width ?? 0, h: box?.height ?? 0, iw: window.innerWidth, ih: window.innerHeight }
+  // Композер занимает всё поле просмотра письма, но не перекрывает сайдбар
+  // и не растягивается fixed-слоем на весь экран.
+  const paneLayout = await page.evaluate(() => {
+    const pane = document.querySelector('.compose-pane')
+    const ws = document.querySelector('.mail-workspace')
+    if (!pane || !ws) return null
+    const pb = pane.getBoundingClientRect()
+    const wb = ws.getBoundingClientRect()
+    return {
+      position: getComputedStyle(pane).position,
+      paneX: pb.x, paneY: pb.y, paneW: pb.width, paneH: pb.height,
+      wsX: wb.x, wsY: wb.y, wsW: wb.width, wsH: wb.height,
+      sidebarVisible: Boolean(document.querySelector('.app-sidebar')?.getBoundingClientRect().width)
+    }
   })
-  expect(fullScreen.x).toBeLessThan(2)
-  expect(fullScreen.y).toBeLessThan(2)
-  expect(fullScreen.w).toBeGreaterThan(fullScreen.iw - 3)
-  expect(fullScreen.h).toBeGreaterThan(fullScreen.ih - 3)
+  expect(paneLayout).not.toBeNull()
+  expect(paneLayout!.position).not.toBe('fixed')
+  expect(paneLayout!.sidebarVisible).toBe(true)
+  expect(paneLayout!.paneH).toBeGreaterThan(paneLayout!.wsH - 4)
+  expect(Math.abs((paneLayout!.paneX + paneLayout!.paneW) - (paneLayout!.wsX + paneLayout!.wsW))).toBeLessThan(4)
   // Ссылки «копия» и «скрытая» раскрывают поля ниже; крестик прячет поле.
   await composer.locator('button.compose-link').filter({ hasText: 'копия' }).click()
   const ccRow = composer.locator('.compose-cc-row')

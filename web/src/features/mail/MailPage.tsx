@@ -67,6 +67,7 @@ export function MailPage() {
   const selection = route.selection
   const selectedId = route.messageId
   const query = route.query
+  const virtualId = selection?.kind === 'virtual' ? selection.id : undefined
   const settingsOpen = route.settings !== null
   const journalOpen = route.journal === true
   const rulesOpen = route.rules === true
@@ -324,7 +325,7 @@ export function MailPage() {
     let alive = true
     setFullLoading(true)
     api
-      .message(selectedId)
+      .message(selectedId, false, virtualId)
       .then((message) => {
         if (!alive) return
         // Открытое письмо сразу кладём в кэш, чтобы локальное действие видело
@@ -356,7 +357,7 @@ export function MailPage() {
     return () => {
       alive = false
     }
-  }, [selectedId, loadFolders, showToast, t])
+  }, [selectedId, virtualId, loadFolders, showToast, t])
 
   useEffect(() => {
     if (!busy) return
@@ -952,7 +953,7 @@ export function MailPage() {
 
   const loadImages = async (message: MessageFull) => {
     try {
-      const updated = await api.message(message.id, true)
+      const updated = await api.message(message.id, true, virtualId)
       setFull(updated)
     } catch {
       showToast(t('common.error'))
@@ -1123,7 +1124,7 @@ export function MailPage() {
     const targetID = [...selectedIds][0]
     void (async () => {
       try {
-        const message = full && full.id === targetID ? full : await api.message(targetID)
+        const message = full && full.id === targetID ? full : await api.message(targetID, false, virtualId)
         openReply(message, 'reply')
         setSelectedIds(new Set())
       } catch {

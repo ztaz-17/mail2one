@@ -650,3 +650,16 @@ test('OAuth: кнопка провайдера запускает подключ
   expect(start?.body).toContain('"provider":"google"')
   await expect(page.locator('.oauth-connect')).toBeVisible()
 })
+
+test('общая папка: настройка картинок сохраняется', async ({ page }) => {
+  const state = await openApp(page, [{ id: 1 }], { route: '?settings=virtual' })
+  await page.locator('.virtual-row .folder-row-action').first().click()
+  const select = page.locator('.vf-form select')
+  await expect(select).toHaveValue('')
+  await select.selectOption('on_demand')
+  await page.locator('.vf-form button[type="submit"]').click()
+  await expect.poll(() => {
+    const save = state.requests.find((r) => r.method === 'PUT' && r.path.startsWith('/virtual/'))
+    return save?.body ?? ''
+  }).toContain('"images":"on_demand"')
+})

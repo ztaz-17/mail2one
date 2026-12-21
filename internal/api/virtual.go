@@ -25,6 +25,7 @@ type virtualCreateRequest struct {
 	Roles        []string `json:"roles"`
 	AccountIDs   []int64  `json:"account_ids"`
 	LabelIDs     []int64  `json:"label_ids"`
+	Images       string   `json:"images"`
 
 	// Старые поля запроса: принимаем, чтобы не ломать старые клиенты.
 	Scope     string `json:"scope"`
@@ -45,6 +46,7 @@ func virtualRulesFromRequest(req virtualCreateRequest) core.VirtualRules {
 		Roles:        req.Roles,
 		AccountIDs:   req.AccountIDs,
 		LabelIDs:     req.LabelIDs,
+		Images:       req.Images,
 		Scope:        req.Scope,
 		Unread:       req.Unread,
 		Flagged:      req.Flagged,

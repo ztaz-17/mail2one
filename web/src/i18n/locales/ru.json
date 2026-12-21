@@ -571,5 +571,11 @@
   "account.oauth_badge": "OAuth",
   "account.oauth_reconnect": "Переподключить OAuth",
   "oauth.connected": "Ящик подключён через OAuth",
-  "oauth.error": "OAuth: {{error}}"
+  "oauth.error": "OAuth: {{error}}",
+  "virtual.section.images": "Картинки",
+  "virtual.images.label": "Загрузка внешних картинок",
+  "virtual.images.inherit": "Как в ящике",
+  "virtual.images.immediate": "Грузить сразу",
+  "virtual.images.on_demand": "Только по кнопке",
+  "virtual.images.hint": "Для писем из этой общей папки. В Спаме и Корзине картинки всегда по кнопке. Загрузка идёт через локальный прокси."
 }

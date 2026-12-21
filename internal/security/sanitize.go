@@ -15,6 +15,9 @@ type SanitizeOptions struct {
 	AllowRemoteImages bool
 	// RewriteCID переводит cid: на внутренний адрес вложения.
 	RewriteCID func(cid string) string
+	// RewriteImage переводит внешний URL картинки (img src, background) на
+	// локальный прокси. Вызывается только при AllowRemoteImages.
+	RewriteImage func(raw string) string
 }
 
 // SanitizeHTML оставляет только разрешённые теги, атрибуты и CSS-свойства.
@@ -142,9 +145,21 @@ func cleanImage(n *html.Node, opts SanitizeOptions) bool {
 			strings.HasPrefix(lower, "data:image/gif;base64,") ||
 			strings.HasPrefix(lower, "data:image/webp;base64,")
 	}
-	if !opts.AllowRemoteImages {
+	if !opts.AllowRemoteImages || !isRemoteImageURL(lower) {
 		return false
 	}
+	if opts.RewriteImage != nil {
+		rewritten := opts.RewriteImage(strings.TrimSpace(src))
+		if rewritten == "" {
+			return false
+		}
+		setAttr(n, "src", rewritten)
+	}
+	return true
+}
+
+// isRemoteImageURL внешний http(s) или протокол-относительный URL картинки.
+func isRemoteImageURL(lower string) bool {
 	return strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://") ||
 		strings.HasPrefix(lower, "//")
 }
@@ -166,8 +181,24 @@ func cleanAttrs(n *html.Node, tag string, opts SanitizeOptions) {
 			if value == "" {
 				continue
 			}
-		case "href", "background":
+		case "href":
 			if !safeURL(value, false) {
+				continue
+			}
+		case "background":
+			lower := strings.ToLower(strings.TrimSpace(value))
+			if isRemoteImageURL(lower) {
+				if !opts.AllowRemoteImages {
+					continue
+				}
+				if opts.RewriteImage != nil {
+					rewritten := opts.RewriteImage(strings.TrimSpace(value))
+					if rewritten == "" {
+						continue
+					}
+					value = rewritten
+				}
+			} else if !safeURL(value, true) {
 				continue
 			}
 		case "src":

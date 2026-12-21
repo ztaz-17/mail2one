@@ -16,6 +16,7 @@ import (
 
 	"mail2one/internal/core"
 	"mail2one/internal/platform/config"
+	"mail2one/internal/platform/imageproxy"
 	"mail2one/internal/themes"
 )
 
@@ -27,6 +28,8 @@ type Server struct {
 	themes *themes.Manager
 	proxy  *httputil.ReverseProxy
 	http   *http.Server
+	// images загрузчик внешних картинок для локального прокси.
+	images imageFetcher
 }
 
 // New собирает сервер и маршруты.
@@ -35,7 +38,7 @@ func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
 	if err != nil {
 		logger.Error("темы: инициализация", "error", err)
 	}
-	s := &Server{cfg: cfg, logger: logger, core: svc, themes: themeManager}
+	s := &Server{cfg: cfg, logger: logger, core: svc, themes: themeManager, images: imageproxy.NewFetcher()}
 	mux := http.NewServeMux()
 	s.routes(mux)
 	s.http = &http.Server{
@@ -52,7 +55,7 @@ func New(cfg config.Config, logger *slog.Logger, svc *core.Service) *Server {
 // NewWeb собирает публичный web-процесс: GET читает SQLite read-only, а все
 // мутации, сессии, SSE и темы уходят в core по локальному HTTP.
 func NewWeb(cfg config.Config, logger *slog.Logger, svc *core.Service, coreURL string) *Server {
-	s := &Server{cfg: cfg, logger: logger, core: svc}
+	s := &Server{cfg: cfg, logger: logger, core: svc, images: imageproxy.NewFetcher()}
 	target, err := url.Parse(coreURL)
 	if err != nil || target.Scheme == "" || target.Host == "" {
 		logger.Error("web: неверный адрес core", "core_url", coreURL, "error", err)

@@ -24,6 +24,9 @@ type VirtualRules struct {
 	Roles        []string `json:"roles,omitempty"`         // inbox, sent, drafts, archive, junk, trash, other
 	AccountIDs   []int64  `json:"account_ids,omitempty"`
 	LabelIDs     []int64  `json:"label_ids,omitempty"`
+	// Images политика внешних картинок в этой общей папке:
+	// "" (как в ящике), "immediate" (сразу) или "on_demand" (по кнопке).
+	Images string `json:"images,omitempty"`
 
 	// Старые поля для совместимости с уже сохранёнными папками.
 	Scope     string `json:"scope,omitempty"` // inbox, all, any

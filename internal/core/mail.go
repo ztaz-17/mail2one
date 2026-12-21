@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"mail2one/internal/messages"
+	"mail2one/internal/platform/imageproxy"
 	"mail2one/internal/security"
 	"mail2one/internal/store"
 )
@@ -66,7 +67,7 @@ type AttachmentView struct {
 	URL         string `json:"url"`
 }
 
-var remoteImageRe = regexp.MustCompile(`(?i)<img[^>]+src\s*=\s*["']?(?:https?:)?//`)
+var remoteImageRe = regexp.MustCompile(`(?i)(<img[^>]+src\s*=\s*["']?(?:https?:)?//|background\s*=\s*["']?(?:https?:)?//)`)
 
 // MessageFull письмо целиком для панели чтения.
 type MessageFull struct {
@@ -174,16 +175,28 @@ func toMessageView(m store.Message) MessageView {
 
 // Message отдаёт письмо целиком с очищенным HTML.
 func (s *Service) Message(ctx context.Context, id int64) (MessageFull, error) {
-	return s.messageWithOptions(ctx, id, false)
+	return s.messageWithOptions(ctx, id, false, "")
 }
 
 // MessageWithImages отдаёт письмо с разрешёнными внешними картинками:
 // ручная загрузка для Корзины и Спама (ADR-009).
 func (s *Service) MessageWithImages(ctx context.Context, id int64) (MessageFull, error) {
-	return s.messageWithOptions(ctx, id, true)
+	return s.messageWithOptions(ctx, id, true, "")
 }
 
-func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages bool) (MessageFull, error) {
+// ImageProxyKey ключ подписи ссылок локального прокси картинок.
+func (s *Service) ImageProxyKey(ctx context.Context) ([]byte, error) {
+	return s.st.GetImageProxyKey(ctx)
+}
+
+// MessageInContext отдаёт письмо с учётом общей папки, из которой его открыли:
+// её настройка картинок может требовать загрузку по кнопке или разрешать
+// сразу. Корзина и Спам всегда остаются ручными.
+func (s *Service) MessageInContext(ctx context.Context, id int64, allowImages bool, virtualID string) (MessageFull, error) {
+	return s.messageWithOptions(ctx, id, allowImages, virtualID)
+}
+
+func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages bool, virtualID string) (MessageFull, error) {
 	m, err := s.st.GetMessage(ctx, id)
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -204,19 +217,57 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		return MessageFull{}, err
 	}
 	// Внешние картинки в Корзине и Спаме не грузятся никогда (ADR-009);
-	// в остальных папках - по настройке ящика (по умолчанию включена) или
-	// вручную для конкретного письма.
+	// в остальных папках - по настройке общей папки (если она задана), иначе
+	// по настройке ящика (по умолчанию включена), либо вручную для письма.
 	account, err := s.st.GetAccount(ctx, m.AccountID)
 	if err != nil {
 		return MessageFull{}, err
 	}
-	imagesAllowed := allowImages || (folder.Role != "trash" && folder.Role != "junk" && account.AllowExternalImages)
+	imagesAllowed := allowImages
+	if folder.Role != "trash" && folder.Role != "junk" {
+		policy := ""
+		if virtualID != "" {
+			if rules, rerr := s.virtualRules(ctx, virtualID); rerr == nil {
+				policy = rules.Images
+				if policy == "" {
+					imagesAllowed = allowImages || account.AllowExternalImages
+				} else if policy == "on_demand" {
+					imagesAllowed = allowImages
+				} else if policy == "immediate" {
+					imagesAllowed = true
+				}
+			} else {
+				imagesAllowed = allowImages || account.AllowExternalImages
+			}
+		} else {
+			imagesAllowed = allowImages || account.AllowExternalImages
+		}
+	}
+
+	// Внешние картинки идут только через локальный подписанный прокси.
+	proxyKey, keyErr := s.st.GetImageProxyKey(ctx)
+	if keyErr != nil {
+		s.log.Error("ключ прокси картинок", "error", keyErr)
+		imagesAllowed = false
+	}
+	rewriteImage := func(raw string) string {
+		if len(proxyKey) == 0 {
+			return ""
+		}
+		signed, serr := imageproxy.Sign(s.cfg.BasePath, proxyKey, raw)
+		if serr != nil {
+			s.log.Warn("ссылка прокси картинки", "error", serr)
+			return ""
+		}
+		return signed
+	}
 
 	hasRemote := remoteImageRe.MatchString(parsed.HTML)
 	htmlBody := ""
 	if parsed.HTML != "" {
 		htmlBody, err = security.SanitizeHTML(parsed.HTML, security.SanitizeOptions{
 			AllowRemoteImages: imagesAllowed,
+			RewriteImage:      rewriteImage,
 			RewriteCID: func(cid string) string {
 				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePath, id, url.PathEscape(cid))
 			},

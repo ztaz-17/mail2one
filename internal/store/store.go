@@ -7,7 +7,9 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -59,7 +61,7 @@ func (s *Store) reader(ctx context.Context) readQueryer {
 	return s.read
 }
 
-const schemaVersion = "16"
+const schemaVersion = "17"
 
 const schema = `
 CREATE TABLE IF NOT EXISTS meta (
@@ -410,6 +412,9 @@ func (s *Store) migrate() error {
 	if err := s.initVirtualPositions(ctx); err != nil {
 		return err
 	}
+	if err := s.ensureImageProxyKey(ctx); err != nil {
+		return err
+	}
 	if _, err := s.db.ExecContext(ctx,
 		"INSERT INTO meta(key, value) VALUES('schema_version', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
 		schemaVersion); err != nil {
@@ -641,4 +646,44 @@ func (s *Store) DeleteExpiredSessions(ctx context.Context) error {
 		_, err := tx.ExecContext(ctx, "DELETE FROM sessions WHERE expires_at < ?", time.Now().Unix())
 		return err
 	})
+}
+
+// ensureImageProxyKey создаёт ключ подписи ссылок локального прокси картинок.
+// Ключ лежит в meta: его читают и core (подпись), и web (проверка и загрузка).
+func (s *Store) ensureImageProxyKey(ctx context.Context) error {
+	var value string
+	err := s.db.QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'image_proxy_key'").Scan(&value)
+	if err == nil && len(value) >= 32 {
+		return nil
+	}
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("store: ключ прокси картинок: %w", err)
+	}
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return fmt.Errorf("store: генерация ключа прокси картинок: %w", err)
+	}
+	if _, err := s.db.ExecContext(ctx,
+		"INSERT INTO meta(key, value) VALUES('image_proxy_key', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+		hex.EncodeToString(raw)); err != nil {
+		return fmt.Errorf("store: сохранение ключа прокси картинок: %w", err)
+	}
+	return nil
+}
+
+// GetImageProxyKey возвращает ключ подписи ссылок прокси картинок.
+func (s *Store) GetImageProxyKey(ctx context.Context) ([]byte, error) {
+	var value string
+	err := s.reader(ctx).QueryRowContext(ctx, "SELECT value FROM meta WHERE key = 'image_proxy_key'").Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("store: ключ прокси картинок: %w", err)
+	}
+	key, err := hex.DecodeString(value)
+	if err != nil || len(key) == 0 {
+		return nil, errors.New("store: ключ прокси картинок повреждён")
+	}
+	return key, nil
 }

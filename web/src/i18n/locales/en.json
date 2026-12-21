@@ -571,5 +571,11 @@
   "account.oauth_badge": "OAuth",
   "account.oauth_reconnect": "Reconnect OAuth",
   "oauth.connected": "Mailbox connected via OAuth",
-  "oauth.error": "OAuth: {{error}}"
+  "oauth.error": "OAuth: {{error}}",
+  "virtual.section.images": "Images",
+  "virtual.images.label": "External images",
+  "virtual.images.inherit": "Same as account",
+  "virtual.images.immediate": "Load immediately",
+  "virtual.images.on_demand": "On demand only",
+  "virtual.images.hint": "Applies to messages in this virtual folder. Spam and Trash always load on demand. Images go through the local proxy."
 }

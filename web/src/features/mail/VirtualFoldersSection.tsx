@@ -156,6 +156,7 @@ export function VirtualFoldersSection({
   const [roles, setRoles] = useState<string[]>([])
   const [accountIds, setAccountIds] = useState<number[]>([])
   const [labelIds, setLabelIds] = useState<number[]>([])
+  const [images, setImages] = useState<'' | 'immediate' | 'on_demand'>('')
   const [editingId, setEditingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [openMenu, setOpenMenu] = useState<MenuKey>(null)
@@ -194,6 +195,7 @@ export function VirtualFoldersSection({
     setRoles([])
     setAccountIds([])
     setLabelIds([])
+    setImages('')
     setOpenMenu(null)
   }
 
@@ -213,6 +215,7 @@ export function VirtualFoldersSection({
     setRoles(groups.roles)
     setAccountIds(groups.accounts)
     setLabelIds(groups.labels)
+    setImages(item.rules.images ?? '')
     setOpenMenu(null)
   }
 
@@ -228,7 +231,8 @@ export function VirtualFoldersSection({
       attach_state: attachOnly ? 'yes' : '',
       roles,
       account_ids: accountIds,
-      label_ids: labelIds
+      label_ids: labelIds,
+      images
     }
     try {
       if (editingId) {
@@ -458,6 +462,23 @@ export function VirtualFoldersSection({
           onRemove={removing.labels}
           onClear={clear.labels}
         />
+
+        <div className="vf-group">
+          <div className="vf-group-title">{t('virtual.section.images')}</div>
+          <label className="vf-name">
+            <span className="vf-row-label">{t('virtual.images.label')}</span>
+            <select
+              value={images}
+              onChange={(event) => setImages(event.target.value as '' | 'immediate' | 'on_demand')}
+              aria-label={t('virtual.images.label')}
+            >
+              <option value="">{t('virtual.images.inherit')}</option>
+              <option value="immediate">{t('virtual.images.immediate')}</option>
+              <option value="on_demand">{t('virtual.images.on_demand')}</option>
+            </select>
+          </label>
+          <p className="vf-hint">{t('virtual.images.hint')}</p>
+        </div>
 
         <p className="vf-hint">{t('virtual.hint.and')}</p>
 

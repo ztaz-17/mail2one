@@ -135,6 +135,11 @@ func (s *Service) validateVirtualRules(ctx context.Context, rules VirtualRules) 
 	default:
 		return fmt.Errorf("%w: неизвестное условие вложений", ErrInvalidQuery)
 	}
+	switch rules.Images {
+	case "", "immediate", "on_demand":
+	default:
+		return fmt.Errorf("%w: неизвестная политика картинок", ErrInvalidQuery)
+	}
 	for _, role := range rules.Roles {
 		switch role {
 		case "inbox", "sent", "drafts", "archive", "junk", "trash", "other":

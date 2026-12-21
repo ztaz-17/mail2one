@@ -57,11 +57,10 @@ func (s *Server) handleMessage(w http.ResponseWriter, r *http.Request) error {
 		return badRequest("неверный id письма")
 	}
 	var msg core.MessageFull
-	if r.URL.Query().Get("images") == "1" {
-		msg, err = s.core.MessageWithImages(r.Context(), id)
-	} else {
-		msg, err = s.core.Message(r.Context(), id)
-	}
+	query := r.URL.Query()
+	allowImages := query.Get("images") == "1"
+	virtualID := query.Get("virtual")
+	msg, err = s.core.MessageInContext(r.Context(), id, allowImages, virtualID)
 	if err != nil {
 		return err
 	}

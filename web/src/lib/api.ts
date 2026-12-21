@@ -363,6 +363,7 @@ export interface VirtualRules {
   roles?: string[]
   account_ids?: number[]
   label_ids?: number[]
+  images?: '' | 'immediate' | 'on_demand'
   // Старые поля: приходят у сохранённых папок до миграции.
   scope?: string
   unread?: boolean
@@ -479,8 +480,13 @@ export const api = {
     request<{ messages: MessageSummary[] }>(
       `/messages?folder_id=${folderId}&before_id=${beforeId}&before_date=${beforeDate}&limit=${limit}`
     ),
-  message: (id: number, allowImages = false) =>
-    request<MessageFull>(`/messages/${id}${allowImages ? '?images=1' : ''}`),
+  message: (id: number, allowImages = false, virtualId?: string) => {
+    const params = new URLSearchParams()
+    if (allowImages) params.set('images', '1')
+    if (virtualId) params.set('virtual', virtualId)
+    const query = params.toString()
+    return request<MessageFull>(`/messages/${id}${query ? '?' + query : ''}`)
+  },
   thread: (id: number) => request<{ nodes: ThreadNode[] }>(`/messages/${id}/thread`),
   unsubscribeOneClick: (id: number, url: string) =>
     request<{ ok: boolean }>(`/messages/${id}/unsubscribe`, { method: 'POST', body: JSON.stringify({ url }) }),

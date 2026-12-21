@@ -59,3 +59,27 @@ func TestSanitizeAddsLinkRel(t *testing.T) {
 		t.Errorf("у ссылки нет безопасных атрибутов: %s", out)
 	}
 }
+
+func TestSanitizeRewritesRemoteImagesToProxy(t *testing.T) {
+	html := `<img src="https://images.example/a.png"><table background="http://images.example/bg.png"><tr><td>x</td></tr></table>`
+	out, err := SanitizeHTML(html, SanitizeOptions{
+		AllowRemoteImages: true,
+		RewriteImage: func(raw string) string {
+			return "/mail2one/api/v1/proxy/image?url=" + raw
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, `src="/mail2one/api/v1/proxy/image?url=https://images.example/a.png"`) {
+		t.Fatalf("img не переписан на прокси: %s", out)
+	}
+	if !strings.Contains(out, `background="/mail2one/api/v1/proxy/image?url=http://images.example/bg.png"`) {
+		t.Fatalf("background не переписан на прокси: %s", out)
+	}
+	// При запрете картинок не остаётся ни img, ни background.
+	blocked, _ := SanitizeHTML(html, SanitizeOptions{RewriteImage: func(raw string) string { return "/proxy" }})
+	if strings.Contains(blocked, "images.example") || strings.Contains(blocked, "background=") {
+		t.Fatalf("внешние картинки остались при запрете: %s", blocked)
+	}
+}

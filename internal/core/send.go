@@ -290,7 +290,7 @@ func sanitizeOutgoingHTML(body string) (string, error) {
 	if strings.TrimSpace(body) == "" {
 		return "", nil
 	}
-	clean, err := security.SanitizeHTML(body, security.SanitizeOptions{AllowRemoteImages: true})
+	clean, err := security.SanitizeHTML(body, security.SanitizeOptions{AllowRemoteImages: true, AllowInlineImages: true})
 	if err != nil {
 		return "", err
 	}

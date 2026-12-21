@@ -46,10 +46,18 @@ func TestSanitizeAllowsRemoteImages(t *testing.T) {
 func TestSanitizeCID(t *testing.T) {
 	html := `<img src="cid:logo@example">`
 	out, _ := SanitizeHTML(html, SanitizeOptions{
-		RewriteCID: func(cid string) string { return "/api/v1/messages/1/cid/" + cid },
+		AllowInlineImages: true,
+		RewriteCID:        func(cid string) string { return "/api/v1/messages/1/cid/" + cid },
 	})
 	if !strings.Contains(out, "/api/v1/messages/1/cid/logo@example") {
 		t.Errorf("cid не переписан: %s", out)
+	}
+	// При выключенных картинках встроенные тоже скрываются.
+	blocked, _ := SanitizeHTML(html, SanitizeOptions{
+		RewriteCID: func(cid string) string { return "/api/v1/messages/1/cid/" + cid },
+	})
+	if strings.Contains(blocked, "cid/") || strings.Contains(blocked, "<img") {
+		t.Errorf("встроенная картинка осталась при запрете: %s", blocked)
 	}
 }
 

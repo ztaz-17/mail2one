@@ -67,7 +67,9 @@ type AttachmentView struct {
 	URL         string `json:"url"`
 }
 
-var remoteImageRe = regexp.MustCompile(`(?i)(<img[^>]+src\s*=\s*["']?(?:https?:)?//|background\s*=\s*["']?(?:https?:)?//)`)
+// imageRe ищет любые картинки письма: внешние, встроенные cid:/data: и
+// background. Если картинки выключены, по нему показывается кнопка загрузки.
+var imageRe = regexp.MustCompile(`(?i)(<img\b|background\s*=\s*["']?(?:https?:)?//)`)
 
 // MessageFull письмо целиком для панели чтения.
 type MessageFull struct {
@@ -77,8 +79,11 @@ type MessageFull struct {
 	Headers       []HeaderView     `json:"headers"`
 	Attachments   []AttachmentView `json:"attachments"`
 	ImagesAllowed bool             `json:"images_allowed"`
-	HasRemote     bool             `json:"has_remote_images"`
-	FolderRole    string           `json:"folder_role"`
+	// HasRemote: в письме есть картинки (внешние или встроенные). Имя поля
+	// оставлено для совместимости с фронтом; при выключенных картинках по
+	// нему показывается кнопка «Показать картинки».
+	HasRemote  bool   `json:"has_remote_images"`
+	FolderRole string `json:"folder_role"`
 }
 
 // Folders отдаёт все папки всех ящиков.
@@ -255,11 +260,12 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		return signed
 	}
 
-	hasRemote := remoteImageRe.MatchString(parsed.HTML)
+	hasImages := imageRe.MatchString(parsed.HTML)
 	htmlBody := ""
 	if parsed.HTML != "" {
 		htmlBody, err = security.SanitizeHTML(parsed.HTML, security.SanitizeOptions{
 			AllowRemoteImages: imagesAllowed,
+			AllowInlineImages: imagesAllowed,
 			RewriteImage:      rewriteImage,
 			RewriteCID: func(cid string) string {
 				return fmt.Sprintf("%s/api/v1/messages/%d/cid/%s", s.cfg.BasePath, id, url.PathEscape(cid))
@@ -299,7 +305,7 @@ func (s *Service) messageWithOptions(ctx context.Context, id int64, allowImages 
 		Headers:       headers,
 		Attachments:   attachments,
 		ImagesAllowed: imagesAllowed,
-		HasRemote:     hasRemote,
+		HasRemote:     hasImages,
 		FolderRole:    folder.Role,
 	}
 	full.Labels = labels
